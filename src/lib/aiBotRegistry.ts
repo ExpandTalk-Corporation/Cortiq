@@ -12,7 +12,7 @@ import {
   type BotCategory,
   type BotSignature,
 } from '../../supabase/functions/_shared/ai-bot-registry.ts';
-import { AGENT_CLASSES, BOT_VENDORS, CATEGORY_CLASS, vendorOf } from '../../supabase/functions/_shared/agent-ontology.ts';
+import { AGENT_CLASSES, BOT_VENDORS, CATEGORY_CLASS, botCatalog, vendorOf } from '../../supabase/functions/_shared/agent-ontology.ts';
 
 export { AI_BOT_REGISTRY, classifyBot };
 export type { BotCategory, BotSignature };
@@ -24,7 +24,7 @@ export const BOT_CATEGORY_META: Record<BotCategory, { label: string; description
   BOT_CATEGORIES.map((c) => [c, { label: AGENT_CLASSES[CATEGORY_CLASS[c]].label, description: AGENT_CLASSES[CATEGORY_CLASS[c]].description }]),
 ) as Record<BotCategory, { label: string; description: string }>;
 
-export { BOT_VENDORS, vendorOf };
+export { AGENT_CLASSES, BOT_VENDORS, botCatalog, vendorOf };
 
 export const botsInCategory = (category: BotCategory): BotSignature[] =>
   AI_BOT_REGISTRY.filter(sig => sig.category === category);
