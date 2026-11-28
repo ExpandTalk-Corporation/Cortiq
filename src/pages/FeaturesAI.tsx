@@ -8,10 +8,12 @@ import PublicFooter from "@/components/PublicFooter";
 import { useSEO } from "@/hooks/useSEO";
 import { seoFor } from "@/marketing-routes";
 import {
+  AGENT_CLASSES,
   AI_BOT_REGISTRY,
   BOT_CATEGORIES,
   BOT_CATEGORY_META,
   REGISTRY_BOT_COUNT,
+  botCatalog,
   botsInCategory,
   vendorOf,
   type BotCategory,
@@ -28,6 +30,7 @@ import {
   ArrowRight,
   Zap,
   AlertTriangle,
+  GitBranch,
 } from "lucide-react";
 
 // Examples come from the ingest registry so the page only names bots we classify.
@@ -197,6 +200,54 @@ const features = [
   },
 ];
 
+// The class tree is rendered from the agent ontology, so the page shows the model the pipeline uses.
+const CLASS_LIST = Object.values(AGENT_CLASSES);
+const childrenOf = (id: string) => CLASS_LIST.filter((c) => c.parent === id);
+const signatureCount = (id: string) => botCatalog().filter((b) => b.category === id).length;
+
+const ONTOLOGY_BENEFITS = [
+  {
+    title: "One classification on every path",
+    text: "The JS tag, the server-side adapters and the Cloudflare Worker classify AI bots against the same registry. A request from the same bot lands in the same class whichever way it reached CortIQ, so the numbers can be compared and added up.",
+  },
+  {
+    title: "Database values generated from the model",
+    text: "The bot catalogue and the allowed category and visitor-type values in the database are generated from the ontology. If the two drift apart, the build stops before anything ships.",
+  },
+  {
+    title: "The dashboard shows what we detect",
+    text: "Dashboard labels, the coverage table below and this page read the same model. A test fails if a public page names an AI bot the registry does not classify.",
+  },
+  {
+    title: "A new bot is added in one place",
+    text: "A new crawler or agent goes into the registry once. Ingest, database, dashboard and public pages pick it up from there, with no second list to forget.",
+  },
+];
+
+function OntologyNode({ id, depth = 0 }: { id: string; depth?: number }) {
+  const c = AGENT_CLASSES[id];
+  const kids = childrenOf(id);
+  const count = signatureCount(id);
+  return (
+    <li className={depth > 0 ? "border-l border-border pl-4" : ""}>
+      <div className="py-1.5">
+        <span className="font-medium">{c.label}</span>
+        {count > 0 && (
+          <span className="ml-2 text-xs text-muted-foreground">{count} named signatures</span>
+        )}
+        <p className="text-xs text-muted-foreground leading-snug">{c.description}</p>
+      </div>
+      {kids.length > 0 && (
+        <ul className="ml-2 space-y-1">
+          {kids.map((k) => (
+            <OntologyNode key={k.id} id={k.id} depth={depth + 1} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
 const categoryColor: Record<BotCategory, string> = {
   training: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
   agentic: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
@@ -316,6 +367,58 @@ export default function FeaturesAI() {
                 </CardContent>
               </Card>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Agent ontology */}
+      <section id="agent-ontology" className="py-20 px-4 scroll-mt-24">
+        <div className="max-w-5xl mx-auto space-y-10">
+          <div className="text-center space-y-3">
+            <Badge variant="outline" className="text-xs px-3 py-1">
+              <GitBranch className="h-3 w-3 mr-1 inline" /> Agent ontology
+            </Badge>
+            <h2 className="text-3xl font-bold">One model of who visits your site</h2>
+            <p className="text-muted-foreground max-w-2xl mx-auto">
+              Every request comes from a person or from software. CortIQ sorts software into classes:
+              AI agents (split into training, agentic and citation), search engines, SEO tools, archives,
+              monitoring and generic scripts. That class model is the agent ontology, and every part of
+              CortIQ that classifies, stores or shows traffic uses it.
+            </p>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-8 items-start">
+            <Card>
+              <CardContent className="pt-6">
+                <ul className="text-sm">
+                  <OntologyNode id="web_agent" />
+                </ul>
+              </CardContent>
+            </Card>
+
+            <div className="space-y-6">
+              <p className="text-muted-foreground leading-relaxed">
+                Without a shared model, each data source invents its own labels. One path calls a crawler
+                "AI", another "bot", a third "unknown", and the totals stop matching. The ontology fixes
+                the vocabulary once.
+              </p>
+              {ONTOLOGY_BENEFITS.map((b) => (
+                <div key={b.title} className="flex gap-3">
+                  <CheckCircle className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="font-semibold">{b.title}</h3>
+                    <p className="text-sm text-muted-foreground leading-relaxed">{b.text}</p>
+                  </div>
+                </div>
+              ))}
+              <p className="text-sm text-muted-foreground">
+                Definitions of each class are in the{" "}
+                <Link to="/glossary/#agent-ontology" className="text-primary underline-offset-4 hover:underline">
+                  glossary
+                </Link>
+                .
+              </p>
+            </div>
           </div>
         </div>
       </section>
