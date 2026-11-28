@@ -3,7 +3,8 @@ import type { ContentPageData } from './types';
 // Checked against get_analytics_summary and get_overview_metrics (20261109000004, AI total 20261122000001), builtin_segment_match
 // (20261109000003), record_form_session (20261015120000), increment_link_click (20260830120000),
 // get_attribution_gap, ingest_aggregate_hit (20261107000001), consentAcceptance.ts, pixelReadiness.ts,
-// useConversionGoalHealth.ts, useAttributionGap.ts, spa-tracking.js and ai-bot-registry.ts on 2026-11-08.
+// useConversionGoalHealth.ts, useAttributionGap.ts, spa-tracking.js and ai-bot-registry.ts on 2026-11-08;
+// agent-ontology.ts and scripts/gen-ontology-sql.mjs on 2026-11-28.
 // Metrics that exist in code but are not shown in the dashboard (Web Vitals, recordings) are left out.
 export const GLOSSARY: ContentPageData = {
   path: '/glossary/',
@@ -215,6 +216,11 @@ export const GLOSSARY: ContentPageData = {
         {
           type: 'terms',
           items: [
+            {
+              id: 'agent-ontology',
+              term: 'Agent ontology',
+              definition: 'The class model CortIQ uses for whoever sends a request: a human visitor or an automated agent. Automated agents are split into AI agents (training crawlers, agentic fetches, citation crawlers), search crawlers, SEO tools, archive crawlers, monitoring and generic bots such as scripts and HTTP libraries. The JS tag, the server-side adapters and the Cloudflare Worker classify AI bots against the same registry, the category values stored in the database are generated from the model, and the build stops if they drift apart. A new bot is added once, in the registry. The full tree is on the [AI traffic page](/features/ai/#agent-ontology).',
+            },
             {
               id: 'ai-visit',
               term: 'AI visit',
