@@ -43,7 +43,7 @@ test('stores registry bots with signal, truncated IP, no query strings', async (
   assert.equal(rows[0].server_signal, 'request');
   assert.equal(rows[0].js_executed, false);
   assert.equal(rows[1].server_signal, 'robots_txt');
-  assert.equal(rows[1].ip_address, '2001:db8:abcd:0:0:0:0:0');
+  assert.equal(rows[1].ip_address, '2001:db8:abcd::');
   assert.equal(rows[2].server_signal, 'llms_txt');
   assert.equal(rows[2].ip_address, null);
 });
