@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { anonymizeIP } from '../_shared/ip.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -51,19 +52,6 @@ function validateDebugEvent(data: any): { valid: boolean; errors: string[] } {
   }
   
   return { valid: errors.length === 0, errors };
-}
-
-function anonymizeIp(ip: string): string {
-  if (!ip) return '';
-  // IPv4: mask last octet
-  if (ip.includes('.')) {
-    return ip.split('.').slice(0, 3).join('.') + '.0';
-  }
-  // IPv6: mask last 80 bits
-  if (ip.includes(':')) {
-    return ip.split(':').slice(0, 4).join(':') + '::0';
-  }
-  return ip;
 }
 
 serve(async (req) => {
@@ -127,7 +115,7 @@ serve(async (req) => {
     }
 
     // Anonymize IP for GDPR
-    const anonymizedIp = ipAddress ? anonymizeIp(ipAddress) : null;
+    const anonymizedIp = anonymizeIP(ipAddress);
 
     // Sanitize user agent (max 500 chars)
     const sanitizedUserAgent = userAgent ? userAgent.substring(0, 500) : null;
