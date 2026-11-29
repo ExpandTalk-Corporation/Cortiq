@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { anonymizeIP } from '../../supabase/functions/_shared/ip.ts';
 
-const MIGRATION = '20261129000001_harden_anonymize_ip.sql';
+const MIGRATION = '20261215000001_harden_anonymize_ip.sql';
 
 const CASES = [
   ['203.0.113.7', '203.0.113.0'],

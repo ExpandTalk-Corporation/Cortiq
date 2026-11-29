@@ -1,6 +1,6 @@
 // supabase/functions/_shared/ip.ts
 // The single IP truncation used by every Edge Function before an IP is stored. The database trigger
-// public.auto_anonymize_ip() applies the same rule again (migration 20261129000001), so a writer that
+// public.auto_anonymize_ip() applies the same rule again (migration 20261215000001), so a writer that
 // skips this helper still cannot store a full address.
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
