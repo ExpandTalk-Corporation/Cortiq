@@ -12,7 +12,7 @@ const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return
 test('anonymizeIP keeps the network part only', () => {
   assert.equal(anonymizeIP('203.0.113.9'), '203.0.113.0');
   assert.equal(anonymizeIP('203.0.113.9, 10.0.0.1'), '203.0.113.0');
-  assert.equal(anonymizeIP('2001:db8:85a3:8d3:1319:8a2e:370:7348'), '2001:db8:85a3:0:0:0:0:0');
+  assert.equal(anonymizeIP('2001:db8:85a3:8d3:1319:8a2e:370:7348'), '2001:db8:85a3::');
   assert.equal(anonymizeIP(null), null);
   assert.equal(anonymizeIP('garbage'), null);
 });
