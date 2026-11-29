@@ -1,6 +1,6 @@
 # Company identification (IP → company): pre-study
 
-Status: **pre-study, no build decision.** Date: 2026-11-29.
+Status: **pre-study.** Company identification is a planned feature (expected in a complete measurement system); this document sets the conditions and the vendor choice. Date: 2026-11-29.
 Origin: an external proposal for B2B "Company Intelligence", plus a jurist-agent review in the same session.
 Related: PR #205 (IP truncation hardening), `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md` (reported channel, a
 similar consent gate).
@@ -11,7 +11,7 @@ similar consent gate).
 |---|---|
 | Legal basis | **Consent only.** Company identification runs only for visitors who accepted a marketing purpose whose banner text names company identification. No legitimate-interest variant. |
 | Truncation | Fixed separately (PR #205): IPv4 /24, IPv6 /48, NULL on unknown formats, triggers on every IP table. |
-| Build | On hold. Conversions and funnels come first. |
+| Build | Planned. Conversions and funnels come first; the benchmarks below decide vendor and coverage. |
 | Third-party trackers | None on production sites during the pre-study (no vendor pixels or scripts). |
 | Existing consent data | `cookie_consents` / `consent_validations` are not reused for traffic analysis. |
 
@@ -106,14 +106,8 @@ Prices are list prices found during the pre-study. Confirm them in writing befor
    how many have their own AS/netblock at all? This bounds coverage regardless of vendor.
 3. **No production traffic** in the benchmark: no vendor scripts on customer sites and no reuse of stored IPs.
 
-## Economics (rough)
-
-The external proposal estimates about 21 paying customers to carry a $1,000/month licence on data cost alone. CortIQ is
-free during beta and has no paying customers today. The licence only makes sense with a pricing tier that carries it, or with a per-lookup vendor
-whose price scales with use.
-
 ## Priorities
 
 1. Conversions and funnels (`conversion_events` is still empty, see product inventory 2026-11-21).
 2. Benchmarks 1–2 above, low cost.
-3. Build decision on company identification only after the benchmarks and the counsel questions are answered.
+3. Build once a vendor is chosen from the benchmarks and the counsel questions are answered.
