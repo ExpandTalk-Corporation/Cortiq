@@ -5,6 +5,7 @@ import { createClient } from "../_shared/supabase.ts";
 import { classifyBot, storedBotCategory } from "../_shared/ai-bot-registry.ts";
 import { classifyAgent, visitorTypeFor, type VisitorType } from "../_shared/agent-ontology.ts";
 import { jurisdictionGate, runShadow, signalsFrom } from "../_shared/jurisdiction-edge.ts";
+import { anonymizeIP } from "../_shared/ip.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,18 +21,6 @@ const corsHeaders = {
 function classifyUA(ua: string | null): { visitorType: VisitorType<'cloudflare_traffic'>; botName: string | null } {
   const { classId, botName } = classifyAgent(ua);
   return { visitorType: visitorTypeFor('cloudflare_traffic', classId), botName };
-}
-
-// Anonymise to /24 subnet (IPv4) or first 3 groups (IPv6)
-function anonymiseIP(ip: string | null): string | null {
-  if (!ip) return null;
-  const raw = ip.split(',')[0].trim();
-  if (raw.includes(':')) {
-    return raw.split(':').slice(0, 3).join(':') + '::/48';
-  }
-  const parts = raw.split('.');
-  if (parts.length === 4) return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
-  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -187,7 +176,7 @@ serve(async (req) => {
       bot_name:     botName,
       is_asset:     isAsset,
       asset_type:   assetType,
-      ip_subnet:    automated ? (ipSubnet ?? null) : null,
+      ip_subnet:    automated ? anonymizeIP(ipSubnet) : null,
       ray_id:       automated ? (rayId ?? '').slice(0, 50) : null,
     });
 
@@ -210,7 +199,7 @@ serve(async (req) => {
         bot_category:    storedBotCategory(ai),
         js_executed:     false,
         probe_triggered: false,
-        ip_address:      ipSubnet ?? null,   // already /24-anonymised by the Worker
+        ip_address:      anonymizeIP(ipSubnet),   // the Worker sends a subnet; truncate again, never trust the body
         source:          'server_log',
       });
       if (aiErr) console.error('cloudflare-ingest ai_bot_traffic insert error:', aiErr);

@@ -200,7 +200,7 @@ serve(async (req) => {
         url,
         referrer,
         session_id: sessionId,
-        ip_address: anonymizeIP(geo.ip) || 'unknown',
+        ip_address: anonymizeIP(geo.ip),
         js_executed: probeData?.jsExecuted || false,
         probe_triggered: !!probeData,
         request_type: requestType,
