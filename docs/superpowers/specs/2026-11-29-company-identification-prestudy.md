@@ -44,6 +44,29 @@ Open questions for external counsel before any build (from the external proposal
 The jurist's earlier "CortIQ becomes controller" remark applied only to a retrospective analysis of stored data for CortIQ's
 own purposes. It does not apply to the feature itself.
 
+## Legal gates
+
+Compliance with the law comes before function and timing. Every gate must pass before any customer can turn the feature
+on. A gate that fails stops the feature or changes the design; it is never worked around.
+
+| # | Gate | Basis | Evidence |
+|---|---|---|---|
+| 1 | Consent is freely given, specific, informed and unambiguous; the purpose names company identification; refusing is as easy as accepting | GDPR art. 4(11), 6(1)(a), 7 | Banner texts (13 languages) reviewed by the jurist agent, then a native-language read |
+| 2 | Withdrawal is as easy as giving consent and stops lookups at once; GPC stops it | Art. 7(3), 21(5) | Test: withdrawal → no lookup on the next hit |
+| 3 | Proof of consent per hit: policy version gate, no lookup without a current consent | Art. 7(1) | Gate in SQL + test, same pattern as `reported_channel_consent_ok` |
+| 4 | Data minimisation: full IP only in memory for the lookup, never stored or logged; only the company label + truncated IP kept | Art. 5(1)(c), 25 | Test like `reported-channel-boundaries`; PR #205 triggers as the floor |
+| 5 | Purpose limitation: company data is not used for other purposes or sent to Google Ads, GA4, AI insights, API or MCP without a new decision | Art. 5(1)(b) | Boundary test |
+| 6 | DPIA done before launch (systematic monitoring; required at least for scenarios B and C) | Art. 35, IMY's list of processing requiring a DPIA | DPIA document in `docs/legal/` |
+| 7 | Transfer to the lookup vendor: no full IP to a third country without a transfer basis (adequacy/DPF certification, or SCCs + transfer assessment); prefer a local dataset so no IP leaves CortIQ | Art. 44–46 | Vendor DPA + sub-processor listing; DPA version bump |
+| 8 | Information to visitors: the customer's privacy policy and CortIQ's Privacy/GDPR.md/DPA name the purpose, the vendor and the retention | Art. 13, 28 | Updated texts, DPA version |
+| 9 | Roles settled: CortIQ processor, customer controller; CRM export (C) only after counsel answers question 2 | Art. 26, 28 | Counsel answer in writing |
+| 10 | Sole traders: company name as a personal datum handled per counsel answer to question 1 | Art. 4(1) | Rule in code + test |
+| 11 | Customers with their own CMP must confirm that their consent text covers the purpose; no confirmation, no lookups | Art. 7(1) | Site setting + gate |
+| 12 | Records of processing and retention updated | Art. 30, 5(1)(e) | `run_data_retention()` covers the new table |
+
+Copy rule, same as for other features: never "GDPR-compliant", "anonymous" or "no consent needed". Legal text in this spec is a
+hypothesis until the jurist review and the counsel answers are in.
+
 ## Consent design
 
 - New purpose text under **marketing** in the CortIQ banner (13 languages) that explicitly names company identification
