@@ -1,85 +1,15 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, ShoppingCart, TrendingUp, Users } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDashboardFilters } from "@/contexts/DashboardFiltersContext";
-import { rangeBounds } from "@/lib/dashboard/filters";
+import { useEcommerceSummary } from "@/hooks/useEcommerceSummary";
 
 interface EcommerceTabProps {
   selectedSiteId: string | null;
 }
 
 export const EcommerceTab = ({ selectedSiteId }: EcommerceTabProps) => {
-  const { filters } = useDashboardFilters();
-
-  const { data: ecommerceData, isLoading } = useQuery({
-    queryKey: ['ecommerce-analytics', selectedSiteId, filters.from, filters.to],
-    queryFn: async () => {
-      if (!selectedSiteId) return null;
-
-      const { start, end } = rangeBounds(filters.from, filters.to);
-      const { data, error } = await supabase
-        .from('ecommerce_events')
-        .select('*')
-        .eq('site_id', selectedSiteId)
-        .eq('consent_granted', true)
-        .gte('created_at', start)
-        .lt('created_at', end);
-
-      if (error) throw error;
-
-      // Calculate metrics
-      const productViews = data?.filter(e => e.event_type === 'view_item').length || 0;
-      const addToCarts = data?.filter(e => e.event_type === 'add_to_cart').length || 0;
-      const purchases = data?.filter(e => e.event_type === 'purchase') || [];
-      const totalRevenue = purchases.reduce((sum, p) => sum + Number(p.revenue || 0), 0);
-      const avgOrderValue = purchases.length > 0 ? totalRevenue / purchases.length : 0;
-      const conversionRate = productViews > 0 ? (purchases.length / productViews) * 100 : 0;
-
-      // Top products
-      const productStats: Record<string, any> = {};
-      data?.forEach(event => {
-        if (!event.product_id) return;
-        if (!productStats[event.product_id]) {
-          productStats[event.product_id] = {
-            id: event.product_id,
-            name: event.product_name,
-            category: event.product_category,
-            views: 0,
-            addToCarts: 0,
-            purchases: 0,
-            revenue: 0
-          };
-        }
-        
-        if (event.event_type === 'view_item') productStats[event.product_id].views++;
-        if (event.event_type === 'add_to_cart') productStats[event.product_id].addToCarts++;
-        if (event.event_type === 'purchase') {
-          productStats[event.product_id].purchases++;
-          productStats[event.product_id].revenue += Number(event.revenue || 0);
-        }
-      });
-
-      const topProducts = Object.values(productStats)
-        .sort((a, b) => b.revenue - a.revenue)
-        .slice(0, 10);
-
-      return {
-        metrics: {
-          totalRevenue,
-          totalPurchases: purchases.length,
-          avgOrderValue,
-          conversionRate: Number(conversionRate.toFixed(2)),
-          productViews,
-          addToCarts
-        },
-        topProducts,
-        recentTransactions: purchases.slice(0, 20)
-      };
-    },
-    enabled: !!selectedSiteId
-  });
+  // Counted in the database: the old browser count stopped at PostgREST's 1000-row limit.
+  const { data: ecommerceData, isLoading } = useEcommerceSummary(selectedSiteId);
 
   if (!selectedSiteId) {
     return (
