@@ -13,6 +13,14 @@ CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL, domain te
 CREATE TABLE public.tracking_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid, session_id text,
   started_at timestamptz DEFAULT now(), last_activity timestamptz, page_views integer DEFAULT 1);
 
+-- Emulate Supabase's default privileges: every new table/sequence in public is granted ALL to
+-- anon/authenticated (and service_role) unless something explicitly revokes it. Without this, the
+-- "no grant" assertions below would pass trivially even if every REVOKE in the migration were
+-- deleted, because this fixture's freshly-created anon/authenticated roles start with no privileges
+-- of their own.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+
 \ir ../../supabase/migrations/20261216000001_session_events.sql
 
 INSERT INTO public.sites (id, user_id, domain) VALUES
@@ -28,9 +36,12 @@ DECLARE
   s1 uuid; s2 uuid; id1 bigint; id2 bigint; n integer;
 BEGIN
   -- Grants: nothing for anon/authenticated on the parent or any partition.
+  -- (Default privileges above grant ALL to anon/authenticated on every new public table and
+  -- sequence, same as Supabase; these assertions only pass because the migration's REVOKEs undo it.)
   ASSERT NOT has_table_privilege('authenticated', 'public.session_events', 'SELECT'), 'no authenticated select';
   ASSERT NOT has_table_privilege('anon', 'public.session_events', 'INSERT'), 'no anon insert';
   ASSERT NOT has_table_privilege('authenticated', 'public.session_events_y2026m11', 'SELECT'), 'no grant on partition';
+  ASSERT NOT has_sequence_privilege('anon', 'public.session_events_id_seq', 'USAGE'), 'no anon sequence usage';
   ASSERT NOT has_function_privilege('authenticated', 'public.record_session_event(uuid, text, timestamptz, text, text, jsonb, text)', 'EXECUTE'),
     'write RPC is service role only';
   ASSERT has_function_privilege('service_role', 'public.record_session_event(uuid, text, timestamptz, text, text, jsonb, text)', 'EXECUTE'),
