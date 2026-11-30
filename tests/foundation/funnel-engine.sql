@@ -22,7 +22,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authentic
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
 
-\ir ../../supabase/migrations/20261216000001_session_events.sql
+\ir ../../supabase/migrations/20261218000001_session_events.sql
 
 INSERT INTO public.sites (id, user_id, domain) VALUES
   ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'shop.example'),
@@ -151,7 +151,7 @@ INSERT INTO public.funnels (id, site_id, funnel_name, steps) VALUES
   ('f0000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'OldQuery',
    '[{"name":"Products","url":"/products","event":"page_view"},{"name":"Cart","url":"https://x.se/cart/?q","event":"add_to_cart"}]');
 
-\ir ../../supabase/migrations/20261216000002_funnel_engine.sql
+\ir ../../supabase/migrations/20261218000002_funnel_engine.sql
 
 -- Task 1's own fixture (year-boundary partition-drop test) drops the Nov/Dec 2026 partitions it
 -- created, leaving only Jan/Feb 2027. Task 2's fixture needs Nov 2026 session_events, so recreate

@@ -17,7 +17,7 @@
 
 ## Global Constraints
 
-- **Migrations:** new files start at `supabase/migrations/20261216000001_…` and run in order. Never edit a migration that is already pushed.
+- **Migrations:** new files start at `supabase/migrations/20261218000001_…` and run in order. Never edit a migration that is already pushed.
 - **Grants:**
   - `session_events` and `funnel_daily` are never granted to `anon` or `authenticated`. Revoke on the parent and on every partition.
   - Customer reads go only through RPCs that check ownership with `RAISE … USING ERRCODE = '42501'`.
@@ -55,11 +55,11 @@
 
 | File | Responsibility |
 |---|---|
-| `supabase/migrations/20261216000001_session_events.sql` | `session_events` (partitioned), partition helpers, `tracking_sessions.session_scope`, `record_session_event` |
-| `supabase/migrations/20261216000002_funnel_engine.sql` | `funnels` step validation + migration, `funnel_daily`, matching, counts, jobs, report/explore RPCs, cron |
-| `supabase/migrations/20261216000003_funnel_retention.sql` | `run_data_retention()` extended with `session_events` + `funnel_daily` + partition drop |
-| `supabase/migrations/20261216000004_form_funnel.sql` | `get_form_funnel` |
-| `supabase/migrations/20261216000005_ecommerce_summary.sql` | `get_ecommerce_summary` |
+| `supabase/migrations/20261218000001_session_events.sql` | `session_events` (partitioned), partition helpers, `tracking_sessions.session_scope`, `record_session_event` |
+| `supabase/migrations/20261218000002_funnel_engine.sql` | `funnels` step validation + migration, `funnel_daily`, matching, counts, jobs, report/explore RPCs, cron |
+| `supabase/migrations/20261218000003_funnel_retention.sql` | `run_data_retention()` extended with `session_events` + `funnel_daily` + partition drop |
+| `supabase/migrations/20261218000004_form_funnel.sql` | `get_form_funnel` |
+| `supabase/migrations/20261218000005_ecommerce_summary.sql` | `get_ecommerce_summary` |
 | `supabase/functions/_shared/session-event-props.js` | `cleanProps`, `ECOMMERCE_KEYS`, `BLOCKED_KEYS` |
 | `supabase/functions/_shared/session-events.ts` | `sessionEventFrom(body)`, `recordSessionEvent(client, …)` |
 | `supabase/functions/track-event/index.ts` | background session-event write after successful writes |
@@ -94,7 +94,7 @@ Run all foundation tests with `npm run test:foundation`. Run one file with `node
 ### Task 1: `session_events` storage and the write RPC
 
 **Files:**
-- Create: `supabase/migrations/20261216000001_session_events.sql`
+- Create: `supabase/migrations/20261218000001_session_events.sql`
 - Create: `tests/foundation/funnel-engine.sql` (first part; Task 2 appends)
 - Create: `tests/foundation/funnel-engine.test.mjs`
 
@@ -126,7 +126,7 @@ CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL, domain te
 CREATE TABLE public.tracking_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid, session_id text,
   started_at timestamptz DEFAULT now(), last_activity timestamptz, page_views integer DEFAULT 1);
 
-\ir ../../supabase/migrations/20261216000001_session_events.sql
+\ir ../../supabase/migrations/20261218000001_session_events.sql
 
 INSERT INTO public.sites (id, user_id, domain) VALUES
   ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'shop.example'),
@@ -240,11 +240,11 @@ test('PostgreSQL: session_events storage, funnels, daily aggregates and report R
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `node --test tests/foundation/funnel-engine.test.mjs`
-Expected: FAIL with ENOENT for `20261216000001_session_events.sql`.
+Expected: FAIL with ENOENT for `20261218000001_session_events.sql`.
 
 - [ ] **Step 3: Write the migration**
 
-`supabase/migrations/20261216000001_session_events.sql`:
+`supabase/migrations/20261218000001_session_events.sql`:
 
 ```sql
 -- Funnel engine, part 1: consented session events, partitioned by month.
@@ -391,7 +391,7 @@ If PGlite rejects `has_table_privilege` on a partition name, check `to_regclass(
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20261216000001_session_events.sql tests/foundation/funnel-engine.sql tests/foundation/funnel-engine.test.mjs
+git add supabase/migrations/20261218000001_session_events.sql tests/foundation/funnel-engine.sql tests/foundation/funnel-engine.test.mjs
 git commit -m "feat(funnels): session_events partitioned storage and record_session_event"
 ```
 
@@ -400,7 +400,7 @@ git commit -m "feat(funnels): session_events partitioned storage and record_sess
 ### Task 2: Funnel definitions, counting, daily jobs and report RPCs
 
 **Files:**
-- Create: `supabase/migrations/20261216000002_funnel_engine.sql`
+- Create: `supabase/migrations/20261218000002_funnel_engine.sql`
 - Modify: `tests/foundation/funnel-engine.sql` (insert the block below just before the final `ROLLBACK;`)
 
 **Interfaces:**
@@ -462,7 +462,7 @@ INSERT INTO public.funnels (id, site_id, funnel_name, steps) VALUES
    '[{"name":"Products","url":"https://shop.example/products","event":"page_view"},{"name":"Checkout","url":"/checkout","event":""}]'),
   ('f0000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'Broken', '[{"name":"Only one","url":"/x"}]');
 
-\ir ../../supabase/migrations/20261216000002_funnel_engine.sql
+\ir ../../supabase/migrations/20261218000002_funnel_engine.sql
 
 DO $$
 DECLARE
@@ -658,11 +658,11 @@ END $$;
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `node --test tests/foundation/funnel-engine.test.mjs`
-Expected: FAIL with ENOENT for `20261216000002_funnel_engine.sql`.
+Expected: FAIL with ENOENT for `20261218000002_funnel_engine.sql`.
 
 - [ ] **Step 3: Write the migration**
 
-`supabase/migrations/20261216000002_funnel_engine.sql`:
+`supabase/migrations/20261218000002_funnel_engine.sql`:
 
 ```sql
 -- Funnel engine, part 2: step format, matching, daily aggregates, jobs and report RPCs.
@@ -1052,7 +1052,7 @@ Expected: PASS. In particular, `ontology-sql` and `nav-sections` are untouched b
 - [ ] **Step 6: Commit**
 
 ```bash
-git add supabase/migrations/20261216000002_funnel_engine.sql tests/foundation/funnel-engine.sql
+git add supabase/migrations/20261218000002_funnel_engine.sql tests/foundation/funnel-engine.sql
 git commit -m "feat(funnels): step format, funnel_counts, daily aggregates, report and explore RPCs"
 ```
 
@@ -1061,7 +1061,7 @@ git commit -m "feat(funnels): step format, funnel_counts, daily aggregates, repo
 ### Task 3: Retention for `session_events` and `funnel_daily`
 
 **Files:**
-- Create: `supabase/migrations/20261216000003_funnel_retention.sql`
+- Create: `supabase/migrations/20261218000003_funnel_retention.sql`
 - Test: `tests/foundation/funnel-retention.test.mjs`
 
 **Interfaces:**
@@ -1113,9 +1113,9 @@ CREATE TABLE public.aggregate_sources_daily (site_id uuid, day date, visits inte
 CREATE TABLE public.cookie_consents (site_id uuid, consent_types jsonb, created_at timestamptz DEFAULT now());
 CREATE TABLE public.api_key_usage (id bigserial PRIMARY KEY, endpoint text, request_ip text, user_agent text,
                                    created_at timestamptz DEFAULT now());
-${migration('20261216000001_session_events.sql')}
-${migration('20261216000002_funnel_engine.sql')}
-${migration('20261216000003_funnel_retention.sql')}
+${migration('20261218000001_session_events.sql')}
+${migration('20261218000002_funnel_engine.sql')}
+${migration('20261218000003_funnel_retention.sql')}
 
 -- s1: no settings row → 365 d. s2: 30 d. s3: 730 d (the longest, until phase 2 lowers it).
 INSERT INTO sites (id, user_id) VALUES ('11111111-1111-4111-8111-111111111111', gen_random_uuid()),
@@ -1194,11 +1194,11 @@ test('PostgreSQL: run_data_retention covers session_events, funnel_daily and old
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `node --test tests/foundation/funnel-retention.test.mjs`
-Expected: FAIL. The file `20261216000003_funnel_retention.sql` does not exist (ENOENT from `readFileSync`).
+Expected: FAIL. The file `20261218000003_funnel_retention.sql` does not exist (ENOENT from `readFileSync`).
 
 - [ ] **Step 3: Write the migration**
 
-Build `supabase/migrations/20261216000003_funnel_retention.sql` from the current definition so no existing block is lost. The full file is below. It is the body of `20261125000001_aggregate_and_api_log_retention.sql` (lines 9–166) with three changes:
+Build `supabase/migrations/20261218000003_funnel_retention.sql` from the current definition so no existing block is lost. The full file is below. It is the body of `20261125000001_aggregate_and_api_log_retention.sql` (lines 9–166) with three changes:
 1. A new header.
 2. Two blocks added at the end of the loop.
 3. The partition drop added after the loop.
@@ -1208,7 +1208,7 @@ Generate it, then check the diff:
 ```bash
 {
   printf '%s\n' \
-'-- supabase/migrations/20261216000003_funnel_retention.sql' \
+'-- supabase/migrations/20261218000003_funnel_retention.sql' \
 '-- Funnel engine retention (spec docs/superpowers/specs/2026-11-29-funnel-engine-design.md §4):' \
 '-- session_events and funnel_daily rows are deleted at each site'"'"'s cutoff, and a whole session_events' \
 '-- partition is dropped once it is older than the longest retention of any site.' \
@@ -1242,17 +1242,19 @@ Generate it, then check the diff:
   exception when others then raise warning 'retention session_events partitions failed: %', sqlerrm; end;
 SQL
   sed -n '154,166p' supabase/migrations/20261125000001_aggregate_and_api_log_retention.sql
-} > supabase/migrations/20261216000003_funnel_retention.sql
+} > supabase/migrations/20261218000003_funnel_retention.sql
 ```
 
 Check the result:
 - Line 153 of the source (`  end loop;`) is replaced by the `end loop;` in the heredoc, not duplicated:
-  `grep -c "end loop;" supabase/migrations/20261216000003_funnel_retention.sql` → `1`.
-- `diff <(sed -n '9,151p' supabase/migrations/20261125000001_aggregate_and_api_log_retention.sql) <(sed -n '7,149p' supabase/migrations/20261216000003_funnel_retention.sql)` → no output.
+  `grep -c "end loop;" supabase/migrations/20261218000003_funnel_retention.sql` → `1`.
+- `diff <(sed -n '9,151p' supabase/migrations/20261125000001_aggregate_and_api_log_retention.sql) <(sed -n '7,149p' supabase/migrations/20261218000003_funnel_retention.sql)` → no output.
 - The file ends with `return results;`, `end;` and `$function$;`.
 
 If `20261125000001` has changed since this plan was written (re-check `git log -1 --format=%H -- supabase/migrations/20261125000001_aggregate_and_api_log_retention.sql`), or if a later migration redefines `run_data_retention()`, copy the body from the **latest** definition instead:
 `grep -l "FUNCTION public.run_data_retention" supabase/migrations/*.sql | sort | tail -1`. Then repeat the line checks against that file.
+
+**Update 2026-11-30:** main added `20261216000001_sentrisk_proposals.sql` and `20261217000001_hot_path_quick_wins.sql` (which redefines `run_data_retention()` with `tracking_events` retention). The funnel migrations were renumbered to `20261218000001`–`20261218000003` (and the planned form/ecommerce ones to `20261218000004`/`20261218000005`), and `20261218000003_funnel_retention.sql` is built on the `20261217000001` body, not `20261125000001`; the line-number checks above no longer apply. `tests/foundation/funnel-retention.test.mjs` asserts the `tracking_events` deletes still run.
 
 Notes for the implementer:
 - `cutoff` is reused after the loop because it is a declared `timestamptz` variable. `cutoff::date` passes the date.
@@ -1268,7 +1270,7 @@ Expected: PASS (2 tests). `aggregate-retention` only includes `20261125000001`, 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20261216000003_funnel_retention.sql tests/foundation/funnel-retention.test.mjs
+git add supabase/migrations/20261218000003_funnel_retention.sql tests/foundation/funnel-retention.test.mjs
 git commit -m "feat(funnels): retention for session_events, funnel_daily and old partitions"
 ```
 
@@ -2108,7 +2110,7 @@ Do not commit other files the build touched (`dist/`, line-ending-only changes).
 ### Task 8: Form funnel from `form_sessions` (`get_form_funnel`)
 
 **Files:**
-- Create: `supabase/migrations/20261216000004_form_funnel.sql`
+- Create: `supabase/migrations/20261218000004_form_funnel.sql`
 - Create: `tests/foundation/form-ecommerce-summaries.sql` (Task 9 appends)
 - Create: `tests/foundation/form-ecommerce-summaries.test.mjs` (Task 9 appends)
 - Modify: `src/hooks/useFormAnalytics.tsx`:
@@ -2130,7 +2132,7 @@ Why: `form_field_analytics` has no writer, so the current funnel is always empty
 
 ```sql
 -- Run only in an EMPTY, disposable database. All fixtures roll back.
--- get_form_funnel (20261216000004) and get_ecommerce_summary (20261216000005). Spec 2026-11-29-funnel-engine-design.md §5.
+-- get_form_funnel (20261218000004) and get_ecommerce_summary (20261218000005). Spec 2026-11-29-funnel-engine-design.md §5.
 BEGIN;
 CREATE ROLE anon;
 CREATE ROLE authenticated;
@@ -2148,7 +2150,7 @@ CREATE TABLE public.form_sessions (
   form_type text NOT NULL DEFAULT 'custom', started_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz,
   abandoned_at timestamptz, completion_time integer, fields_completed integer DEFAULT 0, total_fields integer DEFAULT 0
 );
-\ir ../../supabase/migrations/20261216000004_form_funnel.sql
+\ir ../../supabase/migrations/20261218000004_form_funnel.sql
 
 INSERT INTO sites VALUES
  ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
@@ -2239,11 +2241,11 @@ test('the form funnel reads get_form_funnel on the global date filter, never for
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `node --test tests/foundation/form-ecommerce-summaries.test.mjs`
-Expected: FAIL. The SQL test fails with `ENOENT` for `20261216000004_form_funnel.sql`, and the static test fails on `rpc('get_form_funnel'`.
+Expected: FAIL. The SQL test fails with `ENOENT` for `20261218000004_form_funnel.sql`, and the static test fails on `rpc('get_form_funnel'`.
 
 - [ ] **Step 3: Write the migration**
 
-`supabase/migrations/20261216000004_form_funnel.sql`:
+`supabase/migrations/20261218000004_form_funnel.sql`:
 
 ```sql
 -- Form funnel from form_sessions: number of fields filled 1..N, plus submitted.
@@ -2430,7 +2432,7 @@ Expected: no new errors in `useFormAnalytics.tsx` or `FormFunnelVisualization.ts
 - [ ] **Step 8: Commit**
 
 ```bash
-git add supabase/migrations/20261216000004_form_funnel.sql tests/foundation/form-ecommerce-summaries.sql \
+git add supabase/migrations/20261218000004_form_funnel.sql tests/foundation/form-ecommerce-summaries.sql \
   tests/foundation/form-ecommerce-summaries.test.mjs src/hooks/useFormAnalytics.tsx src/components/dashboard/FormFunnelVisualization.tsx
 git commit -m "feat(forms): form funnel from form_sessions via get_form_funnel"
 ```
@@ -2440,7 +2442,7 @@ git commit -m "feat(forms): form funnel from form_sessions via get_form_funnel"
 ### Task 9: Ecommerce summary in the database (`get_ecommerce_summary`)
 
 **Files:**
-- Create: `supabase/migrations/20261216000005_ecommerce_summary.sql`
+- Create: `supabase/migrations/20261218000005_ecommerce_summary.sql`
 - Create: `src/hooks/useEcommerceSummary.ts`
 - Modify: `src/components/dashboard/tabs/EcommerceTab.tsx`. Replace the inline `useQuery` (lines 1–80) with the hook; the render stays.
 - Modify: `tests/foundation/form-ecommerce-summaries.sql` (insert before `ROLLBACK;`)
@@ -2475,7 +2477,7 @@ ALTER TABLE public.ecommerce_events ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can view their site ecommerce events" ON public.ecommerce_events FOR SELECT
   USING (site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid()));
 GRANT SELECT ON public.ecommerce_events TO authenticated;
-\ir ../../supabase/migrations/20261216000005_ecommerce_summary.sql
+\ir ../../supabase/migrations/20261218000005_ecommerce_summary.sql
 
 -- More than 1000 rows: the old client fetch stopped at 1000.
 INSERT INTO ecommerce_events (site_id, session_id, event_type, product_id, product_name, product_category, revenue, consent_granted, created_at)
@@ -2560,12 +2562,12 @@ test('no frontend code selects ecommerce_events rows (the capped client-side cou
 
 Run: `node --test tests/foundation/form-ecommerce-summaries.test.mjs`
 Expected: FAIL.
-- The PostgreSQL test fails with `ENOENT` for `20261216000005_ecommerce_summary.sql`.
+- The PostgreSQL test fails with `ENOENT` for `20261218000005_ecommerce_summary.sql`.
 - The static tests fail on the missing hook file and on `EcommerceTab.tsx`, which still contains `from('ecommerce_events')`.
 
 - [ ] **Step 3: Write the migration**
 
-`supabase/migrations/20261216000005_ecommerce_summary.sql`:
+`supabase/migrations/20261218000005_ecommerce_summary.sql`:
 
 ```sql
 -- Ecommerce tab totals counted in the database. Replaces the client-side count, which PostgREST capped at 1000 rows.
@@ -2738,7 +2740,7 @@ Expected: no errors in `EcommerceTab.tsx` or `useEcommerceSummary.ts`.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add supabase/migrations/20261216000005_ecommerce_summary.sql src/hooks/useEcommerceSummary.ts \
+git add supabase/migrations/20261218000005_ecommerce_summary.sql src/hooks/useEcommerceSummary.ts \
   src/components/dashboard/tabs/EcommerceTab.tsx \
   tests/foundation/form-ecommerce-summaries.sql tests/foundation/form-ecommerce-summaries.test.mjs
 git commit -m "feat(ecommerce): count the ecommerce tab in get_ecommerce_summary (no 1000-row cap)"
@@ -2886,7 +2888,7 @@ Expected: FAIL with `ERR_MODULE_NOT_FOUND` for `src/lib/funnelSteps.ts`.
 - [ ] **Step 3: Write `src/lib/funnelSteps.ts`**
 
 ```ts
-// Funnel step definitions on the client: validation mirrors public.funnel_steps_valid (migration 20261216000002),
+// Funnel step definitions on the client: validation mirrors public.funnel_steps_valid (migration 20261218000002),
 // so the editor explains a problem before the CHECK constraint refuses the save. Plus the tab's copy.
 // No '@/' imports: tests/foundation/funnels-ui.test.mjs imports this file directly.
 
@@ -4408,7 +4410,7 @@ Gate:
 
 Order:
 1. Merge the PR to main.
-2. `supabase db push --remote --yes` (migrations `20261216000001`–`20261216000005`).
+2. `supabase db push --remote --yes` (migrations `20261218000001`–`20261218000005`).
 3. `supabase functions deploy track-event ecommerce-tracking mcp-server`.
 4. `supabase functions delete funnel-analyzer`.
 5. `npm run build`, then FTP `dist/`. The tracker is 5.5.25 and the Funnels tab ships in the same dist.

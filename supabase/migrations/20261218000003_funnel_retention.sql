@@ -1,8 +1,10 @@
--- supabase/migrations/20261216000003_funnel_retention.sql
+-- supabase/migrations/20261218000003_funnel_retention.sql
 -- Funnel engine retention (spec docs/superpowers/specs/2026-11-29-funnel-engine-design.md §4):
 -- session_events and funnel_daily rows are deleted at each site's cutoff, and a whole session_events
 -- partition is dropped once it is older than the longest retention of any site.
--- Same body as 20261125000001 otherwise. CREATE OR REPLACE keeps the existing grants and cron job.
+-- Built on the latest definition, 20261217000001_hot_path_quick_wins.sql (which includes the
+-- tracking_events retention); its body is unchanged otherwise. CREATE OR REPLACE keeps the existing
+-- grants and cron job.
 
 
 CREATE OR REPLACE FUNCTION public.run_data_retention()
@@ -122,6 +124,14 @@ begin
       results := results || jsonb_build_object('cloudflare_traffic', coalesce((results->>'cloudflare_traffic')::int, 0) + del_count);
     exception when others then raise warning 'retention cloudflare_traffic failed for %: %', site_rec.site_id, sqlerrm; end;
 
+    -- Custom events were never covered: the table grew for ever and outlived the site's promised
+    -- retention. created_at (server time), not timestamp, which the tracker sends.
+    begin
+      delete from tracking_events where site_id = site_rec.site_id and created_at < cutoff;
+      get diagnostics del_count = row_count;
+      results := results || jsonb_build_object('tracking_events', coalesce((results->>'tracking_events')::int, 0) + del_count);
+    exception when others then raise warning 'retention tracking_events failed for %: %', site_rec.site_id, sqlerrm; end;
+
     -- Consent-free aggregate totals (paths, sources, UTM values, goal names) follow the same
     -- retention as the site's other data.
     begin
@@ -175,6 +185,13 @@ begin
     exception when others then raise warning 'retention funnel_daily stale version failed for %: %', site_rec.site_id, sqlerrm; end;
 
   end loop;
+
+  -- Events whose page domain matched no site have no site_id: default retention.
+  begin
+    delete from tracking_events where site_id is null and created_at < now() - interval '365 days';
+    get diagnostics del_count = row_count;
+    results := results || jsonb_build_object('tracking_events_no_site', del_count);
+  exception when others then raise warning 'retention tracking_events without site failed: %', sqlerrm; end;
 
   -- Whole session_events partitions: only once no site retains anything in them.
   begin

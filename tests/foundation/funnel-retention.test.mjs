@@ -1,6 +1,7 @@
 // tests/foundation/funnel-retention.test.mjs
 // run_data_retention() deletes session_events and funnel_daily rows at each site's cutoff and drops a
-// session_events partition only once it is older than the longest retention of any site. Tables the
+// session_events partition only once it is older than the longest retention of any site. It must also keep
+// the tracking_events retention that 20261217000001 added, since it redefines the same function later. Tables the
 // function covers but this fixture does not create only raise a warning inside their own block.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,9 +27,11 @@ CREATE TABLE public.aggregate_sources_daily (site_id uuid, day date, visits inte
 CREATE TABLE public.cookie_consents (site_id uuid, consent_types jsonb, created_at timestamptz DEFAULT now());
 CREATE TABLE public.api_key_usage (id bigserial PRIMARY KEY, endpoint text, request_ip text, user_agent text,
                                    created_at timestamptz DEFAULT now());
-${migration('20261216000001_session_events.sql')}
-${migration('20261216000002_funnel_engine.sql')}
-${migration('20261216000003_funnel_retention.sql')}
+CREATE TABLE public.tracking_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid, event_name text,
+                                     created_at timestamptz DEFAULT now());
+${migration('20261218000001_session_events.sql')}
+${migration('20261218000002_funnel_engine.sql')}
+${migration('20261218000003_funnel_retention.sql')}
 
 -- s1: no settings row → 365 d. s2: 30 d. s3: 730 d (the longest, until phase 2 lowers it).
 INSERT INTO sites (id, user_id) VALUES ('11111111-1111-4111-8111-111111111111', gen_random_uuid()),
@@ -55,6 +58,14 @@ INSERT INTO funnel_daily (funnel_id, site_id, steps_version, day, step_index, vi
 SELECT f.id, f.site_id, 1, current_date - d, 1, 5
 FROM funnels f, unnest(ARRAY[10, 60, 400]) d;
 
+-- tracking_events retention comes from 20261217000001 (main); the funnel version must keep it.
+INSERT INTO tracking_events (site_id, event_name, created_at)
+SELECT s, 'e', now() - (d || ' days')::interval
+FROM unnest(ARRAY['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']::uuid[]) s,
+     unnest(ARRAY[10, 60, 400]) d;
+INSERT INTO tracking_events (site_id, event_name, created_at)
+VALUES (NULL, 'e', now() - interval '10 days'), (NULL, 'e', now() - interval '400 days');
+
 DO $$
 DECLARE
   r jsonb;
@@ -78,6 +89,15 @@ BEGIN
   ASSERT (SELECT array_agg(current_date - day) FROM funnel_daily WHERE site_id = s2) = ARRAY[10], 's2 funnel_daily: 30 d';
   ASSERT (SELECT count(*) FROM funnel_daily WHERE site_id = s3) = 3, 's3 funnel_daily kept';
   ASSERT (r->>'funnel_daily')::int = 3, 'funnel_daily deletions reported';
+
+  -- 20261217000001's tracking_events retention survives the funnel redefinition.
+  ASSERT (SELECT array_agg(current_date - created_at::date ORDER BY created_at DESC) FROM tracking_events WHERE site_id = s1)
+         = ARRAY[10, 60], 's1 tracking_events: 365 d';
+  ASSERT (SELECT array_agg(current_date - created_at::date) FROM tracking_events WHERE site_id = s2) = ARRAY[10],
+         's2 tracking_events: 30 d';
+  ASSERT (r->>'tracking_events')::int = 3, 'tracking_events deletions reported (s1:1, s2:2)';
+  ASSERT (SELECT count(*) FROM tracking_events WHERE site_id IS NULL) = 1, 'site-less tracking_events: 365 d default';
+  ASSERT (r->>'tracking_events_no_site')::int = 1, 'site-less tracking_events deletion reported';
 
   -- Phase 2: the longest retention drops to 365, so the old partition goes.
   UPDATE gdpr_settings SET data_retention_days = 365 WHERE site_id = s3;
@@ -113,7 +133,7 @@ END $$;
 ROLLBACK;
 `;
 
-test('PostgreSQL: run_data_retention covers session_events, funnel_daily and old partitions', async () => {
+test('PostgreSQL: run_data_retention covers session_events, funnel_daily, old partitions and tracking_events', async () => {
   const db = new PGlite();
   try {
     await assert.doesNotReject(db.exec(fixture));
