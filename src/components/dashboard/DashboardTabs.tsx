@@ -52,6 +52,7 @@ const CampaignDashboard            = lazy(() => import('./CampaignDashboard').th
 const ContentPerformance           = lazy(() => import('./ContentPerformance').then(m => ({ default: m.ContentPerformance })));
 const ContentTrackingAdvanced      = lazy(() => import('./ContentTrackingAdvanced').then(m => ({ default: m.ContentTrackingAdvanced })));
 const ConversionGoalsConfig        = lazy(() => import('./ConversionGoalsConfig').then(m => ({ default: m.ConversionGoalsConfig })));
+const FunnelsTab                   = lazy(() => import('./tabs/FunnelsTab').then(m => ({ default: m.FunnelsTab })));
 const AttributionTab               = lazy(() => import('./tabs/AttributionTab').then(m => ({ default: m.AttributionTab })));
 const ReportBuilder                = lazy(() => import('./ReportBuilder').then(m => ({ default: m.ReportBuilder })));
 const CustomDimensions             = lazy(() => import('./CustomDimensions').then(m => ({ default: m.CustomDimensions })));
@@ -63,7 +64,7 @@ const DATE_AWARE = new Set([
   'analytics', 'geolocation', 'campaigns', 'content-performance', 'content-tracking', 'navigation',
   'click-fraud', 'cookiefree', 'heatmap', 'forms', 'agent-ops', 'ip-segments',
   'server-logs', 'ai-bots', 'ai', 'ai-visibility', 'zero-click-risk', 'kpi-catalog', 'segments',
-  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution',
+  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution', 'funnels',
 ]);
 
 // Tabs whose RPCs also apply the URL and segment filters (public.session_matches_filters).
@@ -91,6 +92,7 @@ const FILTER_NOTES: Record<string, FilterScopeNotes> = {
   },
   'content-performance': { partial: 'Tagged blocks use the date range only; scroll depth is hidden while a segment is selected.' },
   attribution: { partial: 'Pixel readiness always covers the last 30 days without filters. AI influence uses the date range only.' },
+  funnels: { partial: 'Funnels use the date range only: a funnel follows whole visits, so URL and segment filters would cut visits in two.' },
 };
 
 // Tabs where the global filters have no meaning (settings, live view, latest alerts):
@@ -397,6 +399,12 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
             <PixelReadinessCard selectedSite={selectedSite} />
             <ConversionGoalsConfig selectedSite={selectedSite} />
           </div>
+        </TabErrorBoundary>
+      </TabsContent>
+
+      <TabsContent value="funnels" className="space-y-6">
+        <TabErrorBoundary tabName="Funnels">
+          <FunnelsTab siteId={selectedSite.id} />
         </TabErrorBoundary>
       </TabsContent>
 
