@@ -297,7 +297,6 @@ pixel-tracking          -- Pixel tracking
 ```
 ga4-import              -- Import GA4 data
 ga4-kpi-dashboard       -- GA4 KPI aggregation
-funnel-analyzer         -- Funnel calculations
 behavioral-analysis     -- Behavior patterns
 user-lifetime-value     -- LTV calculation
 ...

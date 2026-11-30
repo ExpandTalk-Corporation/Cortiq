@@ -1,5 +1,6 @@
 import { createClient } from '../_shared/supabase.ts';
 import { readAll, readAllIn } from '../_shared/read-all.ts';
+import { funnelCompletion } from '../_shared/mcp-funnels.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -58,6 +59,7 @@ interface ToolInput {
   url_prefix?: string;
   device_type?: string;
   sql?: string;
+  funnel_id?: string;
 }
 
 // ============================================================================
@@ -271,12 +273,13 @@ const TOOLS = [
   },
   {
     name: 'cortiq_funnel_completion',
-    description: 'Funnel step completion rates showing where users drop off in defined conversion funnels.',
+    description: 'Saved funnels: visits per step, step conversion and drop-off, counted from visits with consent within the same visit. Call without funnel_id to list the saved funnels and their steps, then with funnel_id for the report. Also returns measurement coverage and how many visits were measured per page view and are not included.',
     inputSchema: {
       type: 'object',
       properties: {
         since: { type: 'string' },
         until: { type: 'string' },
+        funnel_id: { type: 'string', description: 'A funnel id from the list (omit to list funnels)' },
       },
     },
   },
@@ -448,7 +451,6 @@ async function executeTool(
           { table: 'ai_search_traffic', description: 'AI platform visits. Columns: ai_platform, created_at, site_id (table may be empty)' },
           { table: 'ai_bot_traffic', description: 'Bot traffic. Columns: bot_name, bot_type, request_type (AUTHORITATIVE AI classification: training|agentic|citation), js_executed, probe_triggered, session_id, site_id, created_at. NOTE: the legacy column bot_category is deprecated (always "other") — always use request_type for training/agentic/citation.' },
           { table: 'form_sessions', description: 'Form interactions. Columns: form_id, form_type, device_type, session_id, completed_at, abandoned_at, completion_time, error_count, fields_completed, total_fields, started_at, site_id' },
-          { table: 'funnel_analytics', description: 'Funnel steps. Columns: funnel_id, step_index, step_name, sessions_entered, sessions_completed, drop_off_rate, date' },
         ],
         ai_platforms_tracked_this_period: aiPlatforms,
         device_types: ['mobile', 'tablet', 'desktop'],
@@ -856,19 +858,8 @@ async function executeTool(
       };
     }
 
-    case 'cortiq_funnel_completion': {
-      const { data, error } = await supabase
-        .from('funnel_analytics')
-        .select('funnel_id, step_index, step_name, sessions_entered, sessions_completed, drop_off_rate')
-        .eq('site_id', siteId)
-        .gte('date', since)
-        .lt('date', until)
-        .order('funnel_id')
-        .order('step_index')
-        .limit(500);
-      if (error) throw new Error(error.message);
-      return { funnel_steps: data ?? [], window: { since, until } };
-    }
+    case 'cortiq_funnel_completion':
+      return funnelCompletion(supabase, siteId, { since, until, funnel_id: input.funnel_id });
 
     // ── AI-Native Analytics ─────────────────────────────────────────────────
 

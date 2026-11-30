@@ -39,9 +39,6 @@ verify_jwt = true
 [functions.event-debugger]
 verify_jwt = false
 
-[functions.funnel-analyzer]
-verify_jwt = true
-
 [functions.ai-search-tracker]
 verify_jwt = false
 
