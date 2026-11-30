@@ -91,7 +91,7 @@ export function mockDatabase(resolve, rpc = async () => ({ data: true, error: nu
         upsert(payload) { operation.type = 'upsert'; operation.payload = payload; return query; },
         eq(key, value) { operation.filters.push([key, value]); return query; },
         order() { return query; }, limit() { return query; }, not() { return query; },
-        in() { return query; }, or() { return query; },
+        in() { return query; }, or() { return query; }, gte() { return query; },
         then(yes, no) { calls.push(operation); return Promise.resolve(resolve(operation)).then(yes, no); },
         maybeSingle() { return query; }, single() { return query; },
       };

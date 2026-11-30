@@ -7,8 +7,9 @@ import { normalizeSessionTimeout } from '../_shared/session-timeout.js';
 import { browserAndOs } from '../_shared/user-agent.js';
 import { skipTrackingCheck } from '../_shared/tracking-check-ua.ts';
 import { sanitizeInteraction } from '../_shared/interaction.js';
-import { jurisdictionGate, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
+import { jurisdictionGate, runShadow, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
 import { cleanChannelMap, isReportedChannel } from '../_shared/reported-channel.ts';
+import { sessionEventFrom, recordSessionEvent } from '../_shared/session-events.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -243,6 +244,14 @@ Deno.serve(async (req) => {
     };
     const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
 
+    // Funnel engine: one session_events row per funnel-relevant event. Only after the parent write
+    // succeeded and the gate passed; in the background, never on the response path.
+    const writeSessionEvent = (siteId: string | null | undefined) => {
+      if (!siteId || typeof body.session_id !== 'string' || !body.session_id) return;
+      const ev = sessionEventFrom(body);
+      if (ev) runShadow(recordSessionEvent(supabase, siteId, body.session_id, ev));
+    };
+
     if (body.event_type === 'form_session') {
       const m = body.metadata || {};
       const siteId = await resolveOwnedSite();
@@ -273,6 +282,7 @@ Deno.serve(async (req) => {
       }
       // An abandonment is sent on page hide, which is not activity.
       if (status === 'completed') await touchTrackingSession(siteId);
+      writeSessionEvent(siteId);
       return new Response(JSON.stringify({ success: true }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
@@ -605,6 +615,9 @@ Deno.serve(async (req) => {
         }
       }
     }
+
+    // After the page-view bridge: ingest_pageview creates the tracking_sessions row record_session_event needs.
+    writeSessionEvent(viewSiteId ?? eventSiteId);
 
     return new Response(
       JSON.stringify({
