@@ -302,6 +302,10 @@ BEGIN
   ASSERT NOT has_function_privilege('authenticated', 'public.refresh_funnel_nightly(uuid, date)', 'EXECUTE'), 'per-funnel nightly job is not callable';
   ASSERT NOT has_function_privilege('authenticated', 'public.record_session_event(uuid, text, timestamptz, text, text, jsonb, text)', 'EXECUTE'),
     'record_session_event stays service-role only';
+  -- run_funnels_nightly is owner-only, like the other job functions (fix round 2, item 2c).
+  ASSERT NOT has_function_privilege('anon', 'public.run_funnels_nightly()', 'EXECUTE'), 'anon cannot run the nightly procedure';
+  ASSERT NOT has_function_privilege('authenticated', 'public.run_funnels_nightly()', 'EXECUTE'), 'authenticated cannot run the nightly procedure';
+  ASSERT NOT has_function_privilege('service_role', 'public.run_funnels_nightly()', 'EXECUTE'), 'service_role cannot run the nightly procedure either (owner only)';
 
   -- Report as the owner.
   INSERT INTO public.cookie_consents (site_id, consent_types, created_at) VALUES

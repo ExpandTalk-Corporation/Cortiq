@@ -133,8 +133,11 @@ REVOKE ALL ON public.funnel_daily FROM PUBLIC, anon, authenticated;
 -- ---------- Matching ----------
 -- Literal prefix: LIKE special characters in the customer's path are escaped.
 -- No SET search_path: this is a pure SQL function with no table/schema-qualified references other
--- than built-ins (always resolved via pg_catalog regardless of search_path), so Postgres can inline
--- it into the caller's plan instead of paying a GUC save/restore per row (controller ruling, fix round 1).
+-- than built-ins (always resolved via pg_catalog regardless of search_path), so there is no per-call
+-- GUC save/restore (controller ruling, fix round 1). It still cannot be inlined — the NOT EXISTS
+-- sublink over p_match's props disqualifies it from Postgres's single-statement-SQL-function inlining
+-- (fix round 2 correction: do not claim it inlines). funnel_counts's new v_events predicate (below) is
+-- what makes event_name filtering index-friendly regardless.
 CREATE OR REPLACE FUNCTION public.funnel_step_match(p_event_name text, p_page_path text, p_props jsonb, p_match jsonb)
 RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT (NOT (p_match ? 'event_name') OR p_event_name = p_match ->> 'event_name')
@@ -300,14 +303,20 @@ END $$;
 
 -- Production entry point for cron (controller ruling, fix round 1): commits after each funnel, so no lock on
 -- public.funnels is ever held across more than one funnel's work, and a customer's save of a different (or the
--- same, once its own funnel's COMMIT has run) funnel is never blocked by the whole nightly run. Not SECURITY
--- DEFINER — Postgres refuses transaction control (COMMIT) inside a security-definer procedure — so it relies on
--- grants alone (owner only, like the other job functions) for the same effect. PGlite runs its fixture inside one
--- BEGIN...ROLLBACK block, so this procedure cannot be CALLed there; (a) refresh_funnel_nightly and (b)
--- refresh_funnels_nightly above are what the fixture exercises, and this procedure's shape is checked statically
--- in tests/foundation/funnel-engine.test.mjs instead.
+-- same, once its own funnel's COMMIT has run) funnel is never blocked by the whole nightly run.
+-- No SET clause and not SECURITY DEFINER (fix round 2 — both forbid transaction control statements:
+-- Postgres raises "invalid transaction termination" on the first COMMIT inside a procedure that has
+-- either one, because both are implemented as an implicit SAVEPOINT around the call). Every name in
+-- the body below is already schema-qualified (public.ensure_session_event_partitions, public.funnels,
+-- public.refresh_funnel_nightly), so the lack of SET search_path costs nothing. Relies on grants alone
+-- (owner only, like the other job functions) for the privilege separation SECURITY DEFINER would
+-- otherwise have given it. PGlite runs its fixture inside one BEGIN...ROLLBACK block, so this
+-- procedure cannot be CALLed there; (a) refresh_funnel_nightly and (b) refresh_funnels_nightly above
+-- are what the fixture exercises, and this procedure's shape — and that it actually runs under CALL —
+-- is checked in tests/foundation/funnel-engine.test.mjs instead (static header check + a behavioural
+-- test on a separate, non-rolled-back PGlite instance).
 CREATE OR REPLACE PROCEDURE public.run_funnels_nightly()
-LANGUAGE plpgsql SET search_path = '' AS $$
+LANGUAGE plpgsql AS $$
 DECLARE
   r record;
   v_today date := (now() AT TIME ZONE 'UTC')::date;
@@ -451,7 +460,9 @@ REVOKE ALL ON FUNCTION public.compute_funnel_daily(uuid, date, date) FROM PUBLIC
 REVOKE ALL ON FUNCTION public.refresh_funnels_hourly(timestamptz) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.refresh_funnel_nightly(uuid, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.refresh_funnels_nightly(date) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON PROCEDURE public.run_funnels_nightly() FROM PUBLIC, anon, authenticated;
+-- Owner only (unlike the other job functions, which stay callable by service_role): nothing in the
+-- running system is meant to CALL this procedure except cron, which runs as the owner (fix round 2).
+REVOKE ALL ON PROCEDURE public.run_funnels_nightly() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.funnel_page_scope_visits(uuid, date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.funnel_coverage(uuid, date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.funnel_report_core(uuid, uuid, date, date) FROM PUBLIC, anon, authenticated;
