@@ -37,16 +37,27 @@ test('rejected props still write the event, with empty props; bad scope is null'
   assert.deepEqual([ev.props, ev.scope], [{}, null]);
 });
 
-test('sessionEventFrom uses server receive time, not the client timestamp', () => {
-  // Ruling F3: client clock skew misorders funnel steps and can miss the tracking_sessions
-  // match, so `at` is always the server's `now`, whatever `body.timestamp` says.
-  const ev = sessionEventFrom({ event_type: 'click', metadata: { url: '/p' }, timestamp: NOW - 60_000 }, NOW);
-  assert.equal(ev.at, new Date(NOW).toISOString());
+test('sessionEventFrom: a valid client timestamp is kept, with no clamp', () => {
+  // Revised ruling F3: `at` uses the same clock as tracking_sessions (ingest_pageview's
+  // p_viewed_at, touch_tracking_session), so the session lookup in record_session_event
+  // (started_at/last_activity) is never missed because the two clocks disagree.
+  const past = sessionEventFrom({ event_type: 'click', metadata: { url: '/p' }, timestamp: NOW - 60_000 }, NOW);
+  assert.equal(past.at, new Date(NOW - 60_000).toISOString());
+  // No ±5 min clamp: a clamp would desync this event's `at` from the session row's own clock.
+  const future = sessionEventFrom({ event_type: 'click', metadata: { url: '/p' }, timestamp: NOW + 10 * 60_000 }, NOW);
+  assert.equal(future.at, new Date(NOW + 10 * 60_000).toISOString());
+});
+
+test('sessionEventFrom: a missing or invalid client timestamp falls back to server time', () => {
+  const bad = sessionEventFrom({ event_type: 'click', metadata: { url: '/p' }, timestamp: 'soon' }, NOW);
+  assert.equal(bad.at, new Date(NOW).toISOString());
+  const missing = sessionEventFrom({ event_type: 'click', metadata: { url: '/p' } }, NOW);
+  assert.equal(missing.at, new Date(NOW).toISOString());
 });
 
 // ---------- track-event wiring ----------
 const COMPANY = { id: 'c-1', is_active: true, consent_settings: {} };
-function db({ policy = null, insertError = null, holdRecord = null } = {}) {
+function db({ policy = null, insertError = null, holdRecord = null, formSessionError = null } = {}) {
   const rpcCalls = [];
   const m = mockDatabase((op) => {
     if (op.table === 'companies') return { data: COMPANY, error: null };
@@ -59,6 +70,7 @@ function db({ policy = null, insertError = null, holdRecord = null } = {}) {
     if (name === 'get_site_jurisdiction') return { data: policy, error: null };
     if (name === 'resolve_site_by_domain') return { data: SITE, error: null };
     if (name === 'record_session_event') { if (holdRecord) await holdRecord; return { data: 1, error: null }; }
+    if (name === 'record_form_session') return formSessionError ? { data: null, error: formSessionError } : { data: 1, error: null };
     return { data: null, error: null };
   });
   return { ...m, rpcCalls };
@@ -109,6 +121,46 @@ test('track-event: a failed parent write writes nothing', async () => {
   assert.equal(recorded(d).length, 0);
 });
 
+const formSession = (extra = {}) => post({ event_type: 'form_session', content_type: 'form', session_id: 's-1',
+  metadata: { status: 'completed', form_id: 'contact', fields: [], url: 'https://shop.example/contact' }, ...extra });
+
+test('track-event: form_session completed with customer Off writes nothing', async () => {
+  resetPolicyCache();
+  const d = db({ policy: tighten({ statistics: 'off' }) });
+  const res = await loadEdge('track-event', d.client)(formSession());
+  assert.deepEqual(await res.json(), { success: true, skipped: 'jurisdiction' });
+  assert.equal(recorded(d).length, 0);
+});
+
+test('track-event: form_session completed where record_form_session errors writes nothing', async () => {
+  resetPolicyCache();
+  const d = db({ formSessionError: { message: 'db down' } });
+  const res = await loadEdge('track-event', d.client)(formSession());
+  assert.equal(res.status, 500);
+  assert.equal(recorded(d).length, 0);
+});
+
+const conversion = (extra = {}) => post({ event_type: 'conversion', content_type: 'form', session_id: 's-1',
+  metadata: { url: 'https://shop.example/thanks', conversion_type: 'form_submit' }, ...extra });
+
+test('track-event: a conversion with customer Off writes nothing', async () => {
+  resetPolicyCache();
+  const d = db({ policy: tighten({ statistics: 'off' }) });
+  const res = await loadEdge('track-event', d.client)(conversion());
+  assert.deepEqual(await res.json(), { success: true, skipped: 'jurisdiction' });
+  assert.equal(recorded(d).length, 0);
+});
+
+test('track-event: a SentriSK conversion writes exactly one conversion event', async () => {
+  resetPolicyCache();
+  const d = db();
+  await loadEdge('track-event', d.client)(post({ event_type: 'conversion', content_type: 'form', session_id: 's-1',
+    metadata: { form_provider: 'sentrisk', form_id: 'sentrisk_abc123' } }));
+  const writes = recorded(d);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].p_event_name, 'conversion');
+});
+
 test('track-event: heatmap points are not session events', async () => {
   resetPolicyCache();
   const d = db();
@@ -117,7 +169,7 @@ test('track-event: heatmap points are not session events', async () => {
   assert.equal(recorded(d).length, 0);
 });
 
-test('track-event: a slow session-event write never holds the response', async () => {
+test('track-event: a slow session-event write never holds the response', { timeout: 5000 }, async () => {
   resetPolicyCache();
   let release;
   const hold = new Promise((r) => { release = r; });

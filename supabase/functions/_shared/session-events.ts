@@ -11,14 +11,23 @@ export type SessionEvent = {
   scope: 'tab' | 'page' | null;
 };
 
+/** body.timestamp when present and valid (same rule track-event uses for ingest_pageview's
+ * p_viewed_at and touch_tracking_session), else the server's receive time. Never throws. */
+function clientOrServerTime(ts: unknown, now: number): string {
+  if (ts !== undefined && ts !== null) {
+    const d = new Date(ts as number | string);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  return new Date(now).toISOString();
+}
+
 // deno-lint-ignore no-explicit-any
 export function sessionEventFrom(body: { event_type?: unknown; content_type?: unknown; metadata?: any; timestamp?: unknown }, now = Date.now()): SessionEvent | null {
   const m = body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
-  // Ruling F3: use the server's receive time, not body.timestamp. The client clock can be
-  // skewed (misorders funnel steps) and can miss the tracking_sessions window that
-  // record_session_event resolves by `started_at <= p_at + 5 s`. Task 6 (ecommerce) agrees:
-  // both pass server time so steps from different endpoints stay in order.
-  const at = new Date(now).toISOString();
+  // Revised ruling F3: use the same clock as tracking_sessions (ingest_pageview's p_viewed_at,
+  // touch_tracking_session), or record_session_event's started_at/last_activity lookup misses it.
+  // No ±5 min clamp here — a clamp would desync this event's `at` from the session row's own clock.
+  const at = clientOrServerTime(body.timestamp, now);
   let name: string | null = null;
   let base: Record<string, unknown> = {};
   if (body.event_type === 'view' && body.content_type === 'page') name = 'page_view';

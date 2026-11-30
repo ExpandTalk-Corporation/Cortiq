@@ -247,9 +247,14 @@ Deno.serve(async (req) => {
     // Funnel engine: one session_events row per funnel-relevant event. Only after the parent write
     // succeeded and the gate passed; in the background, never on the response path.
     const writeSessionEvent = (siteId: string | null | undefined) => {
-      if (!siteId || typeof body.session_id !== 'string' || !body.session_id) return;
-      const ev = sessionEventFrom(body);
-      if (ev) runShadow(recordSessionEvent(supabase, siteId, body.session_id, ev));
+      try {
+        if (!siteId || typeof body.session_id !== 'string' || !body.session_id) return;
+        const ev = sessionEventFrom(body);
+        if (ev) runShadow(recordSessionEvent(supabase, siteId, body.session_id, ev));
+      } catch (e) {
+        // Never let a mapping bug turn an already-successful parent write into a 500.
+        console.error('writeSessionEvent failed (non-fatal):', (e as Error)?.message ?? e);
+      }
     };
 
     if (body.event_type === 'form_session') {
