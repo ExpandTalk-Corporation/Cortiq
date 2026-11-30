@@ -2,8 +2,10 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
 import { resolveSite } from "../_shared/resolve-site.ts";
 import { resolveGeo, geoKey } from "../_shared/geo.ts";
-import { jurisdictionGate, signalsFrom, visitorFrom } from "../_shared/jurisdiction-edge.ts";
+import { jurisdictionGate, runShadow, signalsFrom, visitorFrom } from "../_shared/jurisdiction-edge.ts";
 import { getSessionConsent } from "../_shared/session-consent.ts";
+import { recordSessionEvent } from "../_shared/session-events.ts";
+import { ecommerceSessionEvents } from "../_shared/ecommerce-session-events.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -236,6 +238,10 @@ serve(async (req) => {
       console.error('Database error:', error);
       throw new Error('Failed to insert event');
     }
+
+    // Funnel engine: one session event per item, in the background (same consent and jurisdiction gate as above).
+    runShadow(Promise.all(ecommerceSessionEvents({ eventType, items, productData: requestData.productData, currency, total })
+      .map((ev) => recordSessionEvent(supabase, site.id, sessionId, ev))));
 
     // Update user identity if userId exists (only for purchases)
     if (userId && eventType === 'purchase' && sanitizedTransactionData?.revenue) {

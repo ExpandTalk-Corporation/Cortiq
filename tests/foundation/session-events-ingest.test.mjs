@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { loadEdge, mockDatabase } from './edge-harness.mjs';
 import { sessionEventFrom } from '../../supabase/functions/_shared/session-events.ts';
 import { resetPolicyCache } from '../../supabase/functions/_shared/jurisdiction-edge.ts';
+import { ecommerceSessionEvents } from '../../supabase/functions/_shared/ecommerce-session-events.ts';
 
 const SITE = '11111111-1111-4111-8111-111111111111';
 const NOW = Date.parse('2026-12-16T10:00:00Z');
@@ -180,4 +181,62 @@ test('track-event: a slow session-event write never holds the response', { timeo
   release();
   await Promise.all(handler.waitUntilWork);
   assert.equal(recorded(d).length, 1);
+});
+
+// ---------- ecommerce-tracking ----------
+const LEDGER_OK = { consent_given: true, consent_types: { analytics: true, marketing: false }, gpc_signal: false, expires_at: '2099-01-01T00:00:00Z' };
+const purchase = (over = {}) => ({
+  siteId: SITE, sessionId: 'sess_abc', eventType: 'purchase', orderId: 'order_1732100000000', currency: 'SEK', total: 598,
+  items: [{ id: 'sku-1', name: 'Boot', price: 299, quantity: 1, category: 'Shoes', gclid: 'x' }, { id: 'sku-2', name: 'Sock', price: 299, quantity: 1 }],
+  ...over,
+});
+async function shop(body, { ledger = LEDGER_OK, policy = null, insertError = null } = {}) {
+  resetPolicyCache();
+  const rpcCalls = [];
+  const d = mockDatabase((op) => {
+    if (op.table === 'sites') return { data: { id: SITE }, error: null };
+    if (op.table === 'cookie_consents') return { data: ledger, error: null };
+    if (op.table === 'ecommerce_events' && op.type === 'insert') return insertError ? { data: null, error: insertError } : { data: { id: 'e-1' }, error: null };
+    return { data: null, error: null };
+  }, async (name, args) => {
+    rpcCalls.push({ name, args });
+    if (name === 'get_site_jurisdiction') return { data: policy, error: null };
+    return { data: 1, error: null };
+  });
+  const res = await loadEdge('ecommerce-tracking', d.client)(new Request('https://fn.test/ecommerce-tracking', {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://shop.test' }, body: JSON.stringify(body) }));
+  return { res, rec: rpcCalls.filter((c) => c.name === 'record_session_event').map((c) => c.args) };
+}
+
+test('ecommerceSessionEvents: one event per item, allowlist only, value = total', () => {
+  const evs = ecommerceSessionEvents(purchase(), NOW);
+  assert.equal(evs.length, 2);
+  assert.deepEqual(evs[0], { name: 'purchase', pagePath: null, scope: null, at: new Date(NOW).toISOString(),
+    props: { item_id: 'sku-1', item_name: 'Boot', item_category: 'Shoes', price: 299, quantity: 1, currency: 'SEK', value: 598 } });
+  for (const ev of evs) {
+    for (const k of Object.keys(ev.props)) assert.ok(['item_id', 'item_name', 'item_category', 'price', 'quantity', 'currency', 'value'].includes(k), k);
+  }
+  assert.ok(!JSON.stringify(evs).includes('order_1732100000000'), 'order id never passes');
+});
+
+test('ecommerceSessionEvents: productData shape, no items, and the 20-item cap', () => {
+  assert.deepEqual(ecommerceSessionEvents({ eventType: 'add_to_cart', productData: { id: 'sku-9', name: 'Hat', price: 10, quantity: 2 }, currency: 'EUR' }, NOW)
+    .map((e) => e.props), [{ item_id: 'sku-9', item_name: 'Hat', price: 10, quantity: 2, currency: 'EUR' }]);
+  assert.deepEqual(ecommerceSessionEvents({ eventType: 'begin_checkout' }, NOW).map((e) => e.props), [{}], 'no item = one event without item props');
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: `s${i}` }));
+  assert.equal(ecommerceSessionEvents({ eventType: 'view_item', items: many }, NOW).length, 20);
+});
+
+test('ecommerce-tracking: consented purchase writes one session event per item, after the insert', async () => {
+  const { res, rec } = await shop(purchase());
+  assert.equal(res.status, 200);
+  assert.deepEqual(rec.map((a) => [a.p_site_id, a.p_session, a.p_event_name, a.p_props.item_id]),
+    [[SITE, 'sess_abc', 'purchase', 'sku-1'], [SITE, 'sess_abc', 'purchase', 'sku-2']]);
+});
+
+test('ecommerce-tracking: no consent, customer Off or a failed insert = no session events', async () => {
+  assert.equal((await shop(purchase(), { ledger: null })).rec.length, 0, 'no ledger row');
+  assert.equal((await shop(purchase({ consentGranted: false }))).rec.length, 0, 'client refusal');
+  assert.equal((await shop(purchase(), { policy: tighten({ statistics: 'off' }) })).rec.length, 0, 'customer Off');
+  assert.equal((await shop(purchase(), { insertError: { message: 'boom' } })).rec.length, 0, 'insert failed');
 });
