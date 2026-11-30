@@ -161,3 +161,24 @@ signal (customers would see the same timeout), not noise in the harness.
 | (not run yet) | | | | | |
 
 Release gate (spec §6F): no deploy until every row is PASS. If a target fails, record it here with the fix and run the test again. Never relax the target.
+
+## Release
+
+Each step needs Daniel's go. Spec §6F: nothing is enabled for customers until the gate is met.
+
+Gate:
+- [ ] `npm run test:foundation` green on the branch.
+- [ ] Load-test table above is all PASS.
+- [ ] `docs/legal/2026-12-funnel-engine-review.md` is on file and its changes are applied.
+
+Order:
+1. Merge the PR to main.
+2. `supabase db push --remote --yes` (migrations `20261218000001`–`20261218000005`).
+3. `supabase functions deploy track-event ecommerce-tracking mcp-server`.
+4. `supabase functions delete funnel-analyzer`.
+5. `npm run build`, then FTP `dist/`. The tracker is 5.5.25 and the Funnels tab ships in the same dist.
+6. GitHub release v5.5.25 (WordPress plugin zip).
+7. Run the "Checks after deploy" queries above after one hour (hourly job) and the next morning (nightly job).
+
+Rollback: the tab reads only the RPCs. To stop ingest without a deploy, unschedule nothing; instead redeploy
+`track-event` and `ecommerce-tracking` from the previous commit. The tables stay, and retention cleans them.

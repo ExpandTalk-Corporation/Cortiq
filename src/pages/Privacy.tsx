@@ -8,7 +8,7 @@ import { useSEO } from "@/hooks/useSEO";
 import { seoFor } from "@/marketing-routes";
 import { Shield, CheckCircle, Mail, FileText, Database, Users, BarChart3, Megaphone, FileSearch } from "lucide-react";
 
-const LAST_UPDATED = "November 21, 2026";
+const LAST_UPDATED = "November 30, 2026";
 
 const Privacy = () => {
   useSEO(seoFor("/privacy/"));
@@ -372,6 +372,7 @@ const Privacy = () => {
                   'Scroll depth and heatmaps',
                   'Form interactions and form submissions. Field content is not captured, with one exception in Full mode, only if the site operator sets it up: when a form asks how you heard about the site, the option you select in that one list or choice field is stored as a source category from a fixed list (for example "search engine" or "podcast"). No other field is read for this, and free text is never read for it. (Hashing of an email address with marketing consent is described in section 5A.)',
                   'E-commerce events and conversions',
+                  'Funnel steps: the order of events within one visit (for example product page, cart, checkout), so the site can see how many visits reach each step. Reports count visits, not people.',
                   'In-browser bot checks — bot probe (device capability signals, sent only for clients that look automated), honeypot and canary links'
                 ].map((item, index) => (
                   <li key={index} className="flex items-start space-x-3">

@@ -352,6 +352,34 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
 
 ---
 
+## Funnel engine (added 2026-12)
+
+Spec: `docs/superpowers/specs/2026-11-29-funnel-engine-design.md`. Plan: `docs/superpowers/plans/2026-11-29-funnel-engine.md`.
+Runbook: `docs/runbooks/funnel-engine.md`.
+
+- `session_events` (monthly partitions) is written only by `record_session_event` (service role), from `track-event`
+  and `ecommerce-tracking`, in the background and only after the parent write succeeded (consent, Off and the
+  jurisdiction gate already applied). No grants to anon/authenticated on `session_events` or `funnel_daily`.
+- Reads only through RPCs: `get_funnel_report` / `explore_funnel` (owner check, exploration ≤ 31 days),
+  `funnel_report_core` (service role, MCP with the key's site id), `get_form_funnel`, `get_ecommerce_summary`.
+  `tests/foundation/funnel-boundaries.test.mjs` fails on a direct `from('session_events'|'funnel_daily')`.
+- `props`: one cleaner, `_shared/session-event-props.js` (flat, keys `^[a-z0-9_]{1,40}$`, ≤ 1 kB, identifying values →
+  `:id`, blocked keys never stored, ecommerce allowlist). Never a second copy.
+- A visit = one `tracking_sessions` row. `session_scope = 'page'` (memory-only installs, tracker 5.5.25+) is left out
+  of every funnel and counted on the page-scope line; `null` (older trackers) counts as `tab`.
+- `funnel_daily` is filled by pg_cron `funnels-hourly` (yesterday + today) and `funnels-nightly` (partitions, last 3
+  days, backfill of `backfill_pending` funnels; commits right after creating the partitions, then once per funnel).
+  Editing steps bumps `steps_version` and marks the funnel `backfill_pending`; reports read only the current version
+  and `run_data_retention()` deletes rows of older versions.
+- Retention: `run_data_retention()` deletes per site and drops a partition only after the longest retention of any site.
+- `funnel-analyzer` and `funnel_analytics` are gone; `form_field_analytics` has no writer (drop is a separate change).
+- Copy: "visits with consent", "within the same visit", "estimate" for acceptance-rate coverage. Never "all visitors",
+  "complete" or "100 %". Legal texts: Privacy §5, GDPR.md, DPA 1.8 (jurist review in `docs/legal/`).
+- Release gate: no deploy until the foundation tests are green, the branch load test in the runbook is all PASS and the
+  jurist review is on file.
+
+---
+
 ## Deployment
 
 ```bash

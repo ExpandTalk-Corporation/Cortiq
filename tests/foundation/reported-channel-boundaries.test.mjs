@@ -121,7 +121,6 @@ test('Privacy, GDPR.md, DPA 1.7 and the tracker comment', () => {
   assert.doesNotMatch(gdpr, /Text inputs and textareas are never read\.|Text you type is not read\./);
   assert.match(gdpr, /\[If you use the HubSpot path, add under Marketing:\]/);
   const dpa = read('DPA.md');
-  assert.match(dpa, /\*\*Version:\*\* 1\.7, dated 20 November 2026\./);
   assert.match(dpa, /\(d\) lead-quality and self-reported source matching/);
   assert.match(dpa, /self-reported source category \(from a fixed list\) on a conversion/);
   assert.match(dpa, /\*Changes in 1\.7:/);

@@ -52,6 +52,7 @@ Activated only when a visitor accepts the "Statistics" category in the cookie ba
 - **Form interactions** — which fields were filled, when the form was abandoned (not the content of the fields, except the self-reported source below)
 - **Self-reported source (Full mode, opt-in per site)** — if you configure a "how did you hear about us?" select or radio field, the option the visitor selects is mapped in the browser to a category from a fixed list (search engine, AI assistant, podcast, colleague or friend, other, …) and only the category is stored on the conversion. No other field is read for this, and text inputs and textareas are never read for it. See [Self-reported source](#self-reported-source-how-did-you-hear-about-us)
 - **E-commerce and conversion events**
+- **Funnel steps** — the order of page views, clicks, conversions, form and e-commerce events within one visit, so you can see how many visits reach each step of a funnel you set up. Reports count visits, not people.
 - **A/B test assignment**
 
 **Cookieless mode:** no cookies, no fingerprint, no cross-visit profile, no persistent IDs. After analytics consent, page views within a visit are linked by a session id kept in sessionStorage for the tab's lifetime (operators can choose memory only: the session id is not stored, and every full page load starts a new visit). Consent is still required.
