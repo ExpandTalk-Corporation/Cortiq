@@ -14,6 +14,8 @@ export const ECOMMERCE_KEYS = Object.freeze(['item_id', 'item_name', 'item_categ
 const KEY = /^[a-z0-9_]{1,40}$/;
 // Product and form identifiers are not about a person; only an email in them is masked.
 const ID_KEYS = ['item_id', 'form_id'];
+// Numeric amounts: price, quantity and value are never about a person; kept as numbers.
+const AMOUNT_KEYS = ['price', 'quantity', 'value'];
 const EMAIL = /[^\s/@]+@[^\s/@]+\.[a-z]{2,}/i;
 const MAX_BYTES = 1024;
 const MAX_VALUE = 100;
@@ -40,7 +42,15 @@ export function cleanProps(raw, allow) {
       const identifying = ID_KEYS.includes(key) ? EMAIL.test(v) : looksIdentifying(v);
       out[key] = identifying ? ':id' : v;
     } else if (typeof value === 'number') {
-      if (Number.isFinite(value)) out[key] = value;
+      if (Number.isFinite(value)) {
+        // Amount keys (price, quantity, value) are never about a person; kept as numbers.
+        // ID_KEYS (item_id, form_id) are product/form numbers, not email addresses; kept as numbers.
+        if (AMOUNT_KEYS.includes(key) || ID_KEYS.includes(key)) {
+          out[key] = value;
+        } else {
+          out[key] = looksIdentifying(String(value)) ? ':id' : value;
+        }
+      }
     } else if (typeof value === 'boolean') {
       out[key] = value;
     }

@@ -76,3 +76,10 @@ test('pagePathFrom drops query and masks identifying segments', () => {
   assert.equal(pagePathFrom(''), null);
   assert.equal(pagePathFrom(42), null);
 });
+
+test('numeric values are masked when they look identifying, except amount keys', () => {
+  assert.deepEqual(cleanProps({ ref_num: 701234567, n: 3 }), { ref_num: ':id', n: 3 });
+  assert.deepEqual(
+    cleanProps({ price: 12990000, quantity: 2, value: 25980000, item_id: 10023456 }, ECOMMERCE_KEYS),
+    { price: 12990000, quantity: 2, value: 25980000, item_id: 10023456 });
+});
