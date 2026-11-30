@@ -322,6 +322,9 @@ DECLARE
   v_today date := (now() AT TIME ZONE 'UTC')::date;
 BEGIN
   PERFORM public.ensure_session_event_partitions(v_today, 4);
+  -- Creating a month partition takes an ACCESS EXCLUSIVE lock on public.session_events. Commit it at once
+  -- (Task 12 review, M8) so ingest is not blocked until the first funnel's COMMIT.
+  COMMIT;
   FOR r IN SELECT id FROM public.funnels WHERE coalesce(is_active, true) LOOP
     BEGIN
       PERFORM public.refresh_funnel_nightly(r.id, v_today);

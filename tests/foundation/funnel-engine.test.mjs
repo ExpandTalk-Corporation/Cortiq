@@ -32,6 +32,10 @@ test('migration: nightly cron calls the committing procedure, which commits insi
   const loopMatch = procMatch[0].match(/FOR r IN[\s\S]*?END LOOP;/);
   assert.ok(loopMatch, 'procedure must loop over funnels');
   assert.match(loopMatch[0], /\bCOMMIT;/, 'procedure must COMMIT inside the loop, once per funnel');
+  // Task 12 review M8: a new month partition takes an ACCESS EXCLUSIVE lock on session_events; the procedure must
+  // commit right after creating partitions, before the funnel loop, so ingest is not blocked until the first funnel.
+  assert.match(procMatch[0], /PERFORM public\.ensure_session_event_partitions\([^;]*\);(?:\s*--[^\n]*)*\s*COMMIT;\s*FOR r IN/,
+    'procedure must COMMIT right after ensure_session_event_partitions, before the funnel loop');
 
   // Fix round 2: both SET and SECURITY DEFINER are implemented as an implicit SAVEPOINT around the
   // call, and Postgres forbids transaction control (COMMIT) inside one — the header between the
