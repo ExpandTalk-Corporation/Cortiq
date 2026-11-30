@@ -132,8 +132,11 @@ REVOKE ALL ON public.funnel_daily FROM PUBLIC, anon, authenticated;
 
 -- ---------- Matching ----------
 -- Literal prefix: LIKE special characters in the customer's path are escaped.
+-- No SET search_path: this is a pure SQL function with no table/schema-qualified references other
+-- than built-ins (always resolved via pg_catalog regardless of search_path), so Postgres can inline
+-- it into the caller's plan instead of paying a GUC save/restore per row (controller ruling, fix round 1).
 CREATE OR REPLACE FUNCTION public.funnel_step_match(p_event_name text, p_page_path text, p_props jsonb, p_match jsonb)
-RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = '' AS $$
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT (NOT (p_match ? 'event_name') OR p_event_name = p_match ->> 'event_name')
      AND (NOT (p_match ? 'page_path') OR CASE coalesce(p_match ->> 'path_match', 'exact')
             WHEN 'prefix' THEN p_page_path LIKE
@@ -155,7 +158,15 @@ DECLARE
   v_to1 timestamptz := ((p_to + 1)::timestamp AT TIME ZONE 'UTC');
   v_to2 timestamptz := ((p_to + 2)::timestamp AT TIME ZONE 'UTC');
   v_n integer := jsonb_array_length(p_steps);
+  -- Per-step event_name (NULL where a step has no event_name constraint), 1-based like p_steps's
+  -- positions. A sargable, redundant copy of what funnel_step_match already checks inside the jsonb,
+  -- added so the planner can use (site_id, event_name, occurred_at) instead of scanning every event
+  -- in the window (controller ruling, fix round 1 — results are unchanged, just filtered earlier).
+  v_events text[];
 BEGIN
+  SELECT array_agg(t.st -> 'match' ->> 'event_name' ORDER BY t.o)
+    INTO v_events
+    FROM jsonb_array_elements(p_steps) WITH ORDINALITY AS t(st, o);
   RETURN QUERY
   WITH RECURSIVE walk(session_id, step_index, at, id, day) AS (
     SELECT f.session_id, 1, f.occurred_at, f.id, (f.occurred_at AT TIME ZONE 'UTC')::date
@@ -165,6 +176,7 @@ BEGIN
           JOIN public.tracking_sessions t ON t.id = e.session_id
          WHERE e.site_id = p_site_id
            AND e.occurred_at >= v_from - interval '1 day' AND e.occurred_at < v_to1
+           AND (v_events[1] IS NULL OR e.event_name = v_events[1])
            AND t.session_scope IS DISTINCT FROM 'page'
            AND public.funnel_step_match(e.event_name, e.page_path, e.props, p_steps -> 0 -> 'match')
          ORDER BY e.session_id, e.occurred_at, e.id
@@ -179,6 +191,7 @@ BEGIN
          WHERE e.session_id = w.session_id
            AND e.occurred_at >= w.at AND e.occurred_at < v_to2
            AND (e.occurred_at, e.id) > (w.at, w.id)
+           AND (v_events[w.step_index + 1] IS NULL OR e.event_name = v_events[w.step_index + 1])
            AND public.funnel_step_match(e.event_name, e.page_path, e.props, p_steps -> w.step_index -> 'match')
          ORDER BY e.occurred_at, e.id
          LIMIT 1
@@ -195,6 +208,10 @@ DECLARE
   f record;
   n integer;
 BEGIN
+  -- Serializes the hourly and nightly jobs per funnel instead of letting them collide on the same
+  -- funnel_daily rows (controller ruling, fix round 1). Held only for this transaction; it is not the
+  -- row lock on public.funnels that was blocking a customer's save.
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_funnel_id::text, 0));
   SELECT id, site_id, steps, steps_version INTO f FROM public.funnels WHERE id = p_funnel_id;
   IF NOT FOUND OR NOT public.funnel_steps_valid(f.steps) THEN RETURN 0; END IF;
   DELETE FROM public.funnel_daily WHERE funnel_id = f.id AND day BETWEEN p_from AND p_to;
@@ -223,43 +240,87 @@ BEGIN
   RETURN total;
 END $$;
 
+-- One funnel's nightly recompute/backfill and its guarded pending-clear (controller ruling, fix round 1,
+-- extracted out of refresh_funnels_nightly so the per-funnel row lock on public.funnels — taken only by
+-- the UPDATE below, and only for a pending funnel — never has to be held across every other funnel's
+-- work too). Returns 'backfilled', 'recent' or 'skipped' (funnel gone or inactive by the time this runs).
+CREATE OR REPLACE FUNCTION public.refresh_funnel_nightly(p_funnel_id uuid, p_today date)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  f record;
+  d date;
+BEGIN
+  SELECT ff.steps_version, ff.backfill_pending, coalesce(g.data_retention_days, 365) AS retention
+    INTO f
+    FROM public.funnels ff
+    LEFT JOIN public.gdpr_settings g ON g.site_id = ff.site_id
+   WHERE ff.id = p_funnel_id AND coalesce(ff.is_active, true);
+  IF NOT FOUND THEN RETURN 'skipped'; END IF;
+  IF f.backfill_pending THEN
+    d := p_today - f.retention;
+    WHILE d <= p_today LOOP
+      PERFORM public.compute_funnel_daily(p_funnel_id, d, least(d + 30, p_today));
+      d := d + 31;
+    END LOOP;
+    UPDATE public.funnels SET backfill_pending = false WHERE id = p_funnel_id AND steps_version = f.steps_version;
+    RETURN 'backfilled';
+  ELSE
+    PERFORM public.compute_funnel_daily(p_funnel_id, p_today - 3, p_today - 1);
+    RETURN 'recent';
+  END IF;
+END $$;
+
 -- Partitions 3 months ahead; last 3 days for every active funnel; pending funnels backfilled over the site's retention
--- in 31-day chunks, then marked done — only if the definition did not change meanwhile.
+-- in 31-day chunks, then marked done — only if the definition did not change meanwhile. Kept as one function (tests
+-- and the Task 12 load test call it by this signature) but now a thin loop over refresh_funnel_nightly per funnel.
+-- It still runs as one transaction: production's lock-avoidance is public.run_funnels_nightly() below, which commits
+-- after each funnel; this function only has to stay in PGlite's single BEGIN...ROLLBACK fixture transaction.
 CREATE OR REPLACE FUNCTION public.refresh_funnels_nightly(p_today date DEFAULT (now() AT TIME ZONE 'UTC')::date)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   r record;
-  d date;
+  v_result text;
   recent integer := 0;
   backfilled integer := 0;
   failed integer := 0;
 BEGIN
   PERFORM public.ensure_session_event_partitions(p_today, 4);
-  FOR r IN
-    SELECT f.id, f.steps_version, f.backfill_pending, coalesce(g.data_retention_days, 365) AS retention
-      FROM public.funnels f
-      LEFT JOIN public.gdpr_settings g ON g.site_id = f.site_id
-     WHERE coalesce(f.is_active, true)
-  LOOP
+  FOR r IN SELECT id FROM public.funnels WHERE coalesce(is_active, true) LOOP
     BEGIN
-      IF r.backfill_pending THEN
-        d := p_today - r.retention;
-        WHILE d <= p_today LOOP
-          PERFORM public.compute_funnel_daily(r.id, d, least(d + 30, p_today));
-          d := d + 31;
-        END LOOP;
-        UPDATE public.funnels SET backfill_pending = false WHERE id = r.id AND steps_version = r.steps_version;
-        backfilled := backfilled + 1;
-      ELSE
-        PERFORM public.compute_funnel_daily(r.id, p_today - 3, p_today - 1);
-        recent := recent + 1;
-      END IF;
+      v_result := public.refresh_funnel_nightly(r.id, p_today);
+      IF v_result = 'backfilled' THEN backfilled := backfilled + 1;
+      ELSIF v_result = 'recent' THEN recent := recent + 1; END IF;
     EXCEPTION WHEN others THEN
       failed := failed + 1;
       RAISE WARNING 'refresh_funnels_nightly: funnel % failed: %', r.id, SQLERRM;
     END;
   END LOOP;
   RETURN jsonb_build_object('recent', recent, 'backfilled', backfilled, 'failed', failed);
+END $$;
+
+-- Production entry point for cron (controller ruling, fix round 1): commits after each funnel, so no lock on
+-- public.funnels is ever held across more than one funnel's work, and a customer's save of a different (or the
+-- same, once its own funnel's COMMIT has run) funnel is never blocked by the whole nightly run. Not SECURITY
+-- DEFINER — Postgres refuses transaction control (COMMIT) inside a security-definer procedure — so it relies on
+-- grants alone (owner only, like the other job functions) for the same effect. PGlite runs its fixture inside one
+-- BEGIN...ROLLBACK block, so this procedure cannot be CALLed there; (a) refresh_funnel_nightly and (b)
+-- refresh_funnels_nightly above are what the fixture exercises, and this procedure's shape is checked statically
+-- in tests/foundation/funnel-engine.test.mjs instead.
+CREATE OR REPLACE PROCEDURE public.run_funnels_nightly()
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  r record;
+  v_today date := (now() AT TIME ZONE 'UTC')::date;
+BEGIN
+  PERFORM public.ensure_session_event_partitions(v_today, 4);
+  FOR r IN SELECT id FROM public.funnels WHERE coalesce(is_active, true) LOOP
+    BEGIN
+      PERFORM public.refresh_funnel_nightly(r.id, v_today);
+    EXCEPTION WHEN others THEN
+      RAISE WARNING 'run_funnels_nightly: funnel % failed: %', r.id, SQLERRM;
+    END;
+    COMMIT;
+  END LOOP;
 END $$;
 
 -- ---------- Report ----------
@@ -358,6 +419,7 @@ CREATE OR REPLACE FUNCTION public.explore_funnel(p_site_id uuid, p_steps jsonb, 
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_counts jsonb;
+  v_steps jsonb;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.sites WHERE id = p_site_id AND user_id = auth.uid()) THEN
     RAISE EXCEPTION 'not allowed' USING ERRCODE = '42501';
@@ -365,15 +427,18 @@ BEGIN
   IF p_from IS NULL OR p_to IS NULL OR p_to < p_from OR p_to - p_from > 30 THEN
     RAISE EXCEPTION 'exploration range must be 1–31 days' USING ERRCODE = '22023';
   END IF;
-  IF NOT public.funnel_steps_valid(p_steps) THEN
+  -- F5 consistency (controller ruling, fix round 1): the same normalization funnels_guard applies on
+  -- save, so exploring a dirty path (e.g. "/checkout/?a") matches the same events a saved funnel would.
+  v_steps := public.funnel_steps_normalize(p_steps);
+  IF NOT public.funnel_steps_valid(v_steps) THEN
     RAISE EXCEPTION 'invalid funnel steps' USING ERRCODE = '22023';
   END IF;
   SELECT jsonb_object_agg(c.step_index::text, c.v) INTO v_counts
     FROM (SELECT step_index, sum(visits)::bigint AS v
-            FROM public.funnel_counts(p_site_id, p_steps, p_from, p_to) GROUP BY step_index) c;
+            FROM public.funnel_counts(p_site_id, v_steps, p_from, p_to) GROUP BY step_index) c;
   RETURN jsonb_build_object(
     'funnel_id', NULL, 'name', NULL, 'from', p_from, 'to', p_to,
-    'steps', public.funnel_step_rows(p_steps, coalesce(v_counts, '{}'::jsonb)),
+    'steps', public.funnel_step_rows(v_steps, coalesce(v_counts, '{}'::jsonb)),
     'page_scope_visits', public.funnel_page_scope_visits(p_site_id, p_from, p_to),
     'coverage', public.funnel_coverage(p_site_id, p_from, p_to),
     'backfill_pending', false,
@@ -384,7 +449,9 @@ END $$;
 REVOKE ALL ON FUNCTION public.funnel_counts(uuid, jsonb, date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.compute_funnel_daily(uuid, date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.refresh_funnels_hourly(timestamptz) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.refresh_funnel_nightly(uuid, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.refresh_funnels_nightly(date) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON PROCEDURE public.run_funnels_nightly() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.funnel_page_scope_visits(uuid, date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.funnel_coverage(uuid, date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.funnel_report_core(uuid, uuid, date, date) FROM PUBLIC, anon, authenticated;
@@ -401,6 +468,8 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
     PERFORM cron.schedule('funnels-hourly', '7 * * * *', 'SELECT public.refresh_funnels_hourly()');
-    PERFORM cron.schedule('funnels-nightly', '20 2 * * *', 'SELECT public.refresh_funnels_nightly()');
+    -- CALLs the procedure, not the function: it commits after each funnel (controller ruling, fix round 1),
+    -- so no lock on public.funnels is held for the whole run.
+    PERFORM cron.schedule('funnels-nightly', '20 2 * * *', 'CALL public.run_funnels_nightly()');
   END IF;
 END $$;

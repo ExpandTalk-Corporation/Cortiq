@@ -20,6 +20,7 @@ CREATE TABLE public.tracking_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uu
 -- of their own.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
 
 \ir ../../supabase/migrations/20261216000001_session_events.sql
 
@@ -282,13 +283,25 @@ BEGIN
             FROM public.funnel_counts(a, stepsA, '2026-11-10', '2026-11-11') GROUP BY 1) y), 'daily == raw';
   ASSERT NOT EXISTS (SELECT 1 FROM public.funnel_daily WHERE funnel_id = fo AND site_id <> b), 'site isolation in aggregates';
 
-  -- Grants.
+  -- Grants. The ALTER DEFAULT PRIVILEGES ... ON FUNCTIONS line in the preamble emulates Supabase
+  -- granting EXECUTE to anon/authenticated/service_role on every new function by default, same as it
+  -- already does for tables/sequences, so these assertions only pass because the migration's REVOKEs
+  -- undo it (controller ruling, fix round 1 — item 5; without that preamble line this whole block is
+  -- vacuous, since the fixture's freshly-created anon/authenticated roles start with no privileges of
+  -- their own and every ASSERT NOT ... would pass even with every REVOKE deleted).
   ASSERT NOT has_table_privilege('authenticated', 'public.funnel_daily', 'SELECT'), 'no grant on funnel_daily';
   ASSERT NOT has_function_privilege('authenticated', 'public.funnel_report_core(uuid, uuid, date, date)', 'EXECUTE'), 'core is service only';
   ASSERT has_function_privilege('service_role', 'public.funnel_report_core(uuid, uuid, date, date)', 'EXECUTE'), 'service can read core';
   ASSERT has_function_privilege('authenticated', 'public.get_funnel_report(uuid, uuid, date, date)', 'EXECUTE'), 'authenticated report';
-  ASSERT NOT has_function_privilege('anon', 'public.get_funnel_report(uuid, uuid, date, date)', 'EXECUTE'), 'anon cannot';
+  ASSERT NOT has_function_privilege('anon', 'public.get_funnel_report(uuid, uuid, date, date)', 'EXECUTE'), 'anon cannot get report';
+  ASSERT NOT has_function_privilege('anon', 'public.explore_funnel(uuid, jsonb, date, date)', 'EXECUTE'), 'anon cannot explore';
+  ASSERT NOT has_function_privilege('authenticated', 'public.funnel_counts(uuid, jsonb, date, date)', 'EXECUTE'), 'matcher is not callable';
   ASSERT NOT has_function_privilege('authenticated', 'public.compute_funnel_daily(uuid, date, date)', 'EXECUTE'), 'jobs are not callable';
+  ASSERT NOT has_function_privilege('authenticated', 'public.refresh_funnels_hourly(timestamptz)', 'EXECUTE'), 'hourly job is not callable';
+  ASSERT NOT has_function_privilege('authenticated', 'public.refresh_funnels_nightly(date)', 'EXECUTE'), 'nightly job is not callable';
+  ASSERT NOT has_function_privilege('authenticated', 'public.refresh_funnel_nightly(uuid, date)', 'EXECUTE'), 'per-funnel nightly job is not callable';
+  ASSERT NOT has_function_privilege('authenticated', 'public.record_session_event(uuid, text, timestamptz, text, text, jsonb, text)', 'EXECUTE'),
+    'record_session_event stays service-role only';
 
   -- Report as the owner.
   INSERT INTO public.cookie_consents (site_id, consent_types, created_at) VALUES
@@ -309,6 +322,14 @@ BEGIN
   -- Exploration == report for the same range.
   r := public.explore_funnel(a, stepsA, '2026-11-10', '2026-11-11');
   ASSERT (r #>> '{steps,2,visits}')::int = 1 AND (r ->> 'exploration')::boolean, 'explore counts';
+  -- F5 consistency (controller ruling, fix round 1, item 4): exploring a dirty, unnormalized path
+  -- must match the same events as the saved funnel's normalized step 1 ("/products"), because
+  -- explore_funnel now runs funnel_steps_normalize before counting.
+  r := public.explore_funnel(a,
+         '[{"name":"x","match":{"page_path":"/products/?x=1","path_match":"prefix"}},
+           {"name":"y","match":{"event_name":"add_to_cart"}}]'::jsonb,
+         '2026-11-10', '2026-11-11');
+  ASSERT (r #>> '{steps,0,visits}')::int = 4, 'explore normalizes a dirty path to the same count as the saved funnel';
   BEGIN
     PERFORM public.explore_funnel(a, stepsA, '2026-10-01', '2026-11-11');
     ASSERT false, 'more than 31 days must fail';
@@ -329,6 +350,12 @@ BEGIN
   ASSERT r #> '{coverage,rate}' = 'null'::jsonb, 'no aggregate visits → null rate, no error';
 
   -- Nightly backfill over retention, after which the funnel is no longer pending.
+  -- Drop a partition refresh_funnels_nightly's own ensure call would recreate, so the 'keeps 3 months
+  -- ahead' assertion below is not vacuously true from Task 1's fixture setup already having it
+  -- (controller ruling, fix round 1, item 3 — this partition exists from the earlier year-boundary
+  -- setup, not from anything the nightly job itself did yet).
+  DROP TABLE public.session_events_y2027m02;
+  ASSERT to_regclass('public.session_events_y2027m02') IS NULL, 'partition dropped before the nightly run';
   INSERT INTO public.gdpr_settings (site_id, data_retention_days) VALUES (a, 30);
   r := public.refresh_funnels_nightly('2026-11-12');
   ASSERT NOT (SELECT backfill_pending FROM public.funnels WHERE id = fa), 'backfilled';
