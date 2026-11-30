@@ -210,3 +210,19 @@ test('cookieless never writes cookies or localStorage, and click IDs stay off', 
     assert.equal(clickIdFields, null, 'no click id field sent');
   }
 });
+
+test('every event says how the session id is kept: tab (sessionStorage) or page (memory only)', async () => {
+  const scopes = async (opts) => {
+    const tab = newTab();
+    storeConsent(tab, { analytics: true });
+    const page = load(tab, opts);
+    await settle();
+    page.window.CortIQ.trackClick('cta');
+    await settle();
+    return [...new Set(page.calls.filter(c => c.url.endsWith('/track-event')).map(c => c.body.metadata?.session_scope))];
+  };
+  assert.deepEqual(await scopes({ config: { cookieless: true } }), ['tab']);
+  assert.deepEqual(await scopes({ config: { cookieless: true, sessionStorage: false } }), ['page']);
+  assert.deepEqual(await scopes({ config: { cookieless: true }, attributes: { 'data-session-storage': 'false' } }), ['page']);
+  assert.deepEqual(await scopes({ config: {} }), ['tab'], 'full mode keeps the id in sessionStorage');
+});

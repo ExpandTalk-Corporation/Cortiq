@@ -1,7 +1,7 @@
 /**
  * CortIQ Advanced Tracking Script
  * Unified visitor profiling with AI agent detection
- * Version: 5.5.24 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
+ * Version: 5.5.25 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
  *
  * Usage:
  * <script>
@@ -17,7 +17,7 @@
   'use strict';
 
   // Keep in sync with wordpress-plugin/cortiq-analytics.php (CORTIQ_VERSION).
-  const CORTIQ_VERSION = '5.5.24';
+  const CORTIQ_VERSION = '5.5.25';
 
   // Configuration: window.cortiqConfig, overridden by data-* attributes on this script
   // tag, so a single-tag install (<script src=… data-site-id=…>) works and a tag that
@@ -69,6 +69,9 @@
   // page loads within the tab. sessionStorage: false (data-session-storage="false") keeps it in
   // memory only: nothing is written, and every full page load starts a new visit.
   const MEMORY_ONLY_SESSION = COOKIELESS && (config.sessionStorage === false || config.sessionStorage === 'false');
+  // Sent with every event: 'page' sessions (id in memory only) end at each full page load, so the
+  // funnel reports leave them out and count them separately.
+  const SESSION_SCOPE = MEMORY_ONLY_SESSION ? 'page' : 'tab';
   // Optional scoping / parity config (all opt-in via window.cortiqConfig).
   const EXCLUDE_IFRAMES = config.excludeIframes === true;
   const EXCLUDE_PATHS = (config.excludePaths || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -372,6 +375,7 @@
         // Browser time zone (e.g. "Europe/Stockholm"): the server maps it to a country for the
         // Locations tab, so no IP lookup is needed.
         timezone: getTimeZone(),
+        session_scope: SESSION_SCOPE,
         // Include click IDs in all events so conversion events carry attribution context
         ...(storedClickIds && { click_ids: storedClickIds }),
         ...(TENANT_ID && { tenant_id: TENANT_ID }),
@@ -738,7 +742,7 @@
           body: JSON.stringify({
             company_id: SITE_ID, site_id: SITE_ID, session_id: SESSION_ID,
             event_type: 'content', content_type: 'page', content_id: window.location.pathname,
-            platform: PLATFORM, metadata: { url: window.location.href, items: items }, timestamp: Date.now(),
+            platform: PLATFORM, metadata: { url: window.location.href, items: items, session_scope: SESSION_SCOPE }, timestamp: Date.now(),
           }),
           keepalive: true,
         }).catch(function () {});
@@ -828,6 +832,7 @@
                 grid_y: m,
                 viewport_width: window.innerWidth,
                 viewport_height: window.innerHeight,
+                session_scope: SESSION_SCOPE,
               },
               timestamp: Date.now(),
             }),
@@ -972,6 +977,7 @@
               grid_y: Math.round(y / Math.max(document.documentElement.scrollHeight, vh) * 100),
               interaction_type: 'click', is_touch_device: 'ontouchstart' in window,
               user_agent: navigator.userAgent,
+              session_scope: SESSION_SCOPE,
             },
             timestamp: Date.now(),
           }),
@@ -1040,7 +1046,7 @@
             // A submit is activity; an abandonment on page hide is not.
             company_id: SITE_ID, site_id: SITE_ID, session_id: status === 'completed' ? touchSession() : SESSION_ID,
             event_type: 'form_session', content_type: 'form', content_id: id,
-            metadata: { form_id: id, form_name: s.formName, form_type: s.formType, status: status,
+            metadata: { form_id: id, form_name: s.formName, form_type: s.formType, status: status, session_scope: SESSION_SCOPE,
               duration_seconds: dur, fields_completed: s.fields.size, total_fields: s.totalFields, field_data: fields },
             timestamp: Date.now(),
           }),
@@ -1170,7 +1176,7 @@
           body: JSON.stringify({
             company_id: SITE_ID, site_id: SITE_ID, session_id: SESSION_ID,
             event_type: 'session_end', content_type: 'page', content_id: window.location.pathname,
-            metadata: { duration_seconds: dur }, timestamp: Date.now(),
+            metadata: { duration_seconds: dur, session_scope: SESSION_SCOPE }, timestamp: Date.now(),
           }),
           keepalive: true,
         }).catch(function () {});

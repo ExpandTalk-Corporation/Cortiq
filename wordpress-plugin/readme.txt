@@ -3,7 +3,7 @@ Contributors: cortiq
 Tags: analytics, ai-tracking, heatmap, cookie-free, gdpr, chatgpt, ai-bots
 Requires at least: 5.6
 Tested up to: 6.8
-Stable tag: 5.5.24
+Stable tag: 5.5.25
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -86,6 +86,9 @@ All data is stored in the EU (AWS eu-north-1 via Supabase).
 The tracking script is loaded with `defer` so it does not block rendering.
 
 == Changelog ==
+
+= 5.5.25 =
+* Each event says whether the visit is kept for the browser tab or only for the current page, so funnel reports can leave out visits that restart on every page load.
 
 = 5.5.24 =
 * The built-in consent banner sends the language it was shown in with each answer (as CortIQ's own banner has done since 5.5.19), so acceptance can be compared per language.
