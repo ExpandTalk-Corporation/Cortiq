@@ -134,4 +134,238 @@ BEGIN
   ASSERT to_regclass('public.session_events_y2027m02') IS NOT NULL, 'Feb 2027 retained';
 END $$;
 
+-- ---------- Task 2: funnels, counting, daily aggregates, reports ----------
+CREATE TABLE public.funnels (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  site_id uuid NOT NULL REFERENCES public.sites(id) ON DELETE CASCADE, funnel_name text NOT NULL, steps jsonb NOT NULL,
+  is_active boolean DEFAULT true, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+CREATE TABLE public.gdpr_settings (site_id uuid PRIMARY KEY, data_retention_days integer);
+CREATE TABLE public.aggregate_sources_daily (site_id uuid, day date, visits integer NOT NULL DEFAULT 0);
+CREATE TABLE public.cookie_consents (site_id uuid, consent_types jsonb, created_at timestamptz DEFAULT now());
+
+-- Old-format rows, migrated by the migration below.
+INSERT INTO public.funnels (id, site_id, funnel_name, steps) VALUES
+  ('f0000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'Old',
+   '[{"name":"Products","url":"https://shop.example/products","event":"page_view"},{"name":"Checkout","url":"/checkout","event":""}]'),
+  ('f0000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'Broken', '[{"name":"Only one","url":"/x"}]'),
+  ('f0000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'OldQuery',
+   '[{"name":"Products","url":"/products","event":"page_view"},{"name":"Cart","url":"https://x.se/cart/?q","event":"add_to_cart"}]');
+
+\ir ../../supabase/migrations/20261216000002_funnel_engine.sql
+
+-- Task 1's own fixture (year-boundary partition-drop test) drops the Nov/Dec 2026 partitions it
+-- created, leaving only Jan/Feb 2027. Task 2's fixture needs Nov 2026 session_events, so recreate
+-- Oct..Dec 2026 here (same call as the top-of-file preamble).
+SELECT public.ensure_session_event_partitions(date '2026-10-01', 3);
+
+DO $$
+DECLARE
+  a constant uuid := '11111111-1111-4111-8111-111111111111';
+  b constant uuid := '22222222-2222-4222-8222-222222222222';
+  stepsA constant jsonb := '[
+    {"name":"View product","match":{"event_name":"page_view","page_path":"/products","path_match":"prefix"}},
+    {"name":"Add to cart","match":{"event_name":"add_to_cart"}},
+    {"name":"Purchase","match":{"event_name":"purchase"}}]';
+  stepsB constant jsonb := '[
+    {"name":"View product","match":{"event_name":"page_view","page_path":"/products","path_match":"prefix"}},
+    {"name":"Shoes in cart","match":{"event_name":"add_to_cart","props":{"item_category":"shoes"}}}]';
+  fa uuid; fb uuid; fo uuid; fn uuid; v1 uuid; v2 uuid; v3 uuid; v4 uuid; v5 uuid; v6 uuid; r jsonb; n integer;
+BEGIN
+  -- Old-format migration.
+  ASSERT (SELECT steps -> 0 -> 'match' FROM public.funnels WHERE id = 'f0000000-0000-4000-8000-000000000001')
+       = '{"event_name":"page_view","page_path":"/products","path_match":"prefix"}'::jsonb, 'url → path prefix';
+  ASSERT (SELECT steps -> 1 -> 'match' ->> 'event_name' FROM public.funnels WHERE id = 'f0000000-0000-4000-8000-000000000001')
+       = 'page_view', 'empty event → page_view';
+  ASSERT (SELECT is_active FROM public.funnels WHERE id = 'f0000000-0000-4000-8000-000000000001'), 'valid old row stays active';
+  ASSERT NOT (SELECT is_active FROM public.funnels WHERE id = 'f0000000-0000-4000-8000-000000000002'), 'invalid old row deactivated';
+  -- F5: migrated url path is cleaned the same way a stored event's page_path is cleaned — query
+  -- string and trailing slash stripped. 'https://x.se/cart/?q' becomes '/cart', not '/cart/?q'.
+  ASSERT (SELECT steps -> 1 -> 'match' ->> 'page_path' FROM public.funnels WHERE id = 'f0000000-0000-4000-8000-000000000003')
+       = '/cart', 'migrated url path cleaned: query stripped, trailing slash removed';
+  DELETE FROM public.funnels;
+
+  -- Validation.
+  ASSERT public.funnel_steps_valid(stepsA), 'valid steps';
+  ASSERT NOT public.funnel_steps_valid('[{"name":"x","match":{"event_name":"a"}}]'), 'one step';
+  ASSERT NOT public.funnel_steps_valid('[{"name":"x","match":{}},{"name":"y","match":{"event_name":"b"}}]'), 'empty match';
+  ASSERT NOT public.funnel_steps_valid('[{"name":"x","match":{"page_path":"products"}},{"name":"y","match":{"event_name":"b"}}]'), 'path without /';
+  ASSERT NOT public.funnel_steps_valid('[{"name":"x","match":{"event_name":"a","props":{"k":{"n":1}}}},{"name":"y","match":{"event_name":"b"}}]'), 'nested prop';
+  ASSERT NOT public.funnel_steps_valid('"nope"'), 'not an array';
+  BEGIN
+    INSERT INTO public.funnels (site_id, funnel_name, steps) VALUES (a, 'bad', '[{"name":"x"}]');
+    ASSERT false, 'active invalid funnel must fail';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  -- Path normalization on save (controller ruling F5): mirrors cleanPath() in
+  -- supabase/functions/_shared/aggregate.js — ?query and #fragment stripped, trailing slash
+  -- removed unless the path is exactly "/"; case preserved; no ':id' masking (the customer typed
+  -- the literal pattern they mean).
+  INSERT INTO public.funnels (site_id, funnel_name, steps) VALUES (a, 'PathNorm',
+    '[{"name":"x","match":{"page_path":"/checkout/?a=1#x","path_match":"prefix"}},
+      {"name":"y","match":{"page_path":"/","path_match":"prefix"}}]') RETURNING id INTO fn;
+  ASSERT (SELECT steps -> 0 -> 'match' ->> 'page_path' FROM public.funnels WHERE id = fn) = '/checkout',
+    'hand-typed step path cleaned on insert (query + fragment + trailing slash)';
+  ASSERT (SELECT steps -> 1 -> 'match' ->> 'page_path' FROM public.funnels WHERE id = fn) = '/',
+    'root path "/" stays "/"';
+  UPDATE public.funnels SET steps = '[{"name":"x","match":{"page_path":"/a/?b=2"}},{"name":"y","match":{"event_name":"c"}}]'
+   WHERE id = fn;
+  ASSERT (SELECT steps -> 0 -> 'match' ->> 'page_path' FROM public.funnels WHERE id = fn) = '/a',
+    'path cleaned on update too';
+  DELETE FROM public.funnels WHERE id = fn;
+
+  -- Literal prefix matching (Review Focus 4).
+  ASSERT public.funnel_step_match('page_view', '/50%off/x', '{}', '{"page_path":"/50%off","path_match":"prefix"}'), 'literal %';
+  ASSERT NOT public.funnel_step_match('page_view', '/50xoff', '{}', '{"page_path":"/50%","path_match":"prefix"}'), '% is not a wildcard';
+  ASSERT NOT public.funnel_step_match('page_view', '/axb', '{}', '{"page_path":"/a_b","path_match":"prefix"}'), '_ is not a wildcard';
+  ASSERT NOT public.funnel_step_match('page_view', '/products/x', '{}', '{"page_path":"/products"}'), 'exact is the default';
+  ASSERT public.funnel_step_match('add_to_cart', '/p', '{"price":10}', '{"event_name":"add_to_cart","props":{"price":10}}'), 'numeric prop';
+
+  -- Visits (session rows) and events. Start from a clean event table.
+  DELETE FROM public.session_events;
+  INSERT INTO public.tracking_sessions (site_id, session_id, started_at, session_scope)
+    VALUES (a, 'v1', '2026-11-10 10:00Z', 'tab') RETURNING id INTO v1;
+  INSERT INTO public.tracking_sessions (site_id, session_id, started_at, session_scope)
+    VALUES (a, 'v2', '2026-11-10 09:00Z', NULL) RETURNING id INTO v2;
+  INSERT INTO public.tracking_sessions (site_id, session_id, started_at, session_scope)
+    VALUES (a, 'v3', '2026-11-10 11:00Z', 'tab') RETURNING id INTO v3;
+  INSERT INTO public.tracking_sessions (site_id, session_id, started_at, session_scope)
+    VALUES (a, 'v4', '2026-11-10 12:00Z', 'page') RETURNING id INTO v4;
+  INSERT INTO public.tracking_sessions (site_id, session_id, started_at, session_scope)
+    VALUES (b, 'v5', '2026-11-10 12:00Z', 'tab') RETURNING id INTO v5;
+  INSERT INTO public.tracking_sessions (site_id, session_id, started_at, session_scope)
+    VALUES (a, 'v6', '2026-11-10 23:50Z', 'tab') RETURNING id INTO v6;
+  INSERT INTO public.session_events (site_id, session_id, occurred_at, event_name, page_path, props) VALUES
+    -- v1: full funnel, shoes.
+    (a, v1, '2026-11-10 10:00Z', 'page_view', '/products/1', '{}'),
+    (a, v1, '2026-11-10 10:01Z', 'add_to_cart', '/products/1', '{"item_category":"shoes"}'),
+    (a, v1, '2026-11-10 10:02Z', 'purchase', '/thanks', '{}'),
+    -- v2: add_to_cart BEFORE step 1 → step 1 only.
+    (a, v2, '2026-11-10 09:00Z', 'add_to_cart', '/x', '{}'),
+    (a, v2, '2026-11-10 09:01Z', 'page_view', '/products', '{}'),
+    -- v3: repeated step 1, hats → step 2 once.
+    (a, v3, '2026-11-10 11:00Z', 'page_view', '/products/1', '{}'),
+    (a, v3, '2026-11-10 11:01Z', 'page_view', '/products/2', '{}'),
+    (a, v3, '2026-11-10 11:02Z', 'page_view', '/products/3', '{}'),
+    (a, v3, '2026-11-10 11:03Z', 'add_to_cart', '/products/3', '{"item_category":"hats"}'),
+    -- v4: page scope → excluded.
+    (a, v4, '2026-11-10 12:00Z', 'page_view', '/products/1', '{}'),
+    (a, v4, '2026-11-10 12:01Z', 'add_to_cart', '/products/1', '{}'),
+    (a, v4, '2026-11-10 12:02Z', 'purchase', '/thanks', '{}'),
+    -- v5: other site.
+    (b, v5, '2026-11-10 12:00Z', 'page_view', '/products/1', '{}'),
+    (b, v5, '2026-11-10 12:01Z', 'add_to_cart', '/products/1', '{}'),
+    -- v6: step 1 at 23:59 on the 10th, step 2 after midnight (Review Focus 1), step 1 again on the 11th.
+    (a, v6, '2026-11-10 23:59:59Z', 'page_view', '/products/9', '{}'),
+    (a, v6, '2026-11-11 00:00:30Z', 'add_to_cart', '/products/9', '{}'),
+    (a, v6, '2026-11-11 00:01:00Z', 'page_view', '/products/9', '{}');
+
+  INSERT INTO public.funnels (site_id, funnel_name, steps) VALUES (a, 'A', stepsA) RETURNING id INTO fa;
+  INSERT INTO public.funnels (site_id, funnel_name, steps) VALUES (a, 'B', stepsB) RETURNING id INTO fb;
+  INSERT INTO public.funnels (site_id, funnel_name, steps) VALUES (b, 'Other', stepsA) RETURNING id INTO fo;
+  ASSERT (SELECT backfill_pending AND steps_version = 1 FROM public.funnels WHERE id = fa), 'new funnel pending, version 1';
+
+  -- Raw counts: day = UTC day of step 1; later steps may fall on the next day.
+  ASSERT (SELECT jsonb_object_agg(step_index, visits) FROM public.funnel_counts(a, stepsA, '2026-11-10', '2026-11-10'))
+       = '{"1": 4, "2": 3, "3": 1}'::jsonb, 'A raw counts';
+  ASSERT (SELECT jsonb_object_agg(step_index, visits) FROM public.funnel_counts(a, stepsB, '2026-11-10', '2026-11-10'))
+       = '{"1": 4, "2": 1}'::jsonb, 'prop filter';
+  -- v6 reached step 1 on the 10th: computing the 11th alone does not count it again.
+  ASSERT NOT EXISTS (SELECT 1 FROM public.funnel_counts(a, stepsA, '2026-11-11', '2026-11-11')), 'no double count across days';
+  ASSERT NOT EXISTS (SELECT 1 FROM public.funnel_counts(a, stepsA, '2026-11-20', '2026-11-21')), 'empty range → no rows';
+
+  -- Hourly job == raw query (drift test).
+  n := public.refresh_funnels_hourly('2026-11-11 05:00Z');
+  ASSERT n >= 1, 'hourly job wrote rows';
+  ASSERT (SELECT jsonb_object_agg(step_index, s) FROM (SELECT step_index, sum(visits) s FROM public.funnel_daily
+            WHERE funnel_id = fa GROUP BY 1) x)
+       = (SELECT jsonb_object_agg(step_index, s) FROM (SELECT step_index, sum(visits) s
+            FROM public.funnel_counts(a, stepsA, '2026-11-10', '2026-11-11') GROUP BY 1) y), 'daily == raw';
+  ASSERT NOT EXISTS (SELECT 1 FROM public.funnel_daily WHERE funnel_id = fo AND site_id <> b), 'site isolation in aggregates';
+
+  -- Grants.
+  ASSERT NOT has_table_privilege('authenticated', 'public.funnel_daily', 'SELECT'), 'no grant on funnel_daily';
+  ASSERT NOT has_function_privilege('authenticated', 'public.funnel_report_core(uuid, uuid, date, date)', 'EXECUTE'), 'core is service only';
+  ASSERT has_function_privilege('service_role', 'public.funnel_report_core(uuid, uuid, date, date)', 'EXECUTE'), 'service can read core';
+  ASSERT has_function_privilege('authenticated', 'public.get_funnel_report(uuid, uuid, date, date)', 'EXECUTE'), 'authenticated report';
+  ASSERT NOT has_function_privilege('anon', 'public.get_funnel_report(uuid, uuid, date, date)', 'EXECUTE'), 'anon cannot';
+  ASSERT NOT has_function_privilege('authenticated', 'public.compute_funnel_daily(uuid, date, date)', 'EXECUTE'), 'jobs are not callable';
+
+  -- Report as the owner.
+  INSERT INTO public.cookie_consents (site_id, consent_types, created_at) VALUES
+    (a, '{"analytics":true}', '2026-11-10 10:00Z'), (a, '{"analytics":true}', '2026-11-10 10:00Z'),
+    (a, '{"analytics":true}', '2026-11-10 10:00Z'), (a, '{"analytics":false}', '2026-11-10 10:00Z');
+  PERFORM set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
+  r := public.get_funnel_report(a, fa, '2026-11-10', '2026-11-11');
+  ASSERT jsonb_array_length(r -> 'steps') = 3, 'three steps';
+  ASSERT (r #>> '{steps,0,visits}')::int = 4 AND (r #>> '{steps,1,visits}')::int = 3 AND (r #>> '{steps,2,visits}')::int = 1, 'report counts';
+  ASSERT (r #>> '{steps,1,conversion_from_previous}')::numeric = 0.75 AND (r #>> '{steps,1,drop_off}')::int = 1, 'conversion + drop-off';
+  ASSERT (r #>> '{steps,0,conversion_from_previous}') IS NULL, 'step 1 has no previous';
+  ASSERT (r ->> 'page_scope_visits')::int = 1, 'page-scope line';
+  ASSERT r #>> '{coverage,kind}' = 'estimate' AND (r #>> '{coverage,rate}')::numeric = 0.75, 'estimate from banner';
+  ASSERT (r ->> 'backfill_pending')::boolean, 'not backfilled yet';
+  -- Empty range: zeros, not an error.
+  r := public.get_funnel_report(a, fa, '2026-11-20', '2026-11-21');
+  ASSERT (r #>> '{steps,0,visits}')::int = 0 AND (r #>> '{steps,1,conversion_from_previous}')::numeric = 0, 'zeros';
+  -- Exploration == report for the same range.
+  r := public.explore_funnel(a, stepsA, '2026-11-10', '2026-11-11');
+  ASSERT (r #>> '{steps,2,visits}')::int = 1 AND (r ->> 'exploration')::boolean, 'explore counts';
+  BEGIN
+    PERFORM public.explore_funnel(a, stepsA, '2026-10-01', '2026-11-11');
+    ASSERT false, 'more than 31 days must fail';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.get_funnel_report(a, fo, '2026-11-10', '2026-11-11');
+    ASSERT false, 'funnel of another site must fail';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
+
+  -- Exact coverage with aggregate measurement on and zero consented visits (Review Focus 5).
+  UPDATE public.sites SET aggregate_measurement = true WHERE id = a;
+  INSERT INTO public.aggregate_sources_daily (site_id, day, visits) VALUES (a, '2026-11-25', 40);
+  r := public.get_funnel_report(a, fa, '2026-11-25', '2026-11-25');
+  ASSERT r #>> '{coverage,kind}' = 'exact' AND (r #>> '{coverage,rate}')::numeric = 0, 'exact coverage 0';
+  r := public.get_funnel_report(a, fa, '2026-11-26', '2026-11-26');
+  ASSERT r #> '{coverage,rate}' = 'null'::jsonb, 'no aggregate visits → null rate, no error';
+
+  -- Nightly backfill over retention, after which the funnel is no longer pending.
+  INSERT INTO public.gdpr_settings (site_id, data_retention_days) VALUES (a, 30);
+  r := public.refresh_funnels_nightly('2026-11-12');
+  ASSERT NOT (SELECT backfill_pending FROM public.funnels WHERE id = fa), 'backfilled';
+  ASSERT (SELECT sum(visits) FROM public.funnel_daily WHERE funnel_id = fa AND step_index = 1) = 4, 'backfill counts';
+  ASSERT to_regclass('public.session_events_y2027m02') IS NOT NULL, 'nightly keeps 3 months of partitions ahead';
+
+  -- Editing steps: new version, pending again, old rows invisible (Review Focus 2).
+  UPDATE public.funnels SET steps = stepsB WHERE id = fa;
+  ASSERT (SELECT steps_version = 2 AND backfill_pending FROM public.funnels WHERE id = fa), 'version bump';
+  r := public.get_funnel_report(a, fa, '2026-11-10', '2026-11-11');
+  ASSERT (r #>> '{steps,0,visits}')::int = 0 AND jsonb_array_length(r -> 'steps') = 2, 'old version ignored';
+  -- The customer cannot clear the pending flag (trigger keeps it for anon/authenticated).
+  GRANT SELECT, UPDATE ON public.funnels TO authenticated;
+  SET LOCAL ROLE authenticated;
+  UPDATE public.funnels SET backfill_pending = false WHERE id = fa;
+  RESET ROLE;
+  REVOKE SELECT, UPDATE ON public.funnels FROM authenticated;
+  ASSERT (SELECT backfill_pending FROM public.funnels WHERE id = fa), 'still pending';
+  PERFORM public.compute_funnel_daily(fa, '2026-11-10', '2026-11-11');
+  ASSERT NOT EXISTS (SELECT 1 FROM public.funnel_daily WHERE funnel_id = fa AND steps_version = 1
+                      AND day BETWEEN '2026-11-10' AND '2026-11-11'), 'recompute removes old-version rows';
+END $$;
+
+SELECT set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+DO $$
+BEGIN
+  PERFORM public.get_funnel_report('11111111-1111-4111-8111-111111111111',
+    (SELECT id FROM public.funnels WHERE funnel_name = 'A'), '2026-11-10', '2026-11-11');
+  ASSERT false, 'non-owner must be refused';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END $$;
+DO $$
+BEGIN
+  PERFORM public.explore_funnel('11111111-1111-4111-8111-111111111111',
+    '[{"name":"a","match":{"event_name":"page_view"}},{"name":"b","match":{"event_name":"purchase"}}]', '2026-11-10', '2026-11-11');
+  ASSERT false, 'non-owner explore must be refused';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END $$;
+
 ROLLBACK;
