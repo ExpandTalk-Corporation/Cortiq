@@ -65,8 +65,8 @@ function runFormAnalytics() {
   const window = { addEventListener: on('window') };
   const apiFetch = (url, init) => { posts.push({ url, body: JSON.parse(init.body) }); return Promise.resolve(); };
   const setup = new Function('hasInteractionConsent', 'deferUntilInteractionConsent', 'apiFetch', 'API_KEY', 'SITE_ID',
-    'touchSession', 'SESSION_ID', 'document', 'window', 'MutationObserver', `${formAnalytics}\nreturn setupFormAnalytics;`)(
-    () => true, () => {}, apiFetch, null, 'site-1', () => 'sess-1', 'sess-1', document, window, undefined);
+    'touchSession', 'SESSION_ID', 'SESSION_SCOPE', 'document', 'window', 'MutationObserver', `${formAnalytics}\nreturn setupFormAnalytics;`)(
+    () => true, () => {}, apiFetch, null, 'site-1', () => 'sess-1', 'sess-1', 'tab', document, window, undefined);
   setup();
   handlers.get('email:focus')(); handlers.get('email:invalid')(); handlers.get('email:blur')();
   handlers.get('message:focus')(); handlers.get('message:blur')();
