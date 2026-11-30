@@ -89,35 +89,70 @@ What the branch needs:
 - A connection as `postgres` (the owner: `run_funnels_nightly()` is owner-only) over a **direct or session-mode**
   connection, port 5432. Not the transaction pooler (6543): the scripts use session settings, `SET ROLE` and
   `COMMIT` inside `DO`.
-- pg_cron on the branch runs `funnels-hourly` at minute 7 and `funnels-nightly` at 02:20 UTC. Unschedule both on the
-  branch before the run so they do not overlap the timed jobs: `select cron.unschedule('funnels-hourly'); select cron.unschedule('funnels-nightly');`
-- `psql` on PATH.
+- `psql` on PATH. The password in `LOADTEST_DB_URL` must be URL-encoded: `run.mjs` refuses a URL it cannot parse, a
+  URL with the production ref anywhere in it (any case, encoded or not, including the pooler user `postgres.<ref>`)
+  and the production host.
 
 Steps:
 
-1. Create a Supabase branch and push the migrations to it.
-2. Create a user on the branch (Auth → Users) and copy its id.
-3. Smoke run first with little data (minutes, checks the scripts): `LOADTEST_SESSIONS_PER_DAY=100`, then `cleanup.sql`.
-4. Full run: `LOADTEST_DB_URL=… LOADTEST_OWNER_ID=… node scripts/funnel-loadtest/run.mjs`. Seeding ~30M rows takes a
+1. Create a Supabase branch and push the migrations to it (`supabase db push --db-url "$LOADTEST_DB_URL"`).
+2. Unschedule **every** pg_cron job on the branch, so nothing runs next to the timed jobs. The branch is thrown away
+   afterwards, so nothing needs rescheduling:
+   ```sql
+   select jobname, schedule from cron.job order by 1;   -- note what was there
+   select cron.unschedule(jobid) from cron.job;
+   select count(*) from cron.job;                        -- 0
+   ```
+   Most important: `funnels-hourly` (minute 7) and `funnels-nightly` (02:20 UTC) run the same jobs that are being
+   timed, and `daily-data-retention` (`run_data_retention()`) deletes from `session_events`. The others would only be
+   noise on the branch: `site-uptime` (every 5 min), `pipeline-freshness` (hourly), `aggregate-retention` and the
+   other `*-retention` jobs, `gdpr-data-cleanup`, `cleanup-recordings`, `gsc-daily-sync` and `tracking-check-schedules`.
+3. Create a user on the branch (Auth → Users) and copy its id.
+4. Smoke run first with little data (minutes, checks the scripts): `LOADTEST_SESSIONS_PER_DAY=100`, then `cleanup.sql`.
+5. Full run: `LOADTEST_DB_URL=… LOADTEST_OWNER_ID=… node scripts/funnel-loadtest/run.mjs`. Seeding ~30M rows takes a
    while; seed time is not a target. Run seed and test on the same UTC day, or run `cleanup.sql` before a rerun (the
    seed skips days it already has by their offset from today).
-5. Paste the summary table below, with the date, the branch compute size and the Postgres version.
-6. `psql "$LOADTEST_DB_URL" -f scripts/funnel-loadtest/cleanup.sql`, or delete the branch.
+6. Paste the summary table below, with the date, the branch compute size and the Postgres version.
+7. Delete the branch. That is the real cleanup. `psql "$LOADTEST_DB_URL" -f scripts/funnel-loadtest/cleanup.sql`
+   removes the load-test site, its rows and the `loadtest` schema, but leaves behind the empty monthly
+   `session_events` partitions it created, and one `security_audit_log` row for the deleted site.
+
+`run.mjs` stops at the first error and prints `FAIL: …`; a run without errors ends with `PASS: every target met.`
+The jobs catch errors per funnel and carry on, so each script checks the outcome itself and fails the run:
+
+- `nightly.sql`: the function run must report 0 failed and at least 5 backfilled funnels; after the `CALL`, no
+  load-test funnel may still be `backfill_pending` (a failed funnel only shows up as a WARNING in the output).
+- `reads.sql`: the hourly job must write rows, and every load-test funnel must have rows for yesterday and today
+  unless there is nothing to count for it.
+- `ingest.sql`: a `record_session_event` call that returns NULL inserted nothing, so it counts as failed
+  (`null_returns`).
+- `summary.sql`: prints the table, then fails when any row is not PASS.
 
 What is measured:
 
 | Metric | Target | How |
 |---|---|---|
-| `ingest_p95` | ≤ 5 ms, 0 failed | 2,000 single `record_session_event` calls, each committed on its own |
+| `ingest_p95` | ≤ 5 ms, 0 failed, 0 NULL returns | 2,000 single `record_session_event` calls, each committed on its own |
 | `hourly_job` | < 60 s | `refresh_funnels_hourly()` with the 5 load-test funnels |
-| `nightly_job` | < 10 min | `refresh_funnels_nightly()` (one transaction) backfilling 5 pending funnels |
-| `nightly_procedure` | < 10 min | `CALL run_funnels_nightly()` (the production cron path, commits per funnel), 5 pending funnels |
+| `nightly_job` | < 10 min | `refresh_funnels_nightly()` (one transaction) backfilling 5 pending funnels over the site retention (365 days by default) |
+| `nightly_procedure` | < 10 min | `CALL run_funnels_nightly()` (the production cron path, commits per funnel), 5 pending funnels, same backfill |
 | `report_p95` | < 500 ms | `funnel_report_core` over 90 days, p95 of 20 calls |
 | `explore` | < 15 s and < 8 s, no timeout | `explore_funnel` over 31 days as the owner with `statement_timeout = 8s` |
-| `ingest_p95_during_backfill` | ≤ 5 ms, 0 failed, overlapping | the ingest loop with `lock_timeout = 1s` while the nightly backfill runs again |
+| `ingest_p95_during_backfill` | ≤ 5 ms, 0 failed, 0 NULL returns, overlapping | the ingest loop with `lock_timeout = 1s` while the nightly backfill runs again |
 
-`ingest_p95` is the time spent in the database. track-event runs the write in the background, so the visitor's
-response does not wait for it. A metric that was not measured shows as `MISSING` and counts as a failure.
+`ingest_p95` is the time spent in the database (execution only; the per-call COMMIT is not in the number).
+track-event runs the write in the background, so the visitor's response does not wait for it. A metric that was not
+measured shows as `MISSING` and counts as a failure.
+
+The backfill runs over the site retention (365 days by default; the load-test site has no `gdpr_settings` row), in 12
+chunks of 31 days, but the seeded data covers only the last 90 days, so 9 chunks are cheap. A site with a full 12
+months of data backfills about 4× the 90-day volume: scale the nightly numbers by that before calling the < 10 min
+target safe for large sites.
+
+`explore` is a single call, so its "p95" is one sample, warm or cold. Its first step (`/products/` prefix) has no
+`event_name`, so it cannot use the event index and scans every event of the site in the 31-day window (~10M rows at
+full volume). The same holds for the "Blog to product" and "Ten steps" funnels. An 8 s timeout there is a real product
+signal (customers would see the same timeout), not noise in the harness.
 
 ### Results
 

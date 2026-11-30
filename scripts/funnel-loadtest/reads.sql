@@ -1,10 +1,32 @@
 -- Hourly job, the saved report (90 days, p95 of 20) and exploration (31 days, as the owner, 8 s like authenticated).
 SET statement_timeout = 0;
+-- refresh_funnels_hourly catches errors per funnel (WARNING only) and returns the number of funnel_daily rows it
+-- wrote, so a fast run can be a run that did nothing. Untimed: clear the load-test funnels' rows for yesterday and
+-- today first. Afterwards every load-test funnel must have rows again for that window, unless funnel_counts finds
+-- nothing to count for it; otherwise its refresh failed. 0 rows in total is a failure too (yesterday is seeded).
+DELETE FROM public.funnel_daily
+ WHERE site_id = (SELECT id FROM public.sites WHERE domain = 'funnel-loadtest.invalid')
+   AND day >= (now() AT TIME ZONE 'UTC')::date - 1;
 DO $$
-DECLARE t timestamptz := clock_timestamp();
+DECLARE
+  t timestamptz := clock_timestamp();
+  n integer;
+  v_today date := (now() AT TIME ZONE 'UTC')::date;
+  v_missing text;
 BEGIN
-  PERFORM public.refresh_funnels_hourly();
+  n := public.refresh_funnels_hourly();
   INSERT INTO loadtest.results VALUES ('reads', 'hourly_job', extract(epoch FROM clock_timestamp() - t) * 1000, t, clock_timestamp());
+  IF coalesce(n, 0) = 0 THEN
+    RAISE EXCEPTION 'hourly_job failed: refreshed 0 funnel_daily rows';
+  END IF;
+  SELECT string_agg(f.funnel_name, ', ') INTO v_missing
+    FROM public.funnels f
+   WHERE f.site_id = (SELECT id FROM public.sites WHERE domain = 'funnel-loadtest.invalid')
+     AND NOT EXISTS (SELECT 1 FROM public.funnel_daily d WHERE d.funnel_id = f.id AND d.day >= v_today - 1)
+     AND EXISTS (SELECT 1 FROM public.funnel_counts(f.site_id, f.steps, v_today - 1, v_today));
+  IF v_missing IS NOT NULL THEN
+    RAISE EXCEPTION 'hourly_job failed for funnel(s): % (see the WARNINGs above)', v_missing;
+  END IF;
 END $$;
 
 DO $$

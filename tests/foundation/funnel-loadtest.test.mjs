@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TARGETS, guard, prodRef } from '../../scripts/funnel-loadtest/run.mjs';
+import { TARGETS, args, guard, prodRef } from '../../scripts/funnel-loadtest/run.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -21,6 +21,44 @@ test('guard refuses production, a missing URL and anything that is not postgres'
   assert.match(guard(`postgresql://postgres:x@db.${ref}.supabase.co:5432/postgres`, ref), /production/);
   assert.match(guard('postgresql://postgres:x@db.abcdefghijklmnopqrst.supabase.co:5432/postgres', null), /production project ref/);
   assert.equal(guard('postgresql://postgres:x@db.abcdefghijklmnopqrst.supabase.co:5432/postgres', ref), null);
+  // Review round 1 (M2): any case, the pooler user name, percent-encoding, and URLs that do not parse.
+  const up = ref.toUpperCase();
+  assert.match(guard(`postgresql://postgres:x@db.${up}.supabase.co:5432/postgres`, ref), /production/);
+  assert.match(guard(`POSTGRESQL://postgres:x@DB.${up}.SUPABASE.CO:5432/postgres`, ref), /production/);
+  assert.match(guard(`postgresql://postgres.${ref}:x@aws-0-eu-north-1.pooler.supabase.com:5432/postgres`, ref), /production/);
+  const encoded = [...ref].map((c) => `%${c.charCodeAt(0).toString(16)}`).join('');
+  assert.match(guard(`postgresql://postgres.${encoded}:x@aws-0-eu-north-1.pooler.supabase.com:5432/postgres`, ref), /production/);
+  assert.match(guard('postgresql://postgres:x@db.abcdefghijklmnopqrst.supabase.co:5432/postgres?options=%E0%A4%A', ref), /not a valid URL/);
+  assert.match(guard('postgresql://', ref), /no host|not a valid URL/);
+});
+
+test('psql gets ON_ERROR_STOP=1 and the connection last, after the options (review round 1, C1 and M3)', () => {
+  const a = args('nightly.sql', { label: 'x' }, 'postgresql://postgres:x@db.abcdefghijklmnopqrst.supabase.co:5432/postgres');
+  assert.deepEqual(a.slice(0, 4), ['-X', '-q', '-v', 'ON_ERROR_STOP=1']);
+  assert.deepEqual(a.slice(-2), ['-d', 'postgresql://postgres:x@db.abcdefghijklmnopqrst.supabase.co:5432/postgres']);
+  assert.ok(!a.includes('-1') && !a.includes('--single-transaction'), 'no single transaction: the CALL must be able to COMMIT');
+});
+
+// Review round 1 (C1-C3): the jobs catch errors per funnel and ingest returns NULL when it inserts nothing, so a fast
+// run can be a run that did nothing. Each script must check the outcome and fail.
+test('the load test fails on swallowed job errors and on ingest calls that inserted nothing', () => {
+  const nightly = read(`${dir}/nightly.sql`);
+  assert.match(nightly, /r := public\.refresh_funnels_nightly\(\);[\s\S]*?'failed'[\s\S]*?'backfilled'[\s\S]*?RAISE EXCEPTION/,
+    'nightly.sql raises when the function reports a failed funnel or too few backfills');
+  const afterCall = nightly.slice(nightly.indexOf('CALL public.run_funnels_nightly();'));
+  assert.match(afterCall, /backfill_pending[\s\S]*?RAISE EXCEPTION/, 'nightly.sql raises when a funnel is still pending after the CALL');
+
+  const ingest = read(`${dir}/ingest.sql`);
+  assert.match(ingest, /v_id := public\.record_session_event\(/, 'ingest.sql keeps the return value');
+  assert.doesNotMatch(ingest, /PERFORM public\.record_session_event/, 'ingest.sql does not discard the return value');
+  assert.match(ingest, /v_id IS NULL/, 'ingest.sql counts a NULL return');
+  const summary = read(`${dir}/summary.sql`);
+  assert.match(summary, /null_returns = 0/, 'summary.sql fails ingest on NULL returns');
+  assert.match(summary, /RAISE EXCEPTION 'load test FAIL/, 'summary.sql exits non-zero when a target is not PASS');
+
+  const reads = read(`${dir}/reads.sql`);
+  assert.match(reads, /n := public\.refresh_funnels_hourly\(\);[\s\S]*?RAISE EXCEPTION[\s\S]*?RAISE EXCEPTION/,
+    'reads.sql checks the hourly result and every load-test funnel');
 });
 
 test('targets are the spec §5 numbers', () => {
@@ -55,13 +93,13 @@ test('the production nightly procedure is timed, reported and documented', () =>
   assert.match(topLevel, /^CALL public\.run_funnels_nightly\(\);/m, 'nightly.sql CALLs the procedure at top level');
   assert.match(topLevel, /'nightly_procedure'/, 'nightly.sql records the procedure time as nightly_procedure');
   // The function run clears backfill_pending, so the funnels are re-marked between it and the CALL.
-  const fnEnd = nightly.lastIndexOf('END $$;');
+  const fnEnd = nightly.indexOf('END $$;');
   const remark = nightly.indexOf('backfill_pending = true', fnEnd);
   const call = nightly.indexOf('CALL public.run_funnels_nightly();');
   assert.ok(fnEnd > 0 && remark > fnEnd && remark < call, 'nightly.sql re-marks the funnels pending before the CALL');
 
   const summary = read(`${dir}/summary.sql`);
-  assert.match(summary, /SELECT 'nightly_procedure', ms, ms < :nightly_job_ms FROM r WHERE [^\n]*metric = 'nightly_procedure'/,
+  assert.match(summary, /SELECT 'nightly_procedure', ms, [^\n]*ms < :nightly_job_ms FROM r WHERE [^\n]*metric = 'nightly_procedure'/,
     'summary.sql checks the measured nightly_procedure against the nightly target');
   for (const metric of ['ingest_p95', 'ingest_p95_during_backfill', 'hourly_job', 'nightly_job', 'nightly_procedure', 'report_p95', 'explore']) {
     assert.match(summary, new RegExp(`\\('${metric}'`), `summary.sql expects a ${metric} row`);

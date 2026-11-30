@@ -6,6 +6,8 @@ CREATE SCHEMA IF NOT EXISTS loadtest;
 CREATE TABLE IF NOT EXISTS loadtest.results (label text, metric text, ms double precision,
   started_at timestamptz, ended_at timestamptz);
 CREATE TABLE IF NOT EXISTS loadtest.timings (label text, ms double precision, failed boolean NOT NULL DEFAULT false);
+-- null_return: record_session_event returned NULL (nothing inserted). Such a call also counts as failed.
+ALTER TABLE loadtest.timings ADD COLUMN IF NOT EXISTS null_return boolean NOT NULL DEFAULT false;
 TRUNCATE loadtest.results, loadtest.timings;
 -- reads.sql times exploration as the owner (role authenticated), which then records its own timing.
 GRANT USAGE ON SCHEMA loadtest TO authenticated;

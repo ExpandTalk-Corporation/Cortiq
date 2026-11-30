@@ -3748,7 +3748,7 @@ This is spec §6E. It is manual, not CI, and it never runs against production. V
 |---|---|---|
 | `ingest_p95` | ≤ 5 ms | 2,000 single `record_session_event` calls, each committed on its own |
 | `hourly_job` | < 60 s | `refresh_funnels_hourly()` with 5 active funnels |
-| `nightly_job` | < 10 min | `refresh_funnels_nightly()` backfilling 5 pending funnels over 90 days |
+| `nightly_job` | < 10 min | `refresh_funnels_nightly()` backfilling 5 pending funnels over the site retention (365 days by default; data covers the last 90) |
 | `report` | < 500 ms | `funnel_report_core` over 90 days (p95 of 20 calls) |
 | `explore` | < 15 s, and inside the 8 s `authenticated` statement timeout | `explore_funnel` over 31 days as the owner (`SET statement_timeout = '8s'`) |
 | `ingest_p95_during_backfill` | ≤ 5 ms, 0 failed calls, runs overlap | the ingest loop with `lock_timeout = 1s` while the nightly backfill runs |
@@ -4010,7 +4010,7 @@ END $$;
 `scripts/funnel-loadtest/nightly.sql`:
 
 ```sql
--- Marks the load-test funnels pending and times the nightly job (partitions, recent days, 90-day backfill).
+-- Marks the load-test funnels pending and times the nightly job (partitions, recent days, backfill over the site retention, 365 days by default).
 SET statement_timeout = 0;
 SELECT set_config('loadtest.label', :'label', false);
 UPDATE public.funnels SET backfill_pending = true
