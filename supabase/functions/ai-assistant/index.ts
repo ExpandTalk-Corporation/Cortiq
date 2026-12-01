@@ -621,13 +621,17 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: 'message and siteId are required' }), { status: 400, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
     }
 
-    // Verify user has access to this site (RLS enforced by userClient)
-    const { data: site } = await userClient
+    // Verify user has access to this site (RLS enforced by userClient).
+    // sites has no company_id column: the owner's user id is the company id (companies.id).
+    const { data: site, error: siteError } = await userClient
       .from('sites')
-      .select('id, company_id')
+      .select('id, company_id:user_id')
       .eq('id', siteId)
       .maybeSingle();
 
+    if (siteError) {
+      return new Response(JSON.stringify({ error: 'Unable to verify site access' }), { status: 503, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+    }
     if (!site) {
       return new Response(JSON.stringify({ error: 'Site not found or access denied' }), { status: 403, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
     }
