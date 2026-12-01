@@ -6,12 +6,16 @@ import { DateRangePicker } from "../DateRangePicker";
 import { useState } from "react";
 import { subMonths, endOfDay } from "date-fns";
 import { TrendingUp, Users, DollarSign, Activity } from "lucide-react";
+import { useAcquisitionReadiness } from "@/hooks/useAcquisitionReadiness";
+import { isAggregateOnly } from "../setup/acquisitionSteps";
+import { AggregateOnlyNotice } from "../setup/AggregateOnlyNotice";
 
 interface UserLTVTabProps {
   selectedSiteId: string | null;
+  onNavigate?: (tab: string) => void;
 }
 
-export const UserLTVTab = ({ selectedSiteId }: UserLTVTabProps) => {
+export const UserLTVTab = ({ selectedSiteId, onNavigate }: UserLTVTabProps) => {
   const [dateRange, setDateRange] = useState({
     from: subMonths(new Date(), 12),
     to: endOfDay(new Date()),
@@ -35,6 +39,7 @@ export const UserLTVTab = ({ selectedSiteId }: UserLTVTabProps) => {
     },
     enabled: !!selectedSiteId
   });
+  const { data: readiness } = useAcquisitionReadiness(selectedSiteId ?? undefined);
 
   if (!selectedSiteId) {
     return (
@@ -52,6 +57,15 @@ export const UserLTVTab = ({ selectedSiteId }: UserLTVTabProps) => {
       <div className="space-y-4">
         <Skeleton className="h-32 w-full" />
         <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (!ltvData?.stats?.totalUsers && isAggregateOnly(readiness)) {
+    return (
+      <div className="space-y-6">
+        <h2 className="text-2xl font-bold">User Lifetime Value (LTV)</h2>
+        <AggregateOnlyNotice needs="returning visitors and their conversions over time" onNavigate={onNavigate} />
       </div>
     );
   }
