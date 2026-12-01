@@ -7,6 +7,11 @@ import type { AcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { PAID_MEDIUMS } from '@/lib/paidMediums';
 import type { ChecklistStep } from './SetupChecklist';
 
+/** Only the aggregate beacon runs: aggregate measurement is on and no tracked visit in 30 days. */
+export function isAggregateOnly(r: AcquisitionReadiness | undefined | null): boolean {
+  return !!r && r.aggregateMeasurement && !r.recent.sessions;
+}
+
 const code = (s: string) => <code className="rounded bg-muted px-1 text-xs">{s}</code>;
 
 export function trackingStep(r: AcquisitionReadiness): ChecklistStep {
