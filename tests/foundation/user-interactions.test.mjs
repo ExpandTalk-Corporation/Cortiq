@@ -114,7 +114,7 @@ test('only the analytics-consented tracker sends interactions, in every tracking
     'cookieless or operator flags never unlock interaction tracking');
   const setup = tracker.slice(tracker.indexOf('function setupInteractionTracking()'), tracker.indexOf('function setupFormAnalytics()'));
   assert.match(setup, /if \(!hasInteractionConsent\(\)\) \{ deferUntilInteractionConsent/);
-  assert.match(setup, /if \(!hasInteractionConsent\(\)\) return;/, 'rechecked per click (withdrawal)');
+  assert.match(setup, /if \(!hasInteractionConsent\(\)( \|\| isExcludedPath\(\))?\) return;/, 'rechecked per click (withdrawal)');
   assert.match(setup, /trackEvent\('interaction'/);
   assert.match(tracker, /async function trackEvent\([^)]*\) \{\s*if \(!hasStoredAnalyticsConsent\(\)\) return;/);
   const beacon = read('../../src/lib/aggregate-beacon.js');
