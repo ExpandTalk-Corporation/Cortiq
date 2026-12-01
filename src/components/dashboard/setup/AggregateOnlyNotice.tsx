@@ -10,10 +10,12 @@ import { Sparkles } from 'lucide-react';
 interface AggregateOnlyNoticeProps {
   /** What this tab needs, e.g. "AI referrals per visit". */
   needs: string;
+  /** What aggregate measurement does give on this tab, e.g. "Daily AI-assistant referral totals are shown above." */
+  aggregateHas?: string;
   onNavigate?: (tab: string) => void;
 }
 
-export function AggregateOnlyNotice({ needs, onNavigate }: AggregateOnlyNoticeProps) {
+export function AggregateOnlyNotice({ needs, aggregateHas, onNavigate }: AggregateOnlyNoticeProps) {
   return (
     <Card className="border-dashed">
       <CardHeader className="pb-2">
@@ -29,8 +31,8 @@ export function AggregateOnlyNotice({ needs, onNavigate }: AggregateOnlyNoticePr
         </p>
         <p>
           Aggregate measurement is designed to not require consent: it keeps daily totals of page views, visits, sources and
-          goals, without cookies or visitor IDs. So there are no sessions, no AI referral per visit, no lifetime value and no
-          individual conversions. The totals are in Overview.
+          goals, without cookies or visitor IDs. So there are no sessions, no pages or referral per visit, no lifetime value
+          and no individual conversions. The totals are in Overview.{aggregateHas ? ` ${aggregateHas}` : ''}
         </p>
         <p>
           To fill this tab, add a consent banner and the tracking script (spa-tracking.js). Visitors who accept analytics are

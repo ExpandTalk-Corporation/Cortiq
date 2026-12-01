@@ -11,6 +11,8 @@ import type { Site } from '@/types/dashboard';
 import { useAcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { isAggregateOnly } from '../setup/acquisitionSteps';
 import { AggregateOnlyNotice } from '../setup/AggregateOnlyNotice';
+import { useAiAggregateReferrals } from '@/hooks/useAiAggregateReferrals';
+import { AggregateAIReferrals } from '../ai/AggregateAIReferrals';
 
 interface AITabProps {
   selectedSite: Site;
@@ -27,6 +29,9 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
   // Fallback to GA4 if native has no data (requires GA4 integration)
   const ga4Result = useAITraffic(selectedSite.id, range);
   const { data: readiness } = useAcquisitionReadiness(selectedSite.id);
+  // AI referrals from aggregate measurement: shown whenever it is on, also on aggregate-only sites.
+  const { data: aggregate } = useAiAggregateReferrals(selectedSite.id, readiness?.aggregateMeasurement === true);
+  const showAggregate = readiness?.aggregateMeasurement === true && aggregate?.enabled === true;
   
   // Use native data if it loaded without error; fall back to GA4 only if native also failed
   const hasNativeData = nativeResult.data && nativeResult.data.totalSessions > 0;
@@ -105,7 +110,12 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
           <Bot className="h-6 w-6 text-primary" />
           <h2 className="text-2xl font-bold">AI Traffic Analysis</h2>
         </div>
-        <AggregateOnlyNotice needs="AI-referred visits with their pages, engagement and conversions" onNavigate={onNavigate} />
+        {showAggregate && aggregate && <AggregateAIReferrals data={aggregate} alongsideConsented={false} />}
+        <AggregateOnlyNotice
+          needs="AI-referred visits with their pages, engagement and conversions per visit"
+          aggregateHas={showAggregate ? 'Daily AI-assistant referral totals are shown above.' : undefined}
+          onNavigate={onNavigate}
+        />
       </div>
     );
   }
@@ -131,6 +141,8 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
           )}
         </div>
       </div>
+
+      {showAggregate && aggregate && <AggregateAIReferrals data={aggregate} alongsideConsented={useNative} />}
 
       {/* Overview Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -338,7 +350,7 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
               {data?.totalSessions && data.totalSessions > 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {useNative ?
-                    `${topPlatform?.platform || 'ChatGPT'} is your top AI source with ${((topPlatform?.sessions || 0) / data.totalSessions * 100).toFixed(1)}% of all AI traffic. Data is tracked cookie-free and GDPR-compliant.` :
+                    `${topPlatform?.platform || 'ChatGPT'} is your top AI source with ${((topPlatform?.sessions || 0) / data.totalSessions * 100).toFixed(1)}% of all AI traffic. Measured after analytics consent.` :
                     `${topPlatform?.platform || 'ChatGPT'} is your top AI source with ${((topPlatform?.sessions || 0) / data.totalSessions * 100).toFixed(1)}% of all AI traffic.${growthTrend > 0 ? ` AI traffic is growing by ${growthTrend.toFixed(1)}% compared to the previous period.` : ''}`
                   }
                 </p>
