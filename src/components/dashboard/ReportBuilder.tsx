@@ -151,7 +151,8 @@ export function ReportBuilder({ siteId, onSave, initialConfig }: ReportBuilderPr
 
       const { data: site } = await supabase
         .from('sites')
-        .select('company_id')
+        // sites has no company_id column: the owner's user id is the company id (companies.id).
+        .select('company_id:user_id')
         .eq('id', siteId)
         .single();
 
