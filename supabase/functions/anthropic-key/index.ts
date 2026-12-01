@@ -38,11 +38,12 @@ Deno.serve(async (req) => {
     if (!companyId || !action) return json({ error: 'companyId and action are required' }, 400);
 
     // Ownership check: the caller must own at least one site under this company.
+    // sites has no company_id column: the owner's user id is the company id (companies.id).
     // userClient is RLS-scoped, so this only returns rows the user may see.
     const { data: ownedSite } = await userClient
       .from('sites')
       .select('id')
-      .eq('company_id', companyId)
+      .eq('user_id', companyId)
       .limit(1)
       .maybeSingle();
     if (!ownedSite) return json({ error: 'Company not found or access denied' }, 403);

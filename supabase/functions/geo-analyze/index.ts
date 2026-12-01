@@ -506,7 +506,8 @@ serve(async (req) => {
     // citabilityAnalysis just stays null. The rest of the pipeline never depends on it.
     let anthropicKey: string | null = null;
     let aiModel = 'claude-haiku-4-5-20251001';
-    const { data: siteRow } = await supabase.from('sites').select('company_id').eq('id', siteId).maybeSingle();
+    // sites has no company_id column: the owner's user id is the company id (companies.id).
+    const { data: siteRow } = await supabase.from('sites').select('company_id:user_id').eq('id', siteId).maybeSingle();
     const companyId = siteRow?.company_id ?? null;
     if (companyId) {
       const { data: co } = await supabase
