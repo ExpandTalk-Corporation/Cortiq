@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { HeatmapPoint } from '@/types/dashboard';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { defaultHeatmapUrl } from '@/lib/heatmapPages';
 
 export interface PageHeatmapData {
   url: string;
@@ -44,9 +45,10 @@ export function useHeatmapData(siteId: string | null) {
 
       setTopPages(sortedPages);
 
-      // Select the page with most clicks unless the user picked one that is still listed.
+      // Start on the home page when it has data, else the page with most clicks, unless the user
+      // picked one that is still listed.
       if (sortedPages.length > 0 && !sortedPages.some((p) => p.url === selectedUrl)) {
-        setSelectedUrl(sortedPages[0].url);
+        setSelectedUrl(defaultHeatmapUrl(sortedPages));
       }
     } catch (error) {
       console.error('Error loading heatmap pages:', error);
