@@ -159,7 +159,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="ai" className="space-y-6">
         <TabErrorBoundary tabName="AI Traffic">
-          <AITab selectedSite={selectedSite} />
+          <AITab selectedSite={selectedSite} onNavigate={setActiveTab} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -308,7 +308,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="user-ltv" className="space-y-6">
         <TabErrorBoundary tabName="User LTV & Cohorts">
-          <UserLTVTab selectedSiteId={selectedSite.id} />
+          <UserLTVTab selectedSiteId={selectedSite.id} onNavigate={setActiveTab} />
         </TabErrorBoundary>
       </TabsContent>
 
