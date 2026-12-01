@@ -1,7 +1,7 @@
 /**
  * CortIQ Advanced Tracking Script
  * Unified visitor profiling with AI agent detection
- * Version: 5.5.24 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
+ * Version: 5.5.25 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
  *
  * Usage:
  * <script>
@@ -17,7 +17,7 @@
   'use strict';
 
   // Keep in sync with wordpress-plugin/cortiq-analytics.php (CORTIQ_VERSION).
-  const CORTIQ_VERSION = '5.5.24';
+  const CORTIQ_VERSION = '5.5.25';
 
   // Configuration: window.cortiqConfig, overridden by data-* attributes on this script
   // tag, so a single-tag install (<script src=… data-site-id=…>) works and a tag that
@@ -421,7 +421,9 @@
   }
 
   function trackPageView() {
-    // excludePaths (e.g. "/dashboard,/auth") also covers page views, including SPA route changes.
+    // excludePaths (e.g. "/dashboard,/auth") covers page views, including SPA route changes, and every
+    // behavioural capture (heatmap clicks/scroll, interactions, forms, content, link counts) checked at
+    // capture time. Explicit conversions still record.
     if (isExcludedPath()) return;
     // Lets per-page state (scroll milestones, fired goals) reset on SPA route changes.
     try { window.dispatchEvent(new CustomEvent('cortiq:pageview')); } catch (_) {}
@@ -524,7 +526,7 @@
       return;
     }
     document.addEventListener('click', function(e) {
-      if (!hasInteractionConsent()) return;
+      if (!hasInteractionConsent() || isExcludedPath()) return;
       const target = e.target.closest('[data-wfa-track]');
       if (target) {
         const contentId = target.getAttribute('data-wfa-content-id') || window.location.pathname;
@@ -728,7 +730,7 @@
     }
     function flush() {
       timer = null;
-      if (!queue.length || !hasInteractionConsent()) { queue = []; return; }
+      if (!queue.length || !hasInteractionConsent() || isExcludedPath()) { queue = []; return; }
       const items = queue.splice(0, 50);
       const apiKey = API_KEY || SITE_ID;
       try {
@@ -799,7 +801,7 @@
     }
 
     function onScroll() {
-      if (!hasInteractionConsent()) return;
+      if (!hasInteractionConsent() || isExcludedPath()) return;
       const depth = getScrollDepth();
       for (const m of milestones) {
         if (depth >= m && !reached.has(m)) {
@@ -903,7 +905,7 @@
 
   function setupAggregateLinkCounter() {
     document.addEventListener('click', function (e) {
-      if (!hasInteractionConsent()) return;
+      if (!hasInteractionConsent() || isExcludedPath()) return;
       if (e.target.closest && e.target.closest('#crtq-consent-banner, #crtq-consent-settings')) return;
       const el = e.target.closest && e.target.closest('a[href], button, [role="button"]');
       if (!el) return;
@@ -948,7 +950,7 @@
     if (!hasInteractionConsent()) { deferUntilInteractionConsent(setupClickHeatmap); return; }
     let last = 0;
     document.addEventListener('click', function (e) {
-      if (!hasInteractionConsent()) return;
+      if (!hasInteractionConsent() || isExcludedPath()) return;
       const now = Date.now();
       if (now - last < 100) return;
       last = now;
@@ -986,7 +988,7 @@
     if (!hasInteractionConsent()) { deferUntilInteractionConsent(setupInteractionTracking); return; }
     let lastKey = '', lastTime = 0;
     document.addEventListener('click', function (e) {
-      if (!hasInteractionConsent()) return;
+      if (!hasInteractionConsent() || isExcludedPath()) return;
       const el = e.target && e.target.closest && e.target.closest('a, button, [role="button"], nav *, [data-wfa-track]');
       // Form controls are skipped: a search box in the nav would otherwise send what the visitor typed.
       if (!el || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
@@ -1027,6 +1029,7 @@
     }
     const sessions = new Map();
     function send(id, s, status) {
+      if (isExcludedPath()) return;
       const dur = Math.round((Date.now() - s.startTime) / 1000);
       const fields = Array.from(s.fields.entries()).map(function (e) {
         return { field_name: e[0], field_label: e[1].label, focus_time_ms: e[1].focusTotal, errors: e[1].errors };
