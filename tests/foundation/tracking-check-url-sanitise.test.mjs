@@ -71,6 +71,12 @@ test('short opaque ids (letter+digit, >=10 chars) are masked in path segments (f
   }
 });
 
+test('versioned or content-hashed static asset names are not opaque ids (same file for every visitor)', () => {
+  for (const kept of ['jquery-3.7.1.min.js', 'bundle.a1c9.js', 'app-v2.3.0.css']) {
+    assert.equal(sanitiseUrl(`https://cdn.example/${kept}`), `https://cdn.example/${kept}`, kept);
+  }
+});
+
 test('tokens in free text are masked: Bearer, name=value/name: value, standalone JWT (fix 3)', () => {
   const auth = sanitiseText('Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdefgh.ijklmnop failed for user');
   assert.ok(!auth.includes('eyJ'), auth);

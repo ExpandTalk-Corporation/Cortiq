@@ -56,7 +56,9 @@ export function makeSanitiser() {
     const d = decodeDeep(seg);
     if (containsEmail(d)) return '~email';
     if (ID_SEGMENT.test(d)) return ':id';
-    if (d.length >= 10 && OPAQUE_ID_CHARS.test(d) && /[a-z]/i.test(d) && /[0-9]/.test(d)) return ':id';
+    // No dot: a versioned or content-hashed static asset name ("jquery-3.7.1.min.js", "bundle.a1c9.js") is not an
+    // opaque per-visitor identifier (same file for everyone), so only dot-free segments hit this last-resort check.
+    if (d.length >= 10 && !d.includes('.') && OPAQUE_ID_CHARS.test(d) && /[a-z]/i.test(d) && /[0-9]/.test(d)) return ':id';
     return seg;
   }
 
