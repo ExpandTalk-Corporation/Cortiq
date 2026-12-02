@@ -3,23 +3,54 @@
 //   node scripts/security/sanitise-tracking-check.mjs            # inventory (dry run, no writes)
 //   node scripts/security/sanitise-tracking-check.mjs --apply    # write
 // Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment (never in a file in the repo).
+import { pathToFileURL } from 'node:url';
 import { sanitiseObservation, sanitiseFindingEvidence } from '../../supabase/functions/_shared/tracking-check/sanitise-observation.ts';
+
+// Only *new* `~email` occurrences count: a row already carrying `~email` from an earlier run (idempotent
+// re-run, or free text that happens to say "masked to ~email") must not inflate the count.
+function countNewEmailHits(before, after) {
+  const count = (s) => (s.match(/~email/g) ?? []).length;
+  return Math.max(0, count(after) - count(before));
+}
 
 export function planCleanup({ observations, findings }) {
   const counts = { observationsChanged: 0, findingsChanged: 0, emailHits: 0 };
   const obs = [];
   for (const o of observations) {
     const data = sanitiseObservation(o.data);
+    const before = JSON.stringify(o.data);
     const after = JSON.stringify(data);
-    if (after !== JSON.stringify(o.data)) { obs.push({ id: o.id, data }); counts.observationsChanged++; }
-    counts.emailHits += (after.match(/~email/g) ?? []).length;
+    if (after !== before) { obs.push({ id: o.id, data }); counts.observationsChanged++; }
+    counts.emailHits += countNewEmailHits(before, after);
   }
   const fnd = [];
   for (const f of findings) {
     const evidence = sanitiseFindingEvidence(f.evidence);
-    if (JSON.stringify(evidence) !== JSON.stringify(f.evidence)) { fnd.push({ id: f.id, evidence }); counts.findingsChanged++; }
+    const before = JSON.stringify(f.evidence);
+    const after = JSON.stringify(evidence);
+    if (after !== before) { fnd.push({ id: f.id, evidence }); counts.findingsChanged++; }
+    counts.emailHits += countNewEmailHits(before, after);
   }
   return { observations: obs, findings: fnd, counts };
+}
+
+// Applies a plan against a Supabase-js-shaped client (anything with .from(table).update(obj).eq(col, id)).
+// Stops at the first failed update and reports only safe fields — never the error message, which can hold
+// the row's data (e.g. a constraint violation echoing a value back).
+export async function applyPlan(db, plan) {
+  const planned = plan.observations.length + plan.findings.length;
+  let applied = 0;
+  for (const o of plan.observations) {
+    const { error } = await db.from('tracking_check_observations').update({ data: o.data }).eq('id', o.id);
+    if (error) return { applied, planned, failedAt: 'observations', code: error.code ?? 'update_failed' };
+    applied++;
+  }
+  for (const f of plan.findings) {
+    const { error } = await db.from('tracking_check_findings').update({ evidence: f.evidence }).eq('id', f.id);
+    if (error) return { applied, planned, failedAt: 'findings', code: error.code ?? 'update_failed' };
+    applied++;
+  }
+  return { applied, planned };
 }
 
 async function main() {
@@ -39,9 +70,11 @@ async function main() {
   const plan = planCleanup({ observations: await page('tracking_check_observations', 'id, data'), findings: await page('tracking_check_findings', 'id, evidence') });
   console.log(JSON.stringify(plan.counts));
   if (!process.argv.includes('--apply')) return;
-  for (const o of plan.observations) { const { error } = await db.from('tracking_check_observations').update({ data: o.data }).eq('id', o.id); if (error) throw error; }
-  for (const f of plan.findings) { const { error } = await db.from('tracking_check_findings').update({ evidence: f.evidence }).eq('id', f.id); if (error) throw error; }
-  console.log('applied');
+  const result = await applyPlan(db, plan);
+  console.log(JSON.stringify(result));
+  if (result.failedAt) process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1:')}`) main().catch((e) => { console.error(e.message); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => { console.error(e.message); process.exit(1); });
+}
