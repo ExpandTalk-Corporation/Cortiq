@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
-import { assertSafeUrl } from '../_shared/safe-url.ts';
+import { safeFetch } from '../_shared/safe-fetch.ts';
 import { detectForms } from '../_shared/form-detection.ts';
 import { detectSentriskForms } from '../_shared/sentrisk-forms.js';
 
@@ -46,15 +46,8 @@ serve(async (req) => {
     // timeout and a response-size cap to prevent memory exhaustion.
     if (!html && url) {
       try {
-        const safeUrl = await assertSafeUrl(url);
-        const response = await fetch(safeUrl.toString(), {
-          redirect: 'error', // don't follow redirects into private space
-          signal: AbortSignal.timeout(5000),
-          headers: { 'User-Agent': 'CortIQ-FormDetector/1.0' },
-        });
-        const MAX_BYTES = 2_000_000; // 2 MB
-        const buf = new Uint8Array(await response.arrayBuffer());
-        html = new TextDecoder().decode(buf.slice(0, MAX_BYTES));
+        const r = await safeFetch(url, { maxHops: 5, maxBytes: 2_000_000, timeoutMs: 5000, headers: () => ({ 'User-Agent': 'CortIQ-FormDetector/1.0' }) });
+        html = r.body;
       } catch (error) {
         console.error('Error fetching HTML:', error?.message ?? error);
         return new Response(
