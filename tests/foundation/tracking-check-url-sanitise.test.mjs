@@ -57,6 +57,29 @@ test('containsEmail keeps the existing rules', () => {
   assert.equal(containsEmail('123-compute@developer.gserviceaccount.com'), false);
 });
 
+test('relative URLs are masked without a synthetic origin leaking through (fix 1)', () => {
+  assert.equal(sanitiseUrl('/u/anna%40example.se/order/123456789?dl=secret'), '/u/~email/order/:id?dl=~');
+  assert.equal(sanitiseUrl('/r/550e8400-e29b-41d4-a716-446655440000?x=1'), '/r/:id?x=~');
+});
+
+test('short opaque ids (letter+digit, >=10 chars) are masked in path segments (fix 2)', () => {
+  assert.equal(sanitiseUrl('https://a.example/x/abc123def456'), 'https://a.example/x/:id');
+  assert.equal(sanitiseUrl('https://a.example/x/cus_O4r5n0tXFFt4Y3'), 'https://a.example/x/:id');
+  assert.equal(sanitiseUrl('https://a.example/x/aB3dE9fG2hJ4kL7m'), 'https://a.example/x/:id');
+  for (const kept of ['collect', 'g', 'v2', 'page2', 'gtag', 'tr', 'analytics.js', 'gtm.js']) {
+    assert.equal(sanitiseUrl(`https://a.example/${kept}`), `https://a.example/${kept}`, kept);
+  }
+});
+
+test('tokens in free text are masked: Bearer, name=value/name: value, standalone JWT (fix 3)', () => {
+  const auth = sanitiseText('Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdefgh.ijklmnop failed for user');
+  assert.ok(!auth.includes('eyJ'), auth);
+  assert.ok(auth.includes('Bearer ~'), auth);
+  assert.ok(sanitiseText('Cookie: session=abc123def456ghi789jkl012 set').includes('session=~'));
+  assert.equal(sanitiseText('token=sk_live_51H8xyzABCDEFGHIJKL rejected'), 'token=~ rejected');
+  assert.equal(sanitiseText('Timeout after 3000 ms loading gtm.js'), 'Timeout after 3000 ms loading gtm.js');
+});
+
 test('makeSanitiser is self-contained (serialisable into the probe)', () => {
   const rebuilt = new Function(`return (${makeSanitiser.toString()})`)()();
   assert.equal(rebuilt.sanitiseUrl('https://a.example/?x=1'), 'https://a.example/?x=~');
