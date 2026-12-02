@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
 import { safeFetch } from '../_shared/safe-fetch.ts';
+import { sameRegistrableDomain } from '../_shared/registrable-domain.ts';
 import { detectForms } from '../_shared/form-detection.ts';
 import { detectSentriskForms } from '../_shared/sentrisk-forms.js';
 
@@ -40,6 +41,23 @@ serve(async (req) => {
     const { siteId, url, htmlContent }: FormDetectorRequest = await req.json();
     console.log(`Detecting forms for site: ${siteId} on URL: ${url}`);
 
+    // Resolve the site through the caller's (RLS-bound) client: an unknown or foreign site id never
+    // reaches a fetch. A URL outside the site's own domain (or www/subdomain of it) is rejected too,
+    // so this function can never be used to probe or scrape an arbitrary third-party URL.
+    const { data: site } = await supabaseClient.from('sites').select('domain').eq('id', siteId).maybeSingle();
+    if (!site) {
+      return new Response(
+        JSON.stringify({ error: 'Site not found' }),
+        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url && !sameRegistrableDomain(site.domain, url)) {
+      return new Response(
+        JSON.stringify({ error: "URL must be on the site's own domain" }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     let html = htmlContent;
 
     // If no HTML was supplied, fetch it — but only after SSRF validation, with a
@@ -47,6 +65,14 @@ serve(async (req) => {
     if (!html && url) {
       try {
         const r = await safeFetch(url, { maxHops: 5, maxBytes: 2_000_000, timeoutMs: 5000, headers: () => ({ 'User-Agent': 'CortIQ-FormDetector/1.0' }) });
+        // safeFetch follows redirects; a chain that ends up off the site's own domain must be rejected
+        // too, or the pre-fetch domain check above could be bypassed with a same-site URL that 302s away.
+        if (!sameRegistrableDomain(site.domain, r.finalUrl)) {
+          return new Response(
+            JSON.stringify({ error: "URL must be on the site's own domain" }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
         html = r.body;
       } catch (error) {
         console.error('Error fetching HTML:', error?.message ?? error);
