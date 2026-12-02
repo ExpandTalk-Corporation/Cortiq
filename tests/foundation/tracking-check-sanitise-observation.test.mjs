@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitiseObservation, sanitiseFindingEvidence } from '../../supabase/functions/_shared/tracking-check/sanitise-observation.ts';
-import { buildProbeSource } from '../../supabase/functions/_shared/tracking-check/browser-probe.js';
+import { buildProbeSource, sanitiseProbeOutput } from '../../supabase/functions/_shared/tracking-check/browser-probe.js';
+import { makeSanitiser } from '../../supabase/functions/_shared/tracking-check/url-sanitise.js';
 import { emailParams } from '../../supabase/functions/_shared/tracking-check/assess/signals.ts';
 import { assess } from '../../supabase/functions/_shared/tracking-check/assess/index.ts';
 import { req, st, page, site } from './tracking-check-fixtures.mjs';
@@ -42,6 +43,13 @@ test('the probe source sanitises before returning', () => {
   const src = buildProbeSource();
   assert.match(src, /makeSanitiser/);
   assert.match(src, /sanitiseProbeOutput\(/);
+});
+
+// The per-state field list (requests/cspViolations/scripts/error) is kept independently in browser-probe.js's
+// sanitiseProbeOutput (must stay self-contained to serialise into the probe) and this file's sanitiseState
+// (fix 4: cross-referenced from both sides). This guards against the two drifting apart on well-formed input.
+test('the probe-side and server-side sanitisers agree on the same browser observation (fix 4)', () => {
+  assert.deepEqual(sanitiseProbeOutput(browserObs(), makeSanitiser()), sanitiseObservation(browserObs()));
 });
 
 // The brief's `sampleSite` export does not exist in tracking-check-fixtures.mjs (only req/fetchOk/st/page/site/POLICY
