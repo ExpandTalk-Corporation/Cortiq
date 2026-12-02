@@ -7,6 +7,14 @@ export function makeSanitiser() {
   const SERVICE_ACCOUNT = /(^|\.)gserviceaccount\.com$/i;
   const SIGNED_URL_CREDENTIAL = /^x-(goog|amz)-credential$/i;
   const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|\d{9,}|[A-Za-z0-9_-]{32,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*)$/i;
+  const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+  const OPAQUE_ID_CHARS = /^[a-z0-9_.-]+$/i;
+  const SENSITIVE_NAMES = 'token|session|sess|sid|key|secret|auth|password|passwd|cookie|jwt';
+  const BEARER = /\bBearer\s+[^\s;,&]+/gi;
+  const SENSITIVE_COLON = new RegExp(
+    `\\b(${SENSITIVE_NAMES})\\b(\\s*:\\s*)(?!\\b(?:${SENSITIVE_NAMES})\\b\\s*[:=])[^\\s;,&]+`, 'gi');
+  const SENSITIVE_EQUALS = new RegExp(`\\b(${SENSITIVE_NAMES})\\b(\\s*=\\s*)[^\\s;,&]+`, 'gi');
+  const JWT_STANDALONE = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
   // Values the assessors and vendor matchers read. Anything else is masked.
   const KEEP = {
     id: /^(G|GT|AW|DC|GTM|UA)-[A-Z0-9-]{4,24}$/i,
@@ -47,14 +55,22 @@ export function makeSanitiser() {
     if (!seg) return seg;
     const d = decodeDeep(seg);
     if (containsEmail(d)) return '~email';
-    return ID_SEGMENT.test(d) ? ':id' : seg;
+    if (ID_SEGMENT.test(d)) return ':id';
+    if (d.length >= 10 && OPAQUE_ID_CHARS.test(d) && /[a-z]/i.test(d) && /[0-9]/.test(d)) return ':id';
+    return seg;
   }
 
   function sanitiseUrl(raw) {
     if (typeof raw !== 'string') return '';
+    const hasScheme = SCHEME.test(raw);
+    const isProtocolRelative = !hasScheme && raw.startsWith('//');
     let u;
-    try { u = new URL(raw); } catch (e) { return sanitiseText(raw.replace(/[?#].*$/, '')); }
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return u.protocol;
+    try {
+      u = hasScheme ? new URL(raw) : new URL(raw, 'http://relative.invalid');
+    } catch (e) {
+      return sanitiseText(raw.replace(/[?#].*$/, ''));
+    }
+    if (hasScheme && u.protocol !== 'https:' && u.protocol !== 'http:') return u.protocol;
     const path = u.pathname.split('/').map(segment).join('/');
     const params = [];
     for (const [k, v] of u.searchParams) {
@@ -62,13 +78,21 @@ export function makeSanitiser() {
       const masked = !SIGNED_URL_CREDENTIAL.test(k) && containsEmail(v) ? '~email' : '~';
       params.push(`${encodeURIComponent(k)}=${keep ? encodeURIComponent(v) : masked}`);
     }
-    return `${u.protocol}//${u.host}${path}${params.length ? '?' + params.join('&') : ''}`;
+    const query = params.length ? '?' + params.join('&') : '';
+    if (hasScheme) return `${u.protocol}//${u.host}${path}${query}`;
+    if (isProtocolRelative) return `//${u.host}${path}${query}`;
+    return `${path}${query}`;
   }
 
   function sanitiseText(s) {
     if (typeof s !== 'string') return s;
-    return s.replace(/https?:\/\/[^\s"'<>)]+/g, (m) => sanitiseUrl(m))
+    let out = s.replace(/https?:\/\/[^\s"'<>)]+/g, (m) => sanitiseUrl(m))
       .replace(EMAIL, (m, offset, all) => (containsEmail(all.slice(Math.max(0, offset - 1), offset + m.length)) ? '~email' : m));
+    out = out.replace(BEARER, 'Bearer ~');
+    out = out.replace(SENSITIVE_COLON, '$1$2~');
+    out = out.replace(SENSITIVE_EQUALS, '$1$2~');
+    out = out.replace(JWT_STANDALONE, '~');
+    return out;
   }
 
   return { sanitiseUrl, sanitiseText, containsEmail };
