@@ -56,9 +56,16 @@ export function makeSanitiser() {
     const d = decodeDeep(seg);
     if (containsEmail(d)) return '~email';
     if (ID_SEGMENT.test(d)) return ':id';
-    // No dot: a versioned or content-hashed static asset name ("jquery-3.7.1.min.js", "bundle.a1c9.js") is not an
-    // opaque per-visitor identifier (same file for everyone), so only dot-free segments hit this last-resort check.
-    if (d.length >= 10 && !d.includes('.') && OPAQUE_ID_CHARS.test(d) && /[a-z]/i.test(d) && /[0-9]/.test(d)) return ':id';
+    // An email immediately followed by a real file extension isn't caught by containsEmail above (the extension
+    // reads as the apparent TLD, e.g. "anna@example.se.json"); re-check with that trailing extension removed.
+    const extAt = d.lastIndexOf('.');
+    if (extAt > 0 && FILE_EXT.has(d.slice(extAt + 1).toLowerCase()) && containsEmail(d.slice(0, extAt))) return '~email';
+    // A dotted segment can still be a public, identical-for-every-visitor filename ("jquery-3.7.1.min.js") or an
+    // opaque id with a real extension tacked on ("abc123def456.json", a UUID + ".json"). Test each dot-separated
+    // part on its own rather than excluding dotted segments wholesale, so a filename's short parts stay unmasked
+    // while a long/structured part is still caught (a content-hashed bundle masking too, e.g. "main.a1b2c3d4e5.js", is acceptable).
+    const isOpaquePart = (p) => ID_SEGMENT.test(p) || (p.length >= 10 && OPAQUE_ID_CHARS.test(p) && /[a-z]/i.test(p) && /[0-9]/.test(p));
+    if (d.split('.').some(isOpaquePart)) return ':id';
     return seg;
   }
 

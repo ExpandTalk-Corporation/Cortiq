@@ -77,6 +77,24 @@ test('versioned or content-hashed static asset names are not opaque ids (same fi
   }
 });
 
+test('a dotted opaque id is still masked even with a real file extension tacked on (fix 4)', () => {
+  assert.equal(sanitiseUrl('https://a.example/t/abc123def456.json'), 'https://a.example/t/:id');
+  assert.equal(sanitiseUrl('/s/k9F3xQ7pL2.z'), '/s/:id');
+  assert.equal(sanitiseUrl('/t/550e8400-e29b-41d4-a716-446655440000.json'), '/t/:id');
+  assert.equal(sanitiseUrl('/t/sess_abcDEF1234567890.z'), '/t/:id');
+  // Still not swept up: public, identical-for-every-visitor filenames. (A content-hashed bundle becoming
+  // :id, e.g. "main.a1b2c3d4e5.js", is acceptable collateral — its hash part alone reads as an opaque id.)
+  for (const kept of ['jquery-3.7.1.min.js', 'gtm.js', 'analytics.js', 'fbevents.js', 'logo@2x.png']) {
+    assert.equal(sanitiseUrl(`https://cdn.example/${kept}`), `https://cdn.example/${kept}`, kept);
+  }
+});
+
+test('an email directly followed by a real file extension is still masked (fix 4)', () => {
+  for (const ext of ['json', 'html', 'pdf']) {
+    assert.equal(sanitiseUrl(`https://a.example/u/anna@example.se.${ext}`), 'https://a.example/u/~email', ext);
+  }
+});
+
 test('tokens in free text are masked: Bearer, name=value/name: value, standalone JWT (fix 3)', () => {
   const auth = sanitiseText('Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdefgh.ijklmnop failed for user');
   assert.ok(!auth.includes('eyJ'), auth);

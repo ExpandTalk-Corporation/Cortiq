@@ -5,6 +5,9 @@ import type { BrowserObservation, FetchObservation, StateObservation } from './t
 
 const { sanitiseUrl, sanitiseText } = makeSanitiser();
 
+// Mirrors the `st` helper inside browser-probe.js's sanitiseProbeOutput — kept separate because that one runs
+// inside the serialised probe and must stay self-contained. Checked for parity in
+// tracking-check-sanitise-observation.test.mjs; keep both in sync when a state field changes.
 function sanitiseState(s: StateObservation): StateObservation {
   return {
     ...s,
@@ -24,6 +27,8 @@ export function sanitiseObservation<T extends FetchObservation | BrowserObservat
   }
   const f = o as FetchObservation;
   return {
+    // f.csp / f.cspReportOnly pass through unsanitised (via ...f): CSP directives list hosts/keywords, never
+    // query values, emails or tokens, so there is nothing in them for this pass to mask.
     ...f, requestedUrl: sanitiseUrl(f.requestedUrl), finalUrl: sanitiseUrl(f.finalUrl),
     hops: Array.isArray(f.hops) ? f.hops.map((h) => ({ ...h, url: sanitiseUrl(h.url) })) : f.hops,
     error: f.error == null ? f.error : sanitiseText(f.error),

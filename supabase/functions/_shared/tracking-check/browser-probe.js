@@ -496,7 +496,10 @@ async function observeState(browser, state, context, inPageSource) {
   return { out, cmp, html };
 }
 
-/** Node context: strips query values, emails and identifiers before the observation leaves the browser service. */
+/** Node context: strips query values, emails and identifiers before the observation leaves the browser service.
+ * The per-state field list here mirrors sanitiseState in sanitise-observation.ts — kept separate because this
+ * one must stay self-contained (serialised with toString() into the probe); the two are checked for parity in
+ * tracking-check-sanitise-observation.test.mjs. Keep both in sync when a state field changes. */
 export function sanitiseProbeOutput(data, s) {
   const st = (x) => ({
     ...x,
