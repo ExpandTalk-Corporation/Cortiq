@@ -3,6 +3,8 @@
 // toString() and run inside the tested page, so they must not reference anything outside
 // their own body. observeState/probeMain run in Browserless' Node context with Puppeteer.
 
+import { makeSanitiser } from './url-sanitise.js';
+
 /** in-page: which consent management platform is on the page. */
 export function inPageDetectCmp() {
   const w = window;
@@ -494,16 +496,28 @@ async function observeState(browser, state, context, inPageSource) {
   return { out, cmp, html };
 }
 
+/** Node context: strips query values, emails and identifiers before the observation leaves the browser service. */
+export function sanitiseProbeOutput(data, s) {
+  const st = (x) => ({
+    ...x,
+    error: x.error == null ? x.error : s.sanitiseText(x.error),
+    requests: x.requests.map((r) => ({ ...r, url: s.sanitiseUrl(r.url), ...(r.initiator && r.initiator !== 'page' ? { initiator: s.sanitiseUrl(r.initiator) } : {}) })),
+    cspViolations: x.cspViolations.map((v) => ({ ...v, blockedUrl: s.sanitiseUrl(v.blockedUrl) })),
+    ...(x.scripts ? { scripts: x.scripts.map((y) => ({ ...y, url: s.sanitiseUrl(y.url) })) } : {}),
+  });
+  return { ...data, url: s.sanitiseUrl(data.url), states: data.states.map(st) };
+}
+
 async function probeMain({ page, context, inPageSource }) {
   const browser = page.browser();
   const results = await Promise.all(context.states.map((s) => observeState(browser, s, context, inPageSource)));
   return {
-    data: {
+    data: sanitiseProbeOutput({
       url: context.url,
       cmp: results.map((r) => r.cmp).find(Boolean) || null,
       states: results.map((r) => r.out),
       html: results.map((r) => r.html).find(Boolean) || '',
-    },
+    }, makeSanitiser()),
     type: 'application/json',
   };
 }
@@ -515,6 +529,8 @@ export function buildProbeSource() {
     requestOrigin.toString(),
     joinScripts.toString(),
     observeState.toString(),
+    makeSanitiser.toString(),
+    sanitiseProbeOutput.toString(),
     probeMain.toString(),
     'export default async function ({ page, context }) { return probeMain({ page, context, inPageSource: IN_PAGE }); }',
   ].join('\n');
