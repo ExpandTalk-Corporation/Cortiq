@@ -148,6 +148,12 @@ test('checkSite follows redirects, guards private hosts and turns failures into 
   const toPrivate = async () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } });
   assert.equal((await checkSite('https://a.test/', { fetchImpl: toPrivate, resolve })).detail, 'Blocked address');
 
+  const mappedSeen = [];
+  const toMapped = async (u) => { mappedSeen.push(u); return new Response(null, { status: 302, headers: { location: 'http://[::ffff:127.0.0.1]/' } }); };
+  const mapped = await checkSite('https://a.test/', { fetchImpl: toMapped, resolve });
+  assert.deepEqual(mapped, { problem: 'inconclusive', status: null, detail: 'Blocked address', snippetFound: null, snippetVersion: null });
+  assert.equal(mappedSeen.length, 1, 'the private hop is never requested');
+
   const timeout = async () => { throw Object.assign(new Error('t'), { name: 'TimeoutError' }); };
   assert.deepEqual(await checkSite('https://a.test/', { fetchImpl: timeout, resolve }), { problem: 'down', status: null, detail: 'No answer within 15 seconds', snippetFound: null, snippetVersion: null });
   const loop = async () => new Response(null, { status: 302, headers: { location: '/again' } });

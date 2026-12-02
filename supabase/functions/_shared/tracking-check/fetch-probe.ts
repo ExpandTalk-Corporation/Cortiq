@@ -1,7 +1,8 @@
 // Browser-less checks: follow redirects hop by hop (SSRF-checked), see whether tracking
 // parameters survive, and read the Content-Security-Policy header.
-import { assertSafeUrl, type Resolver } from '../safe-url.ts';
-import { TRACKING_PARAMS, TRACKING_TEST_VALUES, type BasicAuth, type FetchObservation, type RedirectHop } from './types.ts';
+import { safeFetch } from '../safe-fetch.ts';
+import type { Resolver } from '../safe-url.ts';
+import { TRACKING_PARAMS, TRACKING_TEST_VALUES, type BasicAuth, type FetchObservation } from './types.ts';
 
 export interface ProbeOptions {
   basicAuth?: BasicAuth | null;
@@ -24,27 +25,17 @@ export function withTestParams(pageUrl: string): string {
 }
 
 export async function safeGet(url: string, opts: ProbeOptions = {}) {
-  const doFetch = opts.fetchImpl ?? fetch;
   const origin = new URL(url).origin;
   const authHeader = opts.basicAuth ? 'Basic ' + btoa(`${opts.basicAuth.username}:${opts.basicAuth.password}`) : null;
-  const hops: RedirectHop[] = [];
-  let current = url;
-  for (let i = 0; i <= (opts.maxHops ?? 10); i++) {
-    await assertSafeUrl(current, opts.resolve);
-    const headers: Record<string, string> = { 'User-Agent': USER_AGENT };
-    if (authHeader && new URL(current).origin === origin) headers.Authorization = authHeader;
-    const res = await doFetch(current, { redirect: 'manual', headers, signal: AbortSignal.timeout(8000) });
-    hops.push({ url: current, status: res.status });
-    const location = res.headers.get('location');
-    if (res.status >= 300 && res.status < 400 && location) {
-      await res.body?.cancel();
-      current = new URL(location, current).toString();
-      continue;
-    }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    return { hops, finalUrl: current, status: res.status, headers: res.headers, body: new TextDecoder().decode(bytes.slice(0, MAX_BODY)) };
-  }
-  throw new Error('Too many redirects');
+  const r = await safeFetch(url, {
+    fetchImpl: opts.fetchImpl,
+    resolve: opts.resolve,
+    maxHops: opts.maxHops ?? 10,
+    maxBytes: MAX_BODY,
+    timeoutMs: 8000,
+    headers: (u) => ({ 'User-Agent': USER_AGENT, ...(authHeader && u.origin === origin ? { Authorization: authHeader } : {}) }),
+  });
+  return { hops: r.hops, finalUrl: r.finalUrl, status: r.status, headers: r.headers, body: r.body };
 }
 
 export async function fetchProbe(pageUrl: string, opts: ProbeOptions = {}): Promise<FetchObservation> {
