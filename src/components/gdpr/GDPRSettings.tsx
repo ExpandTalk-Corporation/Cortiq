@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useForm, type FieldValues } from 'react-hook-form';
-import { Shield, FileText, Trash2, Download, Clock, Search, Cookie, Upload, ExternalLink, ToggleLeft, ToggleRight, Calendar, Users, Globe, MousePointer } from 'lucide-react';
+import { Shield, FileText, Trash2, Download, Clock, Search, Cookie, ExternalLink, ToggleLeft, ToggleRight, Calendar, Users, Globe, MousePointer } from 'lucide-react';
 import { useGDPRSettings, useUpdateGDPRSettings, type GDPRSettings } from '@/hooks/useGDPR';
 import { useCookieDefinitions, enrichCookieWithDefinition, getCategoryDisplayName, getCategorySortOrder } from '@/hooks/useCookieDefinitions';
 import { DataRequestsTable } from './DataRequestsTable';
@@ -25,10 +25,6 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
   const { data: cookieDefinitions = [] } = useCookieDefinitions();
   const [isScanning, setIsScanning] = useState(false);
   const [scanResults, setScanResults] = useState<any>(null);
-  const [isImporting, setIsImporting] = useState(false);
-  const [bannerType, setBannerType] = useState('internal');
-  const [cookiebotId, setCookiebotId] = useState('');
-  const [onetrustId, setOnetrustId] = useState('');
   const [savedCookies, setSavedCookies] = useState<any[]>([]);
   const [savedScripts, setSavedScripts] = useState<any[]>([]);
   const [lastScanDate, setLastScanDate] = useState<string | null>(null);
@@ -201,48 +197,6 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
       toast.error('Error scanning cookies');
     } finally {
       setIsScanning(false);
-    }
-  };
-
-  const importExternalCookies = async () => {
-    if (!bannerType || bannerType === 'internal') {
-      toast.error('Select an external cookie banner first');
-      return;
-    }
-
-    if (bannerType === 'cookiebot' && !cookiebotId) {
-      toast.error('Enter Cookiebot ID');
-      return;
-    }
-
-    if (bannerType === 'onetrust' && !onetrustId) {
-      toast.error('Enter OneTrust Script ID');
-      return;
-    }
-
-    setIsImporting(true);
-    try {
-      const { data, error } = await supabase.functions.invoke('cookie-importer', {
-        body: {
-          site_id: siteId,
-          banner_type: bannerType,
-          external_id: cookiebotId || onetrustId,
-          domain: (await supabase.from('sites').select('domain').eq('id', siteId).single()).data?.domain
-        }
-      });
-
-      if (error) {
-        toast.error('Import error: ' + error.message);
-        return;
-      }
-
-      toast.success(`Import complete! Imported ${data.imported_count} cookies from ${bannerType}`);
-      
-    } catch (error) {
-      console.error('Cookie import error:', error);
-      toast.error('Error importing cookies');
-    } finally {
-      setIsImporting(false);
     }
   };
 
@@ -910,83 +864,6 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
               )}
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      {/* Cookie Import from External Providers */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Upload className="h-5 w-5" />
-            Import cookies from external provider
-          </CardTitle>
-          <CardDescription>
-            Import cookie data from Cookiebot, OneTrust, or another provider
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>Banner type</Label>
-              <Select value={bannerType} onValueChange={setBannerType}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select external provider" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="internal">Built-in banner</SelectItem>
-                  <SelectItem value="cookiebot">Cookiebot</SelectItem>
-                  <SelectItem value="onetrust">OneTrust</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {bannerType === 'cookiebot' && (
-              <div className="space-y-2">
-                <Label>Cookiebot Domain Group ID</Label>
-                <Input
-                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                  value={cookiebotId}
-                  onChange={(e) => setCookiebotId(e.target.value)}
-                />
-                <p className="text-sm text-muted-foreground">
-                  Found under Settings &gt; Your scripts in Cookiebot
-                </p>
-              </div>
-            )}
-
-            {bannerType === 'onetrust' && (
-              <div className="space-y-2">
-                <Label>OneTrust Application ID</Label>
-                <Input
-                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                  value={onetrustId}
-                  onChange={(e) => setOnetrustId(e.target.value)}
-                />
-                <p className="text-sm text-muted-foreground">
-                  Found in the OneTrust Admin Console under Account Management
-                </p>
-              </div>
-            )}
-
-            <Button 
-              onClick={importExternalCookies}
-              disabled={isImporting || bannerType === 'internal'}
-              className="flex items-center gap-2"
-            >
-              <Upload className="h-4 w-4" />
-              {isImporting ? 'Importing...' : 'Import cookies'}
-            </Button>
-          </div>
-
-          <div className="p-4 border rounded-lg bg-blue-50 dark:bg-blue-950/20">
-            <h5 className="font-medium text-blue-900 dark:text-blue-100 mb-2">What happens during import?</h5>
-            <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1">
-              <li>• Fetches cookie categorizations from the external provider</li>
-              <li>• Updates our database with correct cookie information</li>
-              <li>• Synchronizes consent settings</li>
-              <li>• Preserves existing tracking data</li>
-            </ul>
-          </div>
         </CardContent>
       </Card>
 
