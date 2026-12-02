@@ -23,15 +23,15 @@ test('no app code reads ai_citations', () => {
   for (const p of [
     '../../src/hooks/useAIBotTracking.tsx',
     '../../src/components/dashboard/tabs/AIBotTab.tsx',
-    '../../src/components/dashboard/tabs/KPICatalogTab.tsx',
-    '../../src/hooks/useKPIMetrics.tsx',
+    '../../src/components/dashboard/kpi/AIKpiSection.tsx',
     '../../supabase/functions/ai-bot-tracker/index.ts',
   ]) assert.doesNotMatch(read(p), /ai_citations|citationCtr/, p);
 });
 
-test('the AI bots tab and KPI catalog do not call crawler requests citations of content', () => {
+test('the AI bots tab and KPI AI section do not call crawler requests citations of content', () => {
   const tab = read('../../src/components/dashboard/tabs/AIBotTab.tsx');
   assert.doesNotMatch(tab, />\s*Citation Requests\s*</);
-  const kpi = read('../../src/hooks/useKPIMetrics.tsx');
+  const kpi = read('../../src/components/dashboard/kpi/AIKpiSection.tsx');
+  assert.match(kpi, /Citation crawler requests/);
   assert.doesNotMatch(kpi, /cited or referenced by AI systems in their responses/);
 });

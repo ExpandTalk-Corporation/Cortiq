@@ -128,15 +128,14 @@ const TABS = {
   ai:                ['src/components/dashboard/tabs/AITab.tsx'],
   'ai-visibility':   ['src/components/dashboard/GSCAIPerformanceSection.tsx'],
   'zero-click-risk': ['src/components/dashboard/ZeroClickRiskIndex.tsx', 'src/components/dashboard/HighImpressionLowCTR.tsx'],
-  'kpi-catalog':     ['src/components/dashboard/tabs/KPICatalogTab.tsx'],
   segments:          ['src/components/dashboard/tabs/SegmentsTab.tsx'],
   ecommerce:         ['src/components/dashboard/tabs/EcommerceTab.tsx'],
   'social-media':    ['src/components/dashboard/tabs/SocialMediaTab.tsx'],
-  kpi:               ['src/components/dashboard/tabs/KPITab.tsx'],
+  kpi:               ['src/components/dashboard/tabs/KPITab.tsx', 'src/components/dashboard/kpi/AIKpiSection.tsx'],
   'paid-ads':        ['src/components/dashboard/tabs/PaidAdsTab.tsx'],
 };
 
-test('all ten tabs are DATE_AWARE and read the global filter', () => {
+test('all nine tabs are DATE_AWARE and read the global filter', () => {
   const tabs = src('src/components/dashboard/DashboardTabs.tsx');
   const set = tabs.match(/const DATE_AWARE = new Set\(\[([\s\S]*?)\]\);/)[1];
   for (const [value, files] of Object.entries(TABS)) {
