@@ -35,9 +35,11 @@ export interface Comparison {
 const OBSERVED = new Set(['observed_test', 'observed_traffic']);
 const STATED = new Set(['configured', 'customer_declared']);
 
-// A field set on both sides with different values = different context (§4.2: context is part of identity).
-function differentContext(a: FactContext, b: FactContext): boolean {
-  const differs = (x: unknown, y: unknown) => x !== undefined && y !== undefined && x !== y;
+// A field set on both sides with different values = different context (§4.2: context is part of identity). With
+// `oneSided`, a field set on one side only also counts: two observations whose context is partly unknown are not the
+// same test, while a documented value simply has no context.
+function differentContext(a: FactContext, b: FactContext, oneSided = false): boolean {
+  const differs = (x: unknown, y: unknown) => (x !== undefined && y !== undefined) ? x !== y : oneSided && x !== y;
   return differs(a.market, b.market) || differs(a.consent_state, b.consent_state)
     || differs(a.environment?.browser, b.environment?.browser) || differs(a.environment?.test_location, b.environment?.test_location)
     || differs(a.period?.from, b.period?.from) || differs(a.period?.to, b.period?.to);
@@ -68,6 +70,7 @@ export function compareFacts(a: FactSide, b: FactSide): Comparison {
   const duration = a.attribute === 'lifetime' || a.attribute === 'retention';
   if (sameValue(a.value, b.value, duration)) return out('match');
   const aObserved = OBSERVED.has(a.sourceKind), bObserved = OBSERVED.has(b.sourceKind);
+  if (aObserved && bObserved && differentContext(a.context, b.context, true)) return out('not_comparable', 'different_context');
   if (aObserved !== bObserved) {
     const [observed, stated] = aObserved ? [a, b] : [b, a];
     const rule = ruleFor(observed, stated);
