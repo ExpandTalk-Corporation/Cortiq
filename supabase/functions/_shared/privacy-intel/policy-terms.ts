@@ -86,18 +86,39 @@ export function detectLang(htmlLang: string | null | undefined, text: string): P
 
 const DAY = 86_400;
 const UNITS: [RegExp, number][] = [
-  [/^(years?|år)$/, 365 * DAY], [/^(months?|månad|månader)$/, 30 * DAY], [/^(days?|dag|dagar|dygn)$/, DAY],
-  [/^(hours?|timme|timmar)$/, 3600], [/^(minutes?|minut|minuter)$/, 60],
+  [/^(years?|yrs?|år)$/, 365 * DAY], [/^(months?|mos?|månad|månader|mån|mnd)$/, 30 * DAY], [/^(days?|dag|dagar|dygn)$/, DAY],
+  [/^(hours?|hrs?|timme|timmar|tim)$/, 3600], [/^(minutes?|mins?|minut|minuter)$/, 60],
 ];
-const LIFETIME = /(?<![\p{L}\p{N}])(\d+)\s(years?|år|months?|månad|månader|days?|dag|dagar|dygn|hours?|timme|timmar|minutes?|minut|minuter)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(session|sessionscookie|sessionskaka)(?![\p{L}\p{N}])/gu;
+const UNIT_WORDS = 'years?|yrs?|år|months?|mos?|månad|månader|mån|mnd|days?|dag|dagar|dygn|hours?|hrs?|timme|timmar|tim|minutes?|mins?|minut|minuter';
+// Written-out amounts 1–20 ("two years", "två år", "ett dygn").
+const NUMBER_WORDS: Readonly<Record<string, number>> = Object.fromEntries([
+  ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+    'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'],
+  ['ett', 'två', 'tre', 'fyra', 'fem', 'sex', 'sju', 'åtta', 'nio', 'tio', 'elva', 'tolv', 'tretton', 'fjorton', 'femton',
+    'sexton', 'sjutton', 'arton', 'nitton', 'tjugo'],
+].flatMap((words) => words.map((w, i) => [w, i + 1])).concat([['en', 1]]));
+const AMOUNT = String.raw`\d+|` + Object.keys(NUMBER_WORDS).join('|');
+const EDGE_L = String.raw`(?<![\p{L}\p{N}])`, EDGE_R = String.raw`(?![\p{L}\p{N}])`;
+const LIFETIME = new RegExp(String.raw`${EDGE_L}(${AMOUNT})\s(${UNIT_WORDS})${EDGE_R}|${EDGE_L}(session|sessionscookie|sessionskaka)${EDGE_R}`, 'gu');
+const JOIN = /^ (and|och) $/;
 
-/** Lifetimes written in a policy ("2 years", "13 månader", "session"). Months count as 30 days, years as 365. */
-export function parseLifetimes(text: string): { seconds: number | 'session'; text: string; index: number }[] {
-  const out: { seconds: number | 'session'; text: string; index: number }[] = [];
-  for (const m of normalise(text).matchAll(LIFETIME)) {
-    if (m[3]) { out.push({ seconds: 'session', text: m[0], index: m.index ?? 0 }); continue; }
+type Lifetime = { seconds: number | 'session'; text: string; index: number };
+/** Lifetimes written in a policy ("2 years", "13 mån", "två år", "1 year and 1 month", "session"). Months count as 30
+ *  days, years as 365. Amounts joined by "and"/"och" with a smaller unit after it add up; a comma starts a new value. */
+export function parseLifetimes(text: string): Lifetime[] {
+  const t = normalise(text);
+  const out: (Lifetime & { unit: number; end: number })[] = [];
+  for (const m of t.matchAll(LIFETIME)) {
+    const index = m.index ?? 0, end = index + m[0].length;
+    if (m[3]) { out.push({ seconds: 'session', text: m[0], index, unit: 0, end }); continue; }
     const unit = UNITS.find(([re]) => re.test(m[2]))![1];
-    out.push({ seconds: Number(m[1]) * unit, text: m[0], index: m.index ?? 0 });
+    const seconds = (/^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[m[1]]) * unit;
+    const prev = out[out.length - 1];
+    if (prev && typeof prev.seconds === 'number' && unit < prev.unit && JOIN.test(t.slice(prev.end, index))) {
+      Object.assign(prev, { seconds: prev.seconds + seconds, text: t.slice(prev.index, end), unit, end });
+      continue;
+    }
+    out.push({ seconds, text: m[0], index, unit, end });
   }
-  return out;
+  return out.map(({ seconds, text, index }) => ({ seconds, text, index }));
 }
