@@ -305,6 +305,22 @@ Spec: `docs/superpowers/specs/2026-11-18-jurisdiction-aware-measurement-design.m
 
 ---
 
+## Privacy Intelligence engine (added 2026-12-03)
+
+Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-design.md` §7 (branch `docs/privacy-intelligence-spec`).
+
+- Purposes `ad_measurement` and `ad_personalization` (= v2 `retargeting`) are report-only: no collector uses them, so
+  `COLLECTOR_PURPOSES` (tighten controls, geo-check, market pages) lists the five wired ones. Enhanced Conversions is
+  method `hashed_contact`, never a purpose; `isEnhancedConversions()` needs hashed_contact evidence (AC9).
+- `METHODS` (`_shared/jurisdiction/methods.ts`): a method-scoped law rule applies only when the caller names the method.
+- Vendor terms: `VENDOR_TERMS_PACK` (`vendor-terms.ts`, five Google drafts), never relaxable; `decideLayers()` returns
+  `{ law, vendorTerms, recommendations, result, decidingLayer }`. UK/CH consent signals = "CortIQ recommendation".
+- `assessRoom()` (§7.7 preconditions) and `selectRequirements()` (§7.6 catalogue) are report only; runtime `decide()`
+  is unchanged and nothing is relaxed. Room wording is provisional until lawyer question L3.
+- `PURPOSES` and `METHODS` reach SQL through `scripts/gen-ontology-sql.mjs` (purpose CHECKs, `is_jurisdiction_method()`).
+
+---
+
 ## Measurement health & conversion alerts (added 2026-11-19)
 
 Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
