@@ -9,3 +9,4 @@ export * from './methods.ts';
 export * from './vendor-terms.ts';
 export * from './layers.ts';
 export * from './preconditions.ts';
+export * from './information-requirements.ts';
