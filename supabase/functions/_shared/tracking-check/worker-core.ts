@@ -4,6 +4,8 @@ import { summarize, type ReportSummary } from './report.ts';
 import { vendorMatrix } from './vendor-matrix.ts';
 import { scriptInventory } from './assess/scripts.ts';
 import { diffRuns, hasNewProblems, type DiffFinding } from './diff.ts';
+import { sanitiseObservation } from './sanitise-observation.ts';
+import { makeSanitiser } from './url-sanitise.js';
 import type { VendorRow } from './report.ts';
 import type {
   BasicAuth, BrowserObservation, ConsentState, FetchObservation, Finding, Mode, PageObservation, PolicyTemplate, SiteObservation, SiteRole,
@@ -49,6 +51,7 @@ export interface Probes {
 
 export const MAX_ATTEMPTS = 3;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const { sanitiseText } = makeSanitiser();
 
 export function statesFor(mode: Mode): ConsentState[] {
   return mode === 'policy' ? ['none', 'reject', 'accept', 'analytics_only', 'marketing_only'] : ['none', 'reject', 'accept'];
@@ -73,10 +76,10 @@ export async function processBatch(store: TrackingCheckStore, probes: Probes, li
       const auth = auths.get(run.id) ?? null;
       const url = pageUrl(run, task);
       const data = task.kind === 'fetch' ? await probes.fetchProbe(url, auth) : await probes.browserProbe(url, statesFor(run.mode), auth);
-      await store.saveObservation(task, data);
+      await store.saveObservation(task, sanitiseObservation(data));
       await store.completeTask(task.id);
     } catch (e) {
-      await store.failTask(task.id, message(e), task.attempts < MAX_ATTEMPTS);
+      await store.failTask(task.id, sanitiseText(message(e)), task.attempts < MAX_ATTEMPTS);
     }
   }
 
@@ -99,7 +102,7 @@ export async function processBatch(store: TrackingCheckStore, probes: Probes, li
       }
       finalized.push(runId);
     } catch (e) {
-      await store.failRun(runId, message(e));
+      await store.failRun(runId, sanitiseText(message(e)));
     }
   }
   return { processed: tasks.length, finalized, more: await store.hasPendingWork() };

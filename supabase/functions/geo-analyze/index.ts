@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { safeFetch } from '../_shared/safe-fetch.ts';
 import { analyzeCitability as scorePageCitability } from '../_shared/geo/citability.ts';
 import {
   AI_CRAWLERS, CITATION_CRAWLERS, parseRobots, checkLlmsTxt, checkRendering, checkSecurityHeaders,
@@ -429,24 +430,36 @@ serve(async (req) => {
     // Resolve origin for robots.txt and llms.txt lookups
     const origin = new URL(targetUrl).origin;
 
-    // Fetch page, robots.txt and llms.txt concurrently
+    // Fetch page, robots.txt and llms.txt concurrently. safeFetch re-validates SSRF safety on every
+    // redirect hop (a plain fetch follows redirects unchecked after the one assertSafeUrl call above)
+    // and caps how much of the response is read into memory.
     const [pageRes, robotsRes, llmsRes, llmsFullRes] = await Promise.allSettled([
-      fetch(targetUrl, { headers: { 'User-Agent': 'CortIQ-GEO-Audit/2.0' }, signal: AbortSignal.timeout(10000) }),
-      fetch(`${origin}/robots.txt`, { signal: AbortSignal.timeout(5000) }),
-      fetch(`${origin}/llms.txt`, { signal: AbortSignal.timeout(5000) }),
-      fetch(`${origin}/llms-full.txt`, { method: 'HEAD', signal: AbortSignal.timeout(5000) }),
+      safeFetch(targetUrl, { maxBytes: 2_000_000, timeoutMs: 10000, headers: () => ({ 'User-Agent': 'CortIQ-GEO-Audit/2.0' }) }),
+      safeFetch(`${origin}/robots.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
+      safeFetch(`${origin}/llms.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
+      // safeFetch has no HEAD mode; llms-full.txt's body is never read below (presence/content-type
+      // only), so a capped GET in place of the previous HEAD is a harmless adaptation.
+      safeFetch(`${origin}/llms-full.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
     ]);
 
-    if (pageRes.status === 'rejected') throw new Error(`Could not fetch ${targetUrl}: ${pageRes.reason}`);
+    // A blocked/failed main-page fetch — including an SSRF hit discovered on a redirect hop, which a
+    // plain fetch would have silently followed — surfaces with the same error shape (thrown, caught by
+    // the outer handler below) as a URL blocked before any fetch ever happens (assertSafeUrl above).
+    if (pageRes.status === 'rejected') {
+      throw pageRes.reason instanceof Error ? pageRes.reason : new Error(String(pageRes.reason));
+    }
 
-    const httpLastModified = pageRes.value.ok ? (pageRes.value.headers.get('last-modified') ?? null) : null;
-    const html = pageRes.value.ok ? await pageRes.value.text() : '';
-    const robotsTxt = (robotsRes.status === 'fulfilled' && robotsRes.value.ok) ? await robotsRes.value.text() : '';
+    const isOk = (r: { status: number }) => r.status >= 200 && r.status < 300;
+    const httpLastModified = isOk(pageRes.value) ? (pageRes.value.headers.get('last-modified') ?? null) : null;
+    const html = isOk(pageRes.value) ? pageRes.value.body : '';
+    // A rejected promise on robots/llms/llms-full — a 404, an SSRF/redirect block, a timeout — behaves
+    // exactly like "file not found" today: the file is treated as absent, never crashes the analysis.
+    const robotsTxt = (robotsRes.status === 'fulfilled' && isOk(robotsRes.value)) ? robotsRes.value.body : '';
     // A soft 404 (an HTML page served at /llms.txt) is not an llms.txt file.
-    const isTextFile = (r: PromiseSettledResult<Response>) =>
-      r.status === 'fulfilled' && r.value.ok && !(r.value.headers.get('content-type') ?? '').includes('text/html');
+    const isTextFile = (r: PromiseSettledResult<{ status: number; headers: Headers }>) =>
+      r.status === 'fulfilled' && isOk(r.value) && !(r.value.headers.get('content-type') ?? '').includes('text/html');
     const llms = checkLlmsTxt(
-      isTextFile(llmsRes) ? await (llmsRes as PromiseFulfilledResult<Response>).value.text() : null,
+      isTextFile(llmsRes) ? (llmsRes as PromiseFulfilledResult<{ body: string }>).value.body : null,
       isTextFile(llmsFullRes),
     );
     const hasLlmsTxt = llms.present;

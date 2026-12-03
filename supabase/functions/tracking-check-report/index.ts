@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
     .select('id, mode, baseline_url, target_url, status, summary, finished_at, share_expires_at')
     .eq('share_token', token).maybeSingle();
   if (runError) { console.error('tracking-check-report run', runError); return json({ error: 'Internal error' }, 500); }
-  if (!run || run.status !== 'done' || (run.share_expires_at && Date.parse(run.share_expires_at) < Date.now())) return json({ error: 'Not found' }, 404);
+  if (!run || run.status !== 'done' || !run.share_expires_at || Date.parse(run.share_expires_at) < Date.now()) return json({ error: 'Not found' }, 404);
 
   const { data: rows, error: findingsError } = await db.from('tracking_check_findings')
     .select('scope, check_key, title, status, priority, explanation, fix, typical_owner, evidence, verified_at')
