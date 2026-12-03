@@ -1,7 +1,8 @@
 // Uptime monitoring (migration 20261130000001_site_uptime.sql): fetch a site's home page and say whether it
 // is down, loaded, or could not be judged, and whether the CortIQ snippet is in the HTML.
 // Shared by the site-uptime Edge Function and the dashboard (src/components/dashboard/overview/PipelineAlerts.tsx).
-import { assertSafeUrl, type Resolver } from './safe-url.ts';
+import { safeFetch } from './safe-fetch.ts';
+import type { Resolver } from './safe-url.ts';
 
 export type UptimeKind = 'down' | 'snippet_missing';
 
@@ -69,56 +70,31 @@ export function classify(status: number, body: string): UptimeCheck {
   return { problem: 'down', status, detail: `HTTP ${status}`, snippetFound: null, snippetVersion: null };
 }
 
-async function readCapped(res: Response): Promise<string> {
-  if (!res.body) return '';
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (size < MAX_BODY) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    size += value.length;
-  }
-  await reader.cancel().catch(() => {});
-  const bytes = new Uint8Array(Math.min(size, MAX_BODY));
-  let offset = 0;
-  for (const c of chunks) {
-    const part = c.subarray(0, bytes.length - offset);
-    bytes.set(part, offset);
-    offset += part.length;
-  }
-  return new TextDecoder().decode(bytes);
-}
-
 /** Fetches the page (redirects hop by hop, SSRF-checked) and classifies it. Never throws. */
 export async function checkSite(url: string, opts: { fetchImpl?: typeof fetch; resolve?: Resolver | null } = {}): Promise<UptimeCheck> {
-  const doFetch = opts.fetchImpl ?? fetch;
-  let current = url;
-  for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    try {
-      await assertSafeUrl(current, opts.resolve);
-    } catch {
+  try {
+    const r = await safeFetch(url, {
+      fetchImpl: opts.fetchImpl,
+      resolve: opts.resolve,
+      maxHops: MAX_HOPS,
+      maxBytes: MAX_BODY,
+      timeoutMs: TIMEOUT_MS,
+      headers: () => ({ 'User-Agent': USER_AGENT }),
+    });
+    return classify(r.status, r.body);
+  } catch (e) {
+    if (e instanceof Error && /Too many redirects/.test(e.message)) {
+      return { problem: 'down', status: null, detail: 'Redirect loop', snippetFound: null, snippetVersion: null };
+    }
+    const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    if (timeout) {
+      return { problem: 'down', status: null, detail: 'No answer within 15 seconds', snippetFound: null, snippetVersion: null };
+    }
+    if (e instanceof Error && /Blocked host|Invalid URL|Only http|Credentials in URL/.test(e.message)) {
       return { problem: 'inconclusive', status: null, detail: 'Blocked address', snippetFound: null, snippetVersion: null };
     }
-    let res: Response;
-    try {
-      res = await doFetch(current, { redirect: 'manual', headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch (e) {
-      const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-      return { problem: 'down', status: null, detail: timeout ? 'No answer within 15 seconds' : 'No connection', snippetFound: null, snippetVersion: null };
-    }
-    const location = res.headers.get('location');
-    if (res.status >= 300 && res.status < 400 && location) {
-      await res.body?.cancel();
-      current = new URL(location, current).toString();
-      continue;
-    }
-    let body = '';
-    try { body = await readCapped(res); } catch { /* judged on the status alone */ }
-    return classify(res.status, body);
+    return { problem: 'down', status: null, detail: 'No connection', snippetFound: null, snippetVersion: null };
   }
-  return { problem: 'down', status: null, detail: 'Redirect loop', snippetFound: null, snippetVersion: null };
 }
 
 export const UPTIME_KINDS: Record<UptimeKind, { title: (host: string) => string; check: string }> = {

@@ -167,8 +167,10 @@ test('report: 404 for malformed, unknown or expired tokens; shared findings omit
   assert.equal((await get(edge('tracking-check-report', mockClient({ run: null })).handler, token)).status, 404);
   const expired = mockClient({ run: { id: 'r', status: 'done', share_expires_at: '2000-01-01T00:00:00Z' } });
   assert.equal((await get(edge('tracking-check-report', expired).handler, token)).status, 404);
+  const openEnded = mockClient({ run: { id: 'r', status: 'done', share_expires_at: null } });
+  assert.equal((await get(edge('tracking-check-report', openEnded).handler, token)).status, 404);
   const ok = mockClient({
-    run: { id: 'r', mode: 'policy', baseline_url: null, target_url: 'https://new.example', status: 'done', summary: { headline: 'h' }, finished_at: '2026-10-12T10:00:00Z', share_expires_at: null },
+    run: { id: 'r', mode: 'policy', baseline_url: null, target_url: 'https://new.example', status: 'done', summary: { headline: 'h' }, finished_at: '2026-10-12T10:00:00Z', share_expires_at: new Date(Date.now() + 7 * 86400000).toISOString() },
     findings: [{ scope: 'Manual', check_key: 'manual.x', title: 'X', status: 'manual', priority: 'medium', explanation: '', fix: '', typical_owner: null, evidence: { pages: [], details: [] }, verified_at: '2026-10-12T11:00:00Z', verified_by: 'daniel@expandtalk.se' }],
   });
   const body = await (await get(edge('tracking-check-report', ok).handler, token)).json();
@@ -213,7 +215,7 @@ test('report: database errors are a 500, not a missing report or an empty findin
   const token = 'A'.repeat(43);
   const get = (h) => h(new Request(`https://x.example/?token=${token}`));
   assert.equal((await get(edge('tracking-check-report', mockClient({ runError: { message: 'db down' } })).handler)).status, 500);
-  const run = { id: 'r', mode: 'policy', baseline_url: null, target_url: 'https://new.example', status: 'done', summary: {}, finished_at: null, share_expires_at: null };
+  const run = { id: 'r', mode: 'policy', baseline_url: null, target_url: 'https://new.example', status: 'done', summary: {}, finished_at: null, share_expires_at: new Date(Date.now() + 7 * 86400000).toISOString() };
   assert.equal((await get(edge('tracking-check-report', mockClient({ run, findingsError: { message: 'db down' } })).handler)).status, 500);
 });
 
@@ -301,6 +303,30 @@ test('start: schedule off disables the lineage; dismiss clears the notice of own
   const foreign = mockClient({ schedule: { id: 's1', user_id: 'someone-else' } });
   assert.equal((await post(edge('tracking-check-start', foreign).handler, { action: 'dismiss', scheduleId: 's1' })).status, 404);
   assert.equal(foreign.calls.updates.length, 0);
+});
+
+test('share: always sets an expiry', async () => {
+  const run = { id: 'r', status: 'done', user_id: A, created_at: '2026-10-12T10:00:00Z' };
+  const none = mockClient({ run });
+  const resNone = await post(edge('tracking-check-start', none).handler, { action: 'share', runId: 'r', expiresInDays: null });
+  assert.equal(resNone.status, 200);
+  const updateNone = none.calls.updates.find((u) => u.table === 'tracking_check_runs').payload;
+  const daysNone = (Date.parse(updateNone.share_expires_at) - Date.now()) / 86400000;
+  assert.ok(daysNone > 0 && daysNone <= 31, `expected <= 31 days ahead, got ${daysNone}`);
+
+  const long = mockClient({ run });
+  await post(edge('tracking-check-start', long).handler, { action: 'share', runId: 'r', expiresInDays: 365 });
+  const updateLong = long.calls.updates.find((u) => u.table === 'tracking_check_runs').payload;
+  const daysLong = (Date.parse(updateLong.share_expires_at) - Date.now()) / 86400000;
+  assert.ok(daysLong > 89 && daysLong <= 90.1, `expected clamped to 90 days, got ${daysLong}`);
+});
+
+test('revoke: clears token and expiry', async () => {
+  const db = mockClient({ run: { id: 'r', status: 'done', user_id: A, created_at: '2026-10-12T10:00:00Z' } });
+  const res = await post(edge('tracking-check-start', db).handler, { action: 'revoke', runId: 'r' });
+  assert.equal(res.status, 200);
+  const update = db.calls.updates.find((u) => u.table === 'tracking_check_runs').payload;
+  assert.deepEqual(update, { share_token: null, share_expires_at: null });
 });
 
 test('worker: accepts the cron secret only when the database confirms it', async () => {

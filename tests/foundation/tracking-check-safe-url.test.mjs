@@ -26,3 +26,27 @@ test('isPrivateAddress handles bracketed IPv6 and public addresses', () => {
   assert.equal(isPrivateAddress('fcbarcelona.com'), false);
   assert.equal(isPrivateAddress('fd.example.com'), false);
 });
+
+test('blocks the extra special-purpose ranges and encodings', async () => {
+  for (const url of ['http://0.0.0.0/', 'http://224.0.0.1/', 'http://255.255.255.255/', 'http://198.18.0.1/', 'http://192.0.0.8/',
+    'http://240.0.0.1/', 'http://[::]/', 'http://[::ffff:127.0.0.1]/', 'http://[::ffff:7f00:1]/', 'http://[64:ff9b::a00:1]/',
+    'http://[2002:7f00:1::]/', 'http://[fec0::1]/', 'http://[ff02::1]/', 'http://localhost./', 'http://foo.localhost./',
+    'http://0x7f.1/', 'http://017700000001/', 'https://user:pw@example.com/']) {
+    await assert.rejects(assertSafeUrl(url, null), undefined, url);
+  }
+});
+
+test('IDN hostnames are checked and returned as punycode', async () => {
+  const u = await assertSafeUrl('https://itsäkerhet.com/', async () => ['93.184.215.14']);
+  assert.equal(u.hostname, 'xn--itskerhet-x2a.com');
+});
+
+test('a resolver returning a mapped or NAT64 private address is blocked', async () => {
+  await assert.rejects(assertSafeUrl('https://evil.example/', async (_h, t) => (t === 'AAAA' ? ['::ffff:10.0.0.1'] : [])), /resolved to private/);
+  await assert.rejects(assertSafeUrl('https://evil.example/', async (_h, t) => (t === 'AAAA' ? ['64:ff9b::a9fe:a9fe'] : [])), /resolved to private/);
+});
+
+test('public IPv6 and public names stay allowed', async () => {
+  assert.equal(isPrivateAddress('2606:4700::1111'), false);
+  assert.equal(isPrivateAddress('[2a00:1450:4001::200e]'), false);
+});

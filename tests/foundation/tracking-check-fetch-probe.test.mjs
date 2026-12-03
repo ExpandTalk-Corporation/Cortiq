@@ -46,6 +46,13 @@ test('a redirect into private address space is blocked', async () => {
   assert.match(obs.error, /Blocked host/);
 });
 
+test('a redirect to an IPv4-mapped IPv6 private address is blocked before the second hop is fetched', async () => {
+  const seen = [];
+  const obs = await fetchProbe('https://new.example/x', { resolve, fetchImpl: fakeFetch({ '/x': redirect('http://[::ffff:127.0.0.1]/') }, seen) });
+  assert.match(obs.error, /Blocked host/);
+  assert.equal(seen.length, 1, 'the private hop is never requested');
+});
+
 test('basic auth is only sent to the starting origin', async () => {
   const seen = [];
   await fetchProbe('https://staging.example/a', { resolve, basicAuth: { username: 'u', password: 'p' }, fetchImpl: fakeFetch({
