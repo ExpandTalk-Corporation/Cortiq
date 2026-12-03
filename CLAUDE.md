@@ -321,6 +321,33 @@ Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-desi
 
 ---
 
+## Privacy Intelligence registries (added 2026-12-03)
+
+Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-design.md` (§4, §5.4, §6, §13a). Pure code, no SQL yet.
+
+- **Cookie registry** `_shared/cookie-registry.ts` is the only cookie list: `tracking-vendors.ts` reads each vendor's
+  `cookies` from it (`cookiePatterns`) and cookie-scanner looks names up in it. First match wins (vendor order). Unknown
+  name = `null`, never `necessary` (cookie-scanner alone keeps its legacy "manual categorization needed" row).
+  `documented` = vendor's own published lifetime with source + checked date, else null. Identity = `cookieKey()`
+  (name@domain+path[#partitioned]); name-only matching is for lookup only.
+- **Vendor privacy** `Vendor.privacy` (§6.4): null = unknown, shown as unknown; only verified values. `ipProcessing`
+  lists purposes per date/market and an optional `condition` (GA4: `google_ads_link`; counted only when the caller
+  passes it as met) (`ipProcessingPurposes`); Google's mirrors `google.ip_based_ads` (test keeps them equal).
+- **Attribute catalogue** `_shared/privacy-intel/attributes.ts`: source/subject kinds, value types, `shareable`,
+  `contextKey`. PR 3 generates the `privacy_facts` CHECKs from it.
+- **Comparison** `_shared/privacy-intel/differences.ts`: `compareFacts` → match / expected_difference (catalogued rule
+  with source) / configuration_mismatch / conflict / not_comparable (`different_context`: same cookie in another state,
+  market or browser is never a conflict). No precedence order; drafts never pick a value.
+- **CMP categories** `_shared/cmp-categories.ts`: site configuration decides which categories exist; default-map entries
+  are labelled (`default_mapping`). A custom group whose name hits the literal en/sv keyword map gets those purposes as a
+  guess (`mapping: 'group_name'`, always `checkManually`); a default group whose name suggests other purposes is also
+  flagged `checkManually`. Only a group with no keyword hit gets no purpose (`unknown`). `bundledChoices` = "Several
+  purposes under one choice — needs review" (PTS source), never a verdict.
+- **Policy terms** `_shared/privacy-intel/policy-terms.ts`: sv + en aliases, literal whole-word matching, weak aliases
+  and other languages → `check_manually`. Every `requiredConcepts()` id must resolve (test).
+
+---
+
 ## Measurement health & conversion alerts (added 2026-11-19)
 
 Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
