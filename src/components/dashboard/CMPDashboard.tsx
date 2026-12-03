@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import type { Site } from '@/types/dashboard';
 import type { SitePatch } from '@/hooks/useSites';
 import { ConsentImpact } from '@/components/dashboard/ConsentImpact';
-import { RulesByMarketTab } from '@/components/dashboard/jurisdiction/RulesByMarketTab';
+import { useSearchParams } from 'react-router-dom';
 import { CoverageByCountryCard } from '@/components/dashboard/jurisdiction/CoverageByCountryCard';
 import {
   DEFAULT_SESSION_TIMEOUT_MINUTES,
@@ -30,6 +30,7 @@ interface CMPDashboardProps {
 }
 
 export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps) {
+  const [, setSearchParams] = useSearchParams();
   const { data: gdprSettings } = useGDPRSettings(selectedSite.id);
   const updateGDPRSettings = useUpdateGDPRSettings();
   const [serverSideConfig, setServerSideConfig] = useState<any>((selectedSite as any).server_side_tracking_config || {});
@@ -292,7 +293,17 @@ export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps)
         </TabsContent>
 
         <TabsContent value="rules" className="space-y-6">
-          <RulesByMarketTab selectedSite={selectedSite} />
+          <Card>
+            <CardHeader>
+              <CardTitle>Rules by market has moved</CardTitle>
+              <CardDescription>Markets, the legal profile and the rules per country are now under Settings → Markets &amp; legal rules.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button variant="outline" onClick={() => setSearchParams((p) => { const n = new URLSearchParams(p); n.set('tab', 'markets'); return n; })}>
+                Open Markets &amp; legal rules
+              </Button>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="configuration" className="space-y-6">

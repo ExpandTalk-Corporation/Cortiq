@@ -10,6 +10,8 @@ import { bannerDetailsProblem, bannerFile, buildTrackingSnippet, type BannerLang
 import { defaultPinned, pinnedScripts, pinStatus, type SriManifest } from '@/lib/sriPin';
 import sriManifest from '@/lib/sri-manifest.json';
 import { toast } from 'sonner';
+import { buildAiInstallPrompt } from '@/lib/aiInstallPrompt';
+import type { SetupPlatform } from '@/lib/setupMode';
 
 interface TrackingSnippetSetupProps {
   siteId: string;
@@ -24,6 +26,12 @@ interface TrackingSnippetSetupProps {
   apiBase: string;
   /** Origin that serves cortiq.js and consent-banner.js. */
   scriptOrigin: string;
+  /** Which part to render: the setup guide shows consent and install as separate steps of one instance. */
+  view?: 'all' | 'consent' | 'install';
+  /** Install view: 'ai' shows a prompt for the AI tool around the same snippet. */
+  platform?: SetupPlatform;
+  /** Called with whether the snippet is available (policy confirmed, banner details valid). */
+  onReadyChange?: (ready: boolean) => void;
 }
 
 interface Confirmation {
@@ -39,7 +47,7 @@ const OPTIONS: { value: ConsentSetup; label: string; description: string }[] = [
   {
     value: 'own-cmp',
     label: 'I already have a consent banner',
-    description: 'Cookiebot, Google Consent Mode v2 or another CMP. CortIQ loads after the visitor accepts statistics/analytics.',
+    description: 'Cookiebot, Google Consent Mode v2, another CMP, or a banner of your own that writes site_cookie_consent (the AI-built path shows how). CortIQ loads after the visitor accepts statistics/analytics.',
   },
   {
     value: 'cortiq-banner',
@@ -69,8 +77,10 @@ const MODES: { value: TrackingMode; label: string; description: string }[] = [
 // Install snippet with the site's consent setup. Shared by the Setup tab and the onboarding wizard.
 export function TrackingSnippetSetup({
   siteId, trackingKey, aggregateMeasurement, trackingMode: siteMode, consentSetup: siteConsent, bannerLanguage = 'auto',
-  apiBase, scriptOrigin,
+  apiBase, scriptOrigin, view = 'all', platform, onReadyChange,
 }: TrackingSnippetSetupProps) {
+  const showConsent = view !== 'install';
+  const showInstall = view !== 'consent';
   const [consentSetup, setConsentSetup] = useState<ConsentSetup>(siteConsent ?? 'own-cmp');
   const [aggregateOn, setAggregateOn] = useState(aggregateMeasurement);
   const [saving, setSaving] = useState(false);
@@ -164,10 +174,16 @@ export function TrackingSnippetSetup({
     marketing: useMarketing,
   });
 
+  const ready = !gateProblem;
+  useEffect(() => { onReadyChange?.(ready); }, [ready, onReadyChange]);
+  const aiPrompt = platform === 'ai' && snippet
+    ? buildAiInstallPrompt({ snippet, consentSetup, scriptOrigin, apiBase })
+    : '';
+
   // Remember which snippet the owner took, so the dashboard can warn a pinned site about fixes it
   // does not get automatically. Never blocks the copy.
   const copySnippet = async () => {
-    navigator.clipboard.writeText(snippet);
+    navigator.clipboard.writeText(aiPrompt || snippet);
     toast.success('Copied to clipboard!');
     const version = usePin ? pin.version : null;
     if (version === pinnedVersion) return;
@@ -228,7 +244,7 @@ export function TrackingSnippetSetup({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
+      {showConsent && <div className="space-y-2">
         <Label>How does your site collect consent?</Label>
         <RadioGroup value={consentSetup} onValueChange={v => setConsentSetup(v as ConsentSetup)} className="gap-2">
           {OPTIONS.map(o => (
@@ -242,16 +258,16 @@ export function TrackingSnippetSetup({
             </label>
           ))}
         </RadioGroup>
-      </div>
+      </div>}
 
-      {consentSetup === 'none' && !aggregateOn && (
+      {showConsent && consentSetup === 'none' && !aggregateOn && (
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm space-y-2">
           <p>Aggregate measurement is off for this site, so this snippet would count nothing.</p>
           <Button size="sm" onClick={enableAggregate} disabled={saving}>Turn on aggregate measurement</Button>
         </div>
       )}
 
-      {aggregateOn && installStatus?.missing && (
+      {showInstall && aggregateOn && installStatus?.missing && (
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
           Aggregate measurement has been on for more than 24 hours, but no aggregate hit has arrived.
           The snippet installed on the site does not include the aggregate beacon: copy the snippet below
@@ -259,7 +275,7 @@ export function TrackingSnippetSetup({
         </div>
       )}
 
-      {withConsent && (
+      {showConsent && withConsent && (
         <div className="space-y-2">
           <Label>What should CortIQ measure after consent?</Label>
           <RadioGroup value={mode} onValueChange={v => setMode(v as TrackingMode)} className="gap-2 sm:grid-cols-2">
@@ -289,7 +305,7 @@ export function TrackingSnippetSetup({
         </div>
       )}
 
-      {consentSetup === 'cortiq-banner' && (
+      {showConsent && consentSetup === 'cortiq-banner' && (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="banner-company">Legal company name</Label>
@@ -313,7 +329,7 @@ export function TrackingSnippetSetup({
         </div>
       )}
 
-      {withConsent && (
+      {showConsent && withConsent && (
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm space-y-2">
           <p className="font-medium">Your privacy policy must cover this before you install</p>
           <p className="text-xs text-muted-foreground">You are the controller for this data; CortIQ processes it on
@@ -339,7 +355,7 @@ export function TrackingSnippetSetup({
         </div>
       )}
 
-      {status?.behind && (
+      {showInstall && status?.behind && (
         status.securityFixes.length > 0 ? (
           <div className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm">
             <p className="font-medium">Security fix not installed</p>
@@ -358,7 +374,7 @@ export function TrackingSnippetSetup({
         )
       )}
 
-      {withConsent && (
+      {showInstall && withConsent && (
         <label htmlFor="snippet-pinned" className="flex items-start gap-3 cursor-pointer">
           <Checkbox id="snippet-pinned" checked={pinned} onCheckedChange={v => { pinTouched.current = true; setPinned(v === true); }} className="mt-0.5" />
           <span>
@@ -371,21 +387,27 @@ export function TrackingSnippetSetup({
         </label>
       )}
 
-      <div>
+      {showInstall && <div>
         <div className="flex items-center justify-between">
-          <Label>Tracking snippet — paste before &lt;/body&gt; on every page</Label>
+          <Label>{aiPrompt
+            ? 'Prompt for your AI tool — paste it into Claude, Lovable, Bolt, v0 …'
+            : 'Tracking snippet — paste before </body> on every page'}</Label>
           <Button variant="outline" size="sm" className="text-xs" disabled={!snippet} onClick={copySnippet}>Copy</Button>
         </div>
         {gateProblem ? (
           <p className="mt-2 rounded-md border border-dashed p-4 text-sm text-muted-foreground">{gateProblem}</p>
         ) : (
           <pre className="bg-muted text-foreground p-4 rounded-md font-mono text-xs mt-2 overflow-x-auto whitespace-pre-wrap break-all">
-            {snippet}
+            {aiPrompt || snippet}
           </pre>
         )}
-      </div>
+        {platform === 'other' && snippet && (
+          <p className="mt-2 text-xs text-muted-foreground">Google Tag Manager: paste the snippet into a Custom HTML tag
+            that fires on All Pages. Do not add a second copy in the page source.</p>
+        )}
+      </div>}
 
-      {consentSetup === 'cortiq-banner' && (
+      {showInstall && consentSetup === 'cortiq-banner' && (
         <ul className="text-xs text-muted-foreground list-disc pl-5 space-y-1">
           <li>The banner names your company as responsible for the data and links your privacy policy. Describe CortIQ
             there as your processor, with how long you keep the data.</li>
@@ -408,7 +430,7 @@ export function TrackingSnippetSetup({
         </ul>
       )}
 
-      {withConsent && (
+      {showConsent && withConsent && (
         <p className="text-xs text-muted-foreground">
           The tracker is requested only after analytics consent. Page views, sessions, AI referrals, heatmaps, click/scroll, conversions and in-browser agent
           signals all wait for consent.

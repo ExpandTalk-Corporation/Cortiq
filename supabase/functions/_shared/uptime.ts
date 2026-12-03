@@ -53,9 +53,10 @@ export function hasSnippet(html: string): boolean {
 }
 
 // Tracker version in the home page HTML: a pinned SRI install loads /v/<x.y.z>/cortiq.js, the WordPress
-// plugin adds ?ver=<x.y.z> to its cortiq*.js. An auto-updating snippet has no version → null.
+// plugin adds ?ver=<x.y.z> to its cortiq*.js, and a vendored copy may carry spa-tracking.js?v=<x.y.z>.
+// An auto-updating snippet has no version → null.
 const PINNED_VERSION = /\/v\/(\d{1,4}\.\d{1,4}\.\d{1,4})\/cortiq\.js/i;
-const WP_VERSION = /cortiq[\w.-]*\.js\?(?:[^"'\s>]*&(?:amp;)?)?ver=(\d{1,4}\.\d{1,4}\.\d{1,4})/i;
+const WP_VERSION = /(?:cortiq|spa-tracking)[\w.-]*\.js\?(?:[^"'\s>]*&(?:amp;)?)?v(?:er)?=(\d{1,4}\.\d{1,4}\.\d{1,4})/i;
 
 export function snippetVersion(html: string): string | null {
   return html.match(PINNED_VERSION)?.[1] ?? html.match(WP_VERSION)?.[1] ?? null;
