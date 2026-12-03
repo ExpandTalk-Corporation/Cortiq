@@ -88,3 +88,10 @@ test('lists compare as sets', () => {
   assert.equal(compareFacts(p('configured', ['statistics', 'ad_measurement']), p('customer_declared', ['ad_measurement', 'statistics'])).class, 'match');
   assert.equal(compareFacts(p('configured', ['statistics']), p('customer_declared', ['ad_measurement'])).class, 'conflict');
 });
+
+test('final review: the lifetime tolerance is relative — one day vs two days is not a match', () => {
+  assert.equal(compareFacts(side('documented', DAY), side('observed_test', 2 * DAY, chromium)).class, 'conflict');
+  assert.equal(compareFacts(side('documented', 20 * 3600), side('observed_test', 44 * 3600, chromium)).class, 'conflict');
+  assert.equal(compareFacts(side('configured', 0), side('observed_test', DAY, chromium)).class, 'configuration_mismatch');
+  assert.equal(compareFacts(side('documented', 90 * DAY), side('observed_test', 90 * DAY - 3600, chromium)).class, 'match', 'clock skew still matches');
+});
