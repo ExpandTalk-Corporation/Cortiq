@@ -133,7 +133,7 @@ export function useShareRun(runId: string) {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ['tracking-check', 'run', runId] });
   return {
-    share: useMutation({ mutationFn: (expiresInDays: number | null) => call<{ token: string }>({ action: 'share', runId, expiresInDays }), onSuccess: refresh }),
+    share: useMutation({ mutationFn: (expiresInDays: number) => call<{ token: string }>({ action: 'share', runId, expiresInDays }), onSuccess: refresh }),
     revoke: useMutation({ mutationFn: () => call<{ ok: true }>({ action: 'revoke', runId }), onSuccess: refresh }),
   };
 }
