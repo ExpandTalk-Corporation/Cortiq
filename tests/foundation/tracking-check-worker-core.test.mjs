@@ -77,6 +77,16 @@ test('a finalisation error marks the run failed instead of leaving it running', 
   assert.ok(store.failed);
 });
 
+test('a finalisation error is sanitised before storage (no email or token leaks)', async () => {
+  const run = { id: 'r3b', mode: 'policy', baseline_url: null, target_url: 'https://new.example', policy: null, auth_ciphertext: null };
+  const store = fakeStore(run, [{ site_role: 'target', path: '/', kind: 'fetch' }]);
+  store.saveResults = async () => { throw new Error('store write failed for https://a.example/p?email=anna@x.example&token=abc123def456'); };
+  const probes = { fetchProbe: async () => fetchOk('/'), browserProbe: async (url) => browserObs(url), openAuth: async () => null };
+  await drain(store, probes);
+  assert.equal(store.run.status, 'failed');
+  assert.equal(store.failed, 'store write failed for https://a.example/p?email=~email&token=~');
+});
+
 test('buildSites groups tasks by role and path and keeps legacy pages separate', () => {
   const run = { id: 'r', mode: 'comparison', baseline_url: 'https://old.example', target_url: 'https://new.example', policy: null, auth_ciphertext: null };
   const t = (id, site_role, path, kind, extra = {}) => ({ id, run_id: 'r', site_role, path, kind, legacy: false, attempts: 1, status: 'done', error: null, ...extra });

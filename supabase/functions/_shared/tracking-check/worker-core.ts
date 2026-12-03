@@ -102,7 +102,7 @@ export async function processBatch(store: TrackingCheckStore, probes: Probes, li
       }
       finalized.push(runId);
     } catch (e) {
-      await store.failRun(runId, message(e));
+      await store.failRun(runId, sanitiseText(message(e)));
     }
   }
   return { processed: tasks.length, finalized, more: await store.hasPendingWork() };
