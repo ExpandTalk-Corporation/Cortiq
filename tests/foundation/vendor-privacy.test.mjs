@@ -36,7 +36,7 @@ test('Google IP processing cites the same source as the google.ip_based_ads rule
 test('IP purposes start on the effective date and only in the listed markets', () => {
   assert.deepEqual(ipProcessingPurposes('google-ads', '2026-08-02', 'eu'), []);
   assert.deepEqual(ipProcessingPurposes('google-ads', '2026-08-03', 'eu'), ['ad_measurement', 'ad_personalization']);
-  assert.deepEqual(ipProcessingPurposes('ga4', '2026-12-03', 'ch'), ['ad_measurement', 'ad_personalization']);
+  assert.deepEqual(ipProcessingPurposes('ga4', '2026-12-03', 'ch', ['google_ads_link']), ['ad_measurement', 'ad_personalization']);
   assert.deepEqual(ipProcessingPurposes('google-ads', '2026-12-03', 'us_other'), []);
   assert.deepEqual(ipProcessingPurposes('meta', '2026-12-03', 'eu'), [], 'no documented IP processing = none listed');
   assert.deepEqual(ipProcessingPurposes('nope', '2026-12-03', 'eu'), []);
@@ -50,4 +50,14 @@ test('unverified facts stay null: unknown is shown as unknown', () => {
   assert.deepEqual(vendorPrivacy('meta'), UNKNOWN_PRIVACY);
   assert.equal(vendorPrivacy('nope'), null);
   assert.equal(UNKNOWN_PRIVACY.processingCountries, null);
+});
+
+test('minor 4: GA4 IP addresses serve ad purposes only when GA4 is linked to Google Ads', () => {
+  const [ga4] = vendorPrivacy('ga4').ipProcessing;
+  assert.equal(ga4.condition, 'google_ads_link');
+  assert.deepEqual(ipProcessingPurposes('ga4', '2026-12-03', 'eu'), [], 'no known Ads link = no ad purposes');
+  assert.deepEqual(ipProcessingPurposes('ga4', '2026-12-03', 'eu', ['google_ads_link']), ['ad_measurement', 'ad_personalization']);
+  const [ads] = vendorPrivacy('google-ads').ipProcessing;
+  assert.equal(ads.condition, null, 'Google Ads itself needs no link');
+  assert.deepEqual(ipProcessingPurposes('google-ads', '2026-12-03', 'eu'), ['ad_measurement', 'ad_personalization']);
 });
