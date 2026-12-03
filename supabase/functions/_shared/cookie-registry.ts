@@ -78,6 +78,9 @@ export const COOKIE_REGISTRY: readonly CookieEntry[] = [
   ...vendor('contentsquare', 'analytics', [/^_cs_/]),
   ...vendor('hotjar', 'analytics', [/^_hj/]),
   ...vendor('optimizely', 'analytics', [/^optimizely/]),
+  // heatmap_consent stores the visitor's consent choice: necessary like the CMP cookies below, so not under the
+  // analytics vendor 'cortiq'. Must stay before /^heatmap_/.
+  other(/^heatmap_consent$/, 'necessary', 'CortIQ', 'Remembers the consent choice'),
   ...vendor('cortiq', 'analytics', [/^cortiq_/, [/^heatmap_/, { description: 'User behaviour and heatmap tracking' }]]),
   ...vendor('leadfeeder', 'marketing', [/^_lfa/]),
   ...vendor('zoominfo', 'marketing', [/^_zitok$/]),

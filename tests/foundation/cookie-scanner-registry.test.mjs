@@ -7,12 +7,12 @@ import { loadEdge, mockDatabase } from './edge-harness.mjs';
 const SITE = '11111111-1111-4111-8111-111111111111';
 const HTML = '<html><head><link href="/wp-content/x.css"><script>gtag("config","G-TEST")</script></head></html>';
 
-async function scan() {
+async function scan(html = HTML) {
   const d = mockDatabase((op) => {
     if (op.table === 'sites' && op.type === 'select') return { data: { domain: 'shop.example' }, error: null };
     return { data: op.type === 'select' ? null : { id: 'row-1' }, error: null };
   });
-  const fetch = async () => new Response(HTML, { status: 200, headers: { 'content-type': 'text/html' } });
+  const fetch = async () => new Response(html, { status: 200, headers: { 'content-type': 'text/html' } });
   const handler = loadEdge('cookie-scanner', d.client, { fetch });
   const res = await handler(new Request('https://fn.test/', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
@@ -38,4 +38,11 @@ test('the source no longer keeps its own cookie list', () => {
   assert.ok(src.includes('cookieEntry('));
   const vendors = readFileSync(new URL('../../supabase/functions/_shared/tracking-vendors.ts', import.meta.url), 'utf8');
   assert.equal(vendors.includes('FALLBACK_COOKIES'), false);
+});
+
+test('minor 3: the CortIQ consent cookie is necessary, the heatmap session cookie stays analytics', async () => {
+  const rows = await scan('<html><head><script>new HeatmapAnalytics({})</script></head></html>');
+  assert.equal(rows.heatmap_consent.cookie_category, 'necessary');
+  assert.match(rows.heatmap_consent.cookie_purpose, /consent/i);
+  assert.equal(rows.heatmap_session.cookie_category, 'analytics');
 });
