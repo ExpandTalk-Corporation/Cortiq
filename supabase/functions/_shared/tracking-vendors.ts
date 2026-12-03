@@ -2,6 +2,7 @@
 // ai-bot-registry.ts: one list, imported wherever vendors are classified.
 import type { ConsentCategory } from './tracking-check/types.ts';
 import { cookiePatterns } from './cookie-registry.ts';
+import type { Market, Purpose } from './jurisdiction/types.ts';
 
 export type CspDirective = 'script-src' | 'connect-src' | 'img-src' | 'frame-src';
 export interface VendorMatcher { host: RegExp; path?: RegExp; query?: RegExp }
@@ -28,6 +29,8 @@ export interface Vendor {
    * whose host matches cannot carry a fixed hash. Absent: a versioned copy with integrity is possible.
    */
   sriPossible?: false | RegExp;
+  /** Spec §6.4 privacy facts; absent = all unknown (see vendorPrivacy). */
+  privacy?: VendorPrivacy;
   /** Vendor-specific sentence for the script integrity findings. */
   sriNote?: string;
   /** Identifies people or companies behind a visit (B2B reveal tools). Shown as a legal finding in the GTM audit. */
@@ -44,6 +47,31 @@ const ANY = /./;
 function embedNote(what: string, company: string): string {
   return `An embedded ${what} loads from ${company} when the page loads, before anyone interacts with it, so the visitor's IP address reaches ${company} and cookies may be set. A plain link or a click-to-load preview loads nothing until the visitor asks.`;
 }
+
+export interface PrivacySource { title: string; ref: string; checked: string }
+export interface VendorTransfer { dpf: boolean | null; scc: boolean | null; other: string | null; source: PrivacySource }
+/** Purposes the vendor documents for IP addresses it receives (spec §5.5: method ip_address without storage). */
+export interface IpProcessing { purposes: readonly Purpose[]; from: string; markets: readonly Market[] | null; source: PrivacySource; termsRef: string | null }
+/** Spec §6.4. Every field is null (or empty) until verified at a source; null = unknown, shown as unknown. */
+export interface VendorPrivacy {
+  /** Contracting entity per region, where it differs ({ eea: '…', us: '…' }). */
+  legalEntity: Record<string, string> | null;
+  processingCountries: string[] | null; storageCountries: string[] | null; remoteAccessCountries: string[] | null;
+  transfer: VendorTransfer | null; retention: string | null; privacyUrl: string | null;
+  /** Ids into the vendor-terms pack (jurisdiction/vendor-terms.ts). */
+  termsRefs: readonly string[]; ipProcessing: readonly IpProcessing[];
+}
+export const UNKNOWN_PRIVACY: VendorPrivacy = {
+  legalEntity: null, processingCountries: null, storageCountries: null, remoteAccessCountries: null,
+  transfer: null, retention: null, privacyUrl: null, termsRefs: [], ipProcessing: [],
+};
+// Same source and start date as vendor-terms' google.ip_based_ads (a test keeps them equal).
+const GOOGLE_IP: IpProcessing = {
+  purposes: ['ad_measurement', 'ad_personalization'], from: '2026-08-03', markets: ['eu', 'uk', 'ch'], termsRef: 'google.ip_based_ads',
+  source: { title: 'Google Analytics Help: Updates to Google Analytics Data Controls (IP addresses flow to linked Google Ads)', ref: 'https://support.google.com/analytics/answer/17016975', checked: '2026-12-03' },
+};
+// Legal entity and transfer basis were not confirmed at a Google source on 2026-12-03: left null.
+const GOOGLE_PRIVACY = { ...UNKNOWN_PRIVACY, privacyUrl: 'https://policies.google.com/privacy', ipProcessing: [GOOGLE_IP] };
 
 export const TRACKING_VENDORS: Vendor[] = [
   {
@@ -64,6 +92,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   },
   {
     id: 'ga4', name: 'Google Analytics 4', category: 'analytics', googleTag: true, sriPossible: false,
+    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.ip_based_ads'] },
     requests: [
       { host: /^www\.googletagmanager\.com$/, path: /^\/gtag\/js/, query: /[?&]id=(G|GT)-/ },
       { host: /^((region\d+|www)\.)?google-analytics\.com$|^(region\d+\.)?analytics\.google\.com$/, path: /^\/(g|j)\/collect/ },
@@ -95,6 +124,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   },
   {
     id: 'google-ads', name: 'Google Ads', category: 'marketing', googleTag: true, sriPossible: false,
+    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.eucp.personalization', 'google.eucp.measurement', 'google.consent_signals', 'google.ip_based_ads', 'google.ec_terms'] },
     requests: [
       { host: /^www\.googletagmanager\.com$/, path: /^\/gtag\/js/, query: /[?&]id=AW-/ },
       { host: /^(googleads\.g\.doubleclick\.net|www\.googleadservices\.com|ad\.doubleclick\.net)$/ },
@@ -645,6 +675,22 @@ export const TRACKING_VENDORS: Vendor[] = [
 
 const byId = new Map(TRACKING_VENDORS.map((v) => [v.id, v]));
 export const vendorById = (id: string): Vendor | undefined => byId.get(id);
+
+/** Privacy facts for a vendor: UNKNOWN_PRIVACY when none are recorded, null for an id that is not a vendor. */
+export function vendorPrivacy(id: string): VendorPrivacy | null {
+  const v = byId.get(id);
+  return v ? v.privacy ?? UNKNOWN_PRIVACY : null;
+}
+
+/** Purposes the vendor documents for received IP addresses on that date (YYYY-MM-DD) in that market. */
+export function ipProcessingPurposes(vendorId: string, date: string, market: Market): Purpose[] {
+  const out = new Set<Purpose>();
+  for (const ip of vendorPrivacy(vendorId)?.ipProcessing ?? []) {
+    if (date < ip.from || (ip.markets && !ip.markets.includes(market))) continue;
+    for (const p of ip.purposes) out.add(p);
+  }
+  return [...out];
+}
 
 export function vendorForUrl(raw: string): Vendor | null {
   let u: URL;
