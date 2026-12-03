@@ -1,6 +1,6 @@
-// HTTP client for a Browserless-compatible /function API — in production the self-hosted
-// browser-service/ (Hetzner, Germany). No default endpoint: a missing BROWSERLESS_URL must fail,
-// never fall back to a third-party host.
+// HTTP client for a Browserless-compatible /function API. In production today:
+// hosted Browserless (Browserless Inc., USA; Amsterdam region); the self-hosted browser-service/ speaks the same API.
+// No default endpoint: a missing BROWSERLESS_URL must fail, never fall back to another host.
 import { buildProbeSource } from './browser-probe.js';
 import { assertSafeUrl } from '../safe-url.ts';
 import { TRACKING_CHECK_UA_TOKEN } from '../tracking-check-ua.ts';
