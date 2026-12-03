@@ -104,3 +104,12 @@ test('minor 1: two observed facts with a context field on one side only are not 
   assert.equal(compareFacts(side('observed_test', 30 * DAY, { environment: { browser: 'webkit' } }), side('observed_test', 400 * DAY)).class, 'not_comparable');
   assert.equal(compareFacts(side('observed_test', 400 * DAY, { market: 'eu' }), side('observed_test', 400 * DAY)).class, 'match', 'equal values still match');
 });
+
+test('minor 2: browser names compare case-insensitively and by engine', () => {
+  const upper = side('observed_test', 400 * DAY, { environment: { browser: 'Chromium' } });
+  const chrome = side('observed_test', 400 * DAY, { environment: { browser: 'chrome' } });
+  assert.equal(compareFacts(upper, chrome).class, 'match');
+  assert.equal(compareFacts(side('documented', 730 * DAY), upper).ruleId, 'chrome.cookie_max_age_400d');
+  assert.equal(compareFacts(side('documented', 730 * DAY), side('observed_test', 7 * DAY, { environment: { browser: 'Safari' } }, { setBy: 'js' })).ruleId, 'safari.js_cookie_7d');
+  assert.equal(compareFacts(chrome, side('observed_test', 30 * DAY, { environment: { browser: 'Firefox' } })).class, 'not_comparable');
+});

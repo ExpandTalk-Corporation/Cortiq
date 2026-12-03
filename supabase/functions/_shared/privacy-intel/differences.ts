@@ -35,13 +35,24 @@ export interface Comparison {
 const OBSERVED = new Set(['observed_test', 'observed_traffic']);
 const STATED = new Set(['configured', 'customer_declared']);
 
+// Browser names arrive in any case and as product or engine ('Chrome', 'chromium'); caps belong to the engine.
+const ENGINE_ALIASES: Readonly<Record<string, string>> = {
+  chrome: 'chromium', chromium: 'chromium', edge: 'chromium', opera: 'chromium', brave: 'chromium',
+  safari: 'webkit', webkit: 'webkit', firefox: 'gecko', gecko: 'gecko',
+};
+function engineOf(browser: string | undefined): string | undefined {
+  if (browser === undefined) return undefined;
+  const name = browser.trim().toLowerCase();
+  return ENGINE_ALIASES[name] ?? name;
+}
+
 // A field set on both sides with different values = different context (§4.2: context is part of identity). With
 // `oneSided`, a field set on one side only also counts: two observations whose context is partly unknown are not the
 // same test, while a documented value simply has no context.
 function differentContext(a: FactContext, b: FactContext, oneSided = false): boolean {
   const differs = (x: unknown, y: unknown) => (x !== undefined && y !== undefined) ? x !== y : oneSided && x !== y;
   return differs(a.market, b.market) || differs(a.consent_state, b.consent_state)
-    || differs(a.environment?.browser, b.environment?.browser) || differs(a.environment?.test_location, b.environment?.test_location)
+    || differs(engineOf(a.environment?.browser), engineOf(b.environment?.browser)) || differs(a.environment?.test_location, b.environment?.test_location)
     || differs(a.period?.from, b.period?.from) || differs(a.period?.to, b.period?.to);
 }
 
@@ -55,7 +66,7 @@ function sameValue(x: unknown, y: unknown, duration: boolean): boolean {
 
 function ruleFor(observed: FactSide, stated: FactSide): DifferenceRule | null {
   if (observed.sourceKind !== 'observed_test' || !isSeconds(observed.value) || !isSeconds(stated.value)) return null;
-  const engine = observed.context.environment?.browser;
+  const engine = engineOf(observed.context.environment?.browser);
   return DIFFERENCE_RULES.find((r) => r.attribute === observed.attribute && !!engine && r.engines.includes(engine)
     && (r.setBy === null || r.setBy === observed.setBy)
     && (stated.value as number) > r.capSeconds && sameValue(observed.value, r.capSeconds, true)) ?? null;
