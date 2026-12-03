@@ -62,7 +62,7 @@ test('lifetime patterns in both languages', () => {
   assert.deepEqual(s('_ga sparas i 2 år, IDE i 13 månader och _fbc i 90 dagar.'), [730 * DAY, 390 * DAY, 90 * DAY]);
   assert.deepEqual(s('1 year, 1 month, 1 day, 1 hour'), [365 * DAY, 30 * DAY, DAY, 3600]);
   assert.deepEqual(s('Session cookie / sessionscookie, raderas när sessionen avslutas'), ['session', 'session']);
-  assert.deepEqual(s('in 2 timmar och 5 minuter'), [7200, 300]);
+  assert.deepEqual(s('in 2 timmar, 5 minuter'), [7200, 300], 'a comma list stays separate');
   assert.deepEqual(s('version 2 of the yearbook'), []);
   assert.equal(parseLifetimes('expires after 2 years')[0].text, '2 years');
 });
@@ -76,4 +76,19 @@ test('final review: common Swedish plural and definite forms, and soft hyphens, 
   assert.equal(st('Personuppgifts­ansvarig är Exempel AB.', 'controller.identity'), 'mentioned');
   assert.equal(normalise('personuppgifts­ansvarig'), 'personuppgiftsansvarig');
   assert.notEqual(st('ändamålen med behandlingen', 'purpose.processing'), 'not_mentioned');
+});
+
+test('minor 5: compound, written-out and abbreviated lifetimes', () => {
+  const s = (t) => parseLifetimes(t).map((l) => l.seconds);
+  assert.deepEqual(s('_ga expires after 1 year and 1 month.'), [395 * DAY]);
+  assert.equal(parseLifetimes('expires after 1 year and 1 month')[0].text, '1 year and 1 month');
+  assert.deepEqual(s('in 2 timmar och 5 minuter'), [7500]);
+  assert.deepEqual(s('1 år, 2 månader och 3 dagar'), [365 * DAY, 63 * DAY], 'comma separates, och joins a smaller unit');
+  assert.deepEqual(s('1 day and 1 year'), [DAY, 365 * DAY], 'a larger unit after "and" is a new value');
+  assert.deepEqual(s('_ga sparas i två år och _gid i ett dygn.'), [730 * DAY, DAY]);
+  assert.deepEqual(s('expires after two years; IDE after thirteen months'), [730 * DAY, 390 * DAY]);
+  assert.deepEqual(s('IDE: 13 mån. _fbp: 3 mån'), [390 * DAY, 90 * DAY]);
+  assert.deepEqual(s('lagras i 13 mnd, 30 min, 2 tim'), [390 * DAY, 1800, 7200]);
+  assert.deepEqual(s('2 yrs, 6 mos, 12 hrs'), [730 * DAY, 180 * DAY, 12 * 3600]);
+  assert.deepEqual(s('min sida, minimum, the twelve apostles, ett århundrade'), []);
 });
