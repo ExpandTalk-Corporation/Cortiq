@@ -66,3 +66,14 @@ test('lifetime patterns in both languages', () => {
   assert.deepEqual(s('version 2 of the yearbook'), []);
   assert.equal(parseLifetimes('expires after 2 years')[0].text, '2 years');
 });
+
+test('final review: common Swedish plural and definite forms, and soft hyphens, are found', () => {
+  const st = (t, c) => conceptStatus(t, 'sv', c);
+  assert.equal(st('Vi sparar IP-adresser.', 'data_category.ip_address'), 'mentioned');
+  assert.equal(st('Uppgifter kan föras över till tredjeländer.', 'transfer.third_country'), 'mentioned');
+  assert.equal(st('Vi använder kakorna nedan.', 'data_category.cookie'), 'mentioned');
+  assert.equal(st('Vi lagrar uppgifter med ditt samtycket.', 'legal_basis.consent'), 'mentioned');
+  assert.equal(st('Personuppgifts­ansvarig är Exempel AB.', 'controller.identity'), 'mentioned');
+  assert.equal(normalise('personuppgifts­ansvarig'), 'personuppgiftsansvarig');
+  assert.notEqual(st('ändamålen med behandlingen', 'purpose.processing'), 'not_mentioned');
+});
