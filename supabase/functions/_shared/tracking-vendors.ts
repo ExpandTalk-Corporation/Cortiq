@@ -1,6 +1,8 @@
 // Canonical list of tracking vendors Tracking Check recognises. Same principle as
 // ai-bot-registry.ts: one list, imported wherever vendors are classified.
 import type { ConsentCategory } from './tracking-check/types.ts';
+import { cookiePatterns } from './cookie-registry.ts';
+import type { Market, Purpose } from './jurisdiction/types.ts';
 
 export type CspDirective = 'script-src' | 'connect-src' | 'img-src' | 'frame-src';
 export interface VendorMatcher { host: RegExp; path?: RegExp; query?: RegExp }
@@ -27,6 +29,8 @@ export interface Vendor {
    * whose host matches cannot carry a fixed hash. Absent: a versioned copy with integrity is possible.
    */
   sriPossible?: false | RegExp;
+  /** Spec §6.4 privacy facts; absent = all unknown (see vendorPrivacy). */
+  privacy?: VendorPrivacy;
   /** Vendor-specific sentence for the script integrity findings. */
   sriNote?: string;
   /** Identifies people or companies behind a visit (B2B reveal tools). Shown as a legal finding in the GTM audit. */
@@ -43,6 +47,38 @@ const ANY = /./;
 function embedNote(what: string, company: string): string {
   return `An embedded ${what} loads from ${company} when the page loads, before anyone interacts with it, so the visitor's IP address reaches ${company} and cookies may be set. A plain link or a click-to-load preview loads nothing until the visitor asks.`;
 }
+
+export interface PrivacySource { title: string; ref: string; checked: string }
+export interface VendorTransfer { dpf: boolean | null; scc: boolean | null; other: string | null; source: PrivacySource }
+/** Site setup an IP processing entry depends on; null = applies whenever the vendor's tag runs. */
+export type IpCondition = 'google_ads_link';
+/** Purposes the vendor documents for IP addresses it receives (spec §5.5: method ip_address without storage). */
+export interface IpProcessing {
+  purposes: readonly Purpose[]; from: string; markets: readonly Market[] | null; source: PrivacySource; termsRef: string | null;
+  condition: IpCondition | null;
+}
+/** Spec §6.4. Every field is null (or empty) until verified at a source; null = unknown, shown as unknown. */
+export interface VendorPrivacy {
+  /** Contracting entity per region, where it differs ({ eea: '…', us: '…' }). */
+  legalEntity: Record<string, string> | null;
+  processingCountries: string[] | null; storageCountries: string[] | null; remoteAccessCountries: string[] | null;
+  transfer: VendorTransfer | null; retention: string | null; privacyUrl: string | null;
+  /** Ids into the vendor-terms pack (jurisdiction/vendor-terms.ts). */
+  termsRefs: readonly string[]; ipProcessing: readonly IpProcessing[];
+}
+export const UNKNOWN_PRIVACY: VendorPrivacy = {
+  legalEntity: null, processingCountries: null, storageCountries: null, remoteAccessCountries: null,
+  transfer: null, retention: null, privacyUrl: null, termsRefs: [], ipProcessing: [],
+};
+// Same source and start date as vendor-terms' google.ip_based_ads (a test keeps them equal).
+const GOOGLE_IP: IpProcessing = {
+  purposes: ['ad_measurement', 'ad_personalization'], from: '2026-08-03', markets: ['eu', 'uk', 'ch'], termsRef: 'google.ip_based_ads', condition: null,
+  source: { title: 'Google Analytics Help: Updates to Google Analytics Data Controls (IP addresses flow to linked Google Ads)', ref: 'https://support.google.com/analytics/answer/17016975', checked: '2026-12-03' },
+};
+// Legal entity and transfer basis were not confirmed at a Google source on 2026-12-03: left null.
+const GOOGLE_PRIVACY = { ...UNKNOWN_PRIVACY, privacyUrl: 'https://policies.google.com/privacy', ipProcessing: [GOOGLE_IP] };
+// GA4 passes IP addresses on only to a linked Google Ads account (same source).
+const GA4_IP: IpProcessing = { ...GOOGLE_IP, condition: 'google_ads_link' };
 
 export const TRACKING_VENDORS: Vendor[] = [
   {
@@ -63,6 +99,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   },
   {
     id: 'ga4', name: 'Google Analytics 4', category: 'analytics', googleTag: true, sriPossible: false,
+    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.ip_based_ads'], ipProcessing: [GA4_IP] },
     requests: [
       { host: /^www\.googletagmanager\.com$/, path: /^\/gtag\/js/, query: /[?&]id=(G|GT)-/ },
       { host: /^((region\d+|www)\.)?google-analytics\.com$|^(region\d+\.)?analytics\.google\.com$/, path: /^\/(g|j)\/collect/ },
@@ -72,7 +109,7 @@ export const TRACKING_VENDORS: Vendor[] = [
       { host: ANY, path: /^\/g\/collect$/, query: /[?&]tid=G-/ },
     ],
     // FPID, FPLC, FPGSID: first-party cookies set by a server-side tagging server.
-    cookies: [/^_ga$/, /^_ga_/, /^_gid$/, /^_gat/, /^FPID$/, /^FPLC$/, /^FPGSID$/],
+    cookies: cookiePatterns('ga4'),
     idFrom: (u) => param('id', 'G-')(u) ?? param('tid', 'G-')(u),
     csp: { 'script-src': ['*.googletagmanager.com'], 'img-src': ['*.google-analytics.com', '*.googletagmanager.com'], 'connect-src': ['*.google-analytics.com', '*.analytics.google.com', '*.googletagmanager.com'] },
     impact: 'Google Analytics records no visits or conversions from these pages.',
@@ -87,13 +124,14 @@ export const TRACKING_VENDORS: Vendor[] = [
       { host: /^googleads\.g\.doubleclick\.net$/, path: /^\/pagead\/id$/ }, { host: /^static\.doubleclick\.net$/, path: /^\/instream\// },
       { host: /^www\.google\.com$/, path: /^\/js\/th\// }, { host: /^jnn-pa\.googleapis\.com$/ },
     ],
-    cookies: [/^YSC$/, /^VISITOR_INFO1_LIVE$/, /^VISITOR_PRIVACY_METADATA$/, /^__Secure-YNID$/, /^__Secure-ROLLOUT_TOKEN$/],
+    cookies: cookiePatterns('youtube'),
     csp: { 'frame-src': ['www.youtube.com', 'www.youtube-nocookie.com'] },
     impact: 'Embedded YouTube videos do not play.',
     verify: 'An embedded YouTube video loads from Google when the page loads, before anyone presses play. The standard embed (youtube.com) can set YouTube cookies at that point; in privacy-enhanced mode (youtube-nocookie.com) Google says it stores no information about the visit until the video is played, but the player and thumbnail still load from Google. A click-to-load preview loads nothing until the visitor asks.',
   },
   {
     id: 'google-ads', name: 'Google Ads', category: 'marketing', googleTag: true, sriPossible: false,
+    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.eucp.personalization', 'google.eucp.measurement', 'google.consent_signals', 'google.ip_based_ads', 'google.ec_terms'] },
     requests: [
       { host: /^www\.googletagmanager\.com$/, path: /^\/gtag\/js/, query: /[?&]id=AW-/ },
       { host: /^(googleads\.g\.doubleclick\.net|www\.googleadservices\.com|ad\.doubleclick\.net)$/ },
@@ -101,7 +139,7 @@ export const TRACKING_VENDORS: Vendor[] = [
       { host: /^www\.google\.([a-z]{2,3}|com?\.[a-z]{2})$/, path: /^\/(pagead|ccm|rmkt|ads)\// },
       { host: /^(pagead2|ade)\.googlesyndication\.com$|^adservice\.google\.com$/ },
     ],
-    cookies: [/^_gcl_/, /^IDE$/, /^test_cookie$/],
+    cookies: cookiePatterns('google-ads'),
     idFrom: (u) => {
       const id = param('id', 'AW-')(u);
       if (id) return id;
@@ -118,7 +156,7 @@ export const TRACKING_VENDORS: Vendor[] = [
       { host: /^(js(-eu1)?\.hs-(scripts|analytics|banner)\.(com|net)|(js|forms)\.hscollectedforms\.net|track(-eu1)?\.hubspot\.com|js(-eu1)?\.usemessages\.com)$/ },
       { host: /^(js(-eu1)?|cta-service-[a-z0-9-]+)\.hubspot\.com$/ }, { host: /^api(-eu1)?\.hubapi\.com$/, path: /^\/hs-script-loader-public\// },
     ],
-    cookies: [/^__hstc$/, /^hubspotutk$/, /^__hssc$/, /^__hssrc$/],
+    cookies: cookiePatterns('hubspot'),
     idFrom: (u) => (/^js(-eu1)?\.hs-scripts\.com$/.test(u.hostname) ? u.pathname.match(/^\/(\d+)\.js/)?.[1] ?? null : null),
     csp: { 'script-src': ['js.hs-scripts.com', 'js.hs-analytics.net', 'js.hs-banner.com', 'js.hscollectedforms.net', 'js.usemessages.com'], 'connect-src': ['*.hubspot.com', 'forms.hscollectedforms.net'], 'img-src': ['track.hubspot.com'] },
     impact: 'HubSpot cannot link form submissions to page views or traffic source (Original Source falls back to Direct or Offline), and cannot capture gclid for Google Ads offline conversions.',
@@ -162,7 +200,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'meta', name: 'Meta Pixel', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^connect\.facebook\.net$/ }, { host: /^www\.facebook\.com$/, path: /^\/tr/ }],
-    cookies: [/^_fbp$/, /^_fbc$/, /^fr$/],
+    cookies: cookiePatterns('meta'),
     idFrom: (u) => (u.hostname === 'www.facebook.com' ? u.searchParams.get('id') : null),
     csp: { 'script-src': ['connect.facebook.net'], 'connect-src': ['www.facebook.com', 'connect.facebook.net'], 'img-src': ['www.facebook.com'], 'frame-src': ['www.facebook.com'] },
     impact: 'Meta Ads cannot attribute conversions to ads.',
@@ -170,7 +208,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'linkedin', name: 'LinkedIn Insight Tag', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^(snap\.licdn\.com|px\.ads\.linkedin\.com|dc\.ads\.linkedin\.com)$/ }],
-    cookies: [/^li_fat_id$/, /^li_sugr$/, /^li_gc$/, /^bcookie$/, /^lidc$/, /^UserMatchHistory$/, /^AnalyticsSyncHistory$/, /^ln_or$/],
+    cookies: cookiePatterns('linkedin'),
     idFrom: (u) => (u.hostname === 'px.ads.linkedin.com' ? u.searchParams.get('pid') : null),
     csp: { 'script-src': ['snap.licdn.com'], 'connect-src': ['px.ads.linkedin.com'], 'img-src': ['px.ads.linkedin.com'] },
     impact: 'LinkedIn Ads cannot attribute conversions or build retargeting audiences.',
@@ -178,7 +216,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'reddit', name: 'Reddit Pixel', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^www\.redditstatic\.com$/, path: /^\/ads\// }, { host: /^(alb|pixel-config)\.reddit\.com$/ }],
-    cookies: [/^_rdt_uuid$/, /^_rdt_cid$/],
+    cookies: cookiePatterns('reddit'),
     idFrom: (u) => (u.hostname === 'alb.reddit.com' ? u.searchParams.get('id') : null),
     csp: { 'script-src': ['www.redditstatic.com'], 'connect-src': ['alb.reddit.com', 'pixel-config.reddit.com'], 'img-src': ['alb.reddit.com'] },
     impact: 'Reddit Ads cannot attribute conversions.',
@@ -187,7 +225,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     id: 'microsoft-ads', name: 'Microsoft Advertising (UET)', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^bat\.bing\.com$/ }],
     // MUID alone does not show UET: Clarity and Bing set it too.
-    cookies: [/^_uetsid$/, /^_uetvid$/],
+    cookies: cookiePatterns('microsoft-ads'),
     idFrom: (u) => u.searchParams.get('ti'),
     csp: { 'script-src': ['bat.bing.com'], 'connect-src': ['bat.bing.com'], 'img-src': ['bat.bing.com'] },
     impact: 'Microsoft Advertising cannot attribute conversions.',
@@ -196,7 +234,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     id: 'clarity', name: 'Microsoft Clarity', category: 'analytics', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)clarity\.ms$/ }],
     // ANONCHK, SM, MR: Microsoft cookies the Clarity docs list. MUID is shared with Bing and UET, so it stays unattributed.
-    cookies: [/^_clck$/, /^_clsk$/, /^CLID$/, /^ANONCHK$/, /^SM$/, /^MR$/],
+    cookies: cookiePatterns('clarity'),
     idFrom: (u) => u.pathname.match(/^\/tag\/(\w+)/)?.[1] ?? null,
     csp: { 'script-src': ['*.clarity.ms'], 'connect-src': ['*.clarity.ms'], 'img-src': ['*.clarity.ms'] },
     impact: 'Clarity records no sessions or heatmaps.',
@@ -206,7 +244,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     // Verified 2026-10-13 against www.pretec.se: requests to cdn.extellio.com; cookies extellio_id.* and extellio_ses.*.
     id: 'extellio', name: 'Extellio', category: 'analytics', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)extellio\.com$/ }],
-    cookies: [/^_?extellio/i],
+    cookies: cookiePatterns('extellio'),
     csp: { 'script-src': ['*.extellio.com'], 'connect-src': ['*.extellio.com'] },
     impact: 'Extellio records no visits.',
   },
@@ -221,7 +259,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     // Akamai's real-user monitoring (boomerang): measures each visitor's page loads, beacons to *.akstat.io.
     id: 'akamai-mpulse', name: 'Akamai mPulse', category: 'analytics', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)go-mpulse\.net$/ }, { host: /(^|\.)akstat\.io$/ }],
-    cookies: [/^RT$/],
+    cookies: cookiePatterns('akamai-mpulse'),
     csp: { 'script-src': ['*.go-mpulse.net'], 'connect-src': ['*.go-mpulse.net', '*.akstat.io'] },
     impact: 'Akamai mPulse records no page-load measurements.',
     note: 'mPulse measures page speed for real visitors and is usually injected by the Akamai CDN, not by GTM, so it is easy to miss. Switch it off in the Akamai property configuration if nobody uses the data, or make it wait for Statistics consent.',
@@ -230,14 +268,14 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'adobe-analytics', name: 'Adobe Analytics', category: 'analytics', googleTag: false,
     requests: [{ host: /\.sc\.omtrdc\.net$/ }, { host: /(^|\.)2o7\.net$/ }],
-    cookies: [/^s_(cc|sq|vi|fid|ecid|tp|ips|plt|lv|lv_s|vnum|invisit|nr\d*|ppvl?)$/, /^gpv(_|$)/],
+    cookies: cookiePatterns('adobe-analytics'),
     csp: { 'script-src': ['assets.adobedtm.com'], 'connect-src': ['*.sc.omtrdc.net', '*.2o7.net'], 'img-src': ['*.sc.omtrdc.net', '*.2o7.net'] },
     impact: 'Adobe Analytics records no visits or conversions from these pages.',
   },
   {
     id: 'adobe-edge', name: 'Adobe Experience Platform Web SDK', category: 'analytics', googleTag: false,
     requests: [{ host: /(^|\.)data\.adobedc\.net$/ }, { host: /^edge\.adobedc\.net$/ }],
-    cookies: [/^kndctr_/],
+    cookies: cookiePatterns('adobe-edge'),
     csp: { 'connect-src': ['*.data.adobedc.net', 'edge.adobedc.net'] },
     impact: 'Adobe Experience Platform receives no events, so Analytics, Target and audiences fed by the Web SDK get no data.',
   },
@@ -245,14 +283,14 @@ export const TRACKING_VENDORS: Vendor[] = [
     // The visitor ID shared by Adobe products. The ID service fetches it from dpm.demdex.net/id; other demdex calls are Audience Manager.
     id: 'adobe-ecid', name: 'Adobe Experience Cloud ID', category: 'analytics', googleTag: false,
     requests: [{ host: /^dpm\.demdex\.net$/, path: /^\/id$/ }],
-    cookies: [/^AMCVS?_/],
+    cookies: cookiePatterns('adobe-ecid'),
     csp: { 'connect-src': ['*.demdex.net'] },
     impact: 'Adobe tools cannot recognise returning visitors across Adobe products.',
   },
   {
     id: 'adobe-target', name: 'Adobe Target', category: 'marketing', googleTag: false,
     requests: [{ host: /\.tt\.omtrdc\.net$/ }],
-    cookies: [/^mbox$/, /^at_check$/, /^mboxEdgeCluster$/],
+    cookies: cookiePatterns('adobe-target'),
     csp: { 'connect-src': ['*.tt.omtrdc.net'] },
     impact: 'Adobe Target shows no personalised content or A/B test variants.',
     note: 'Adobe Target personalises content and runs A/B tests per visitor. It usually loads through Adobe Tags (Launch): make the Target rule wait for consent there.',
@@ -260,21 +298,21 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'adobe-audience-manager', name: 'Adobe Audience Manager', category: 'marketing', googleTag: false,
     requests: [{ host: /(^|\.)demdex\.net$/ }, { host: /(^|\.)everesttech\.net$/ }],
-    cookies: [/^demdex$/, /^dpm$/, /^dextp$/, /^dst$/, /^aam_uuid$/],
+    cookies: cookiePatterns('adobe-audience-manager'),
     csp: { 'connect-src': ['*.demdex.net'], 'img-src': ['*.demdex.net', '*.everesttech.net'], 'frame-src': ['*.demdex.net'] },
     impact: 'Adobe Audience Manager cannot build or sync advertising audiences.',
   },
   {
     id: 'contentsquare', name: 'Contentsquare', category: 'analytics', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)contentsquare\.(net|com)$/ }],
-    cookies: [/^_cs_/],
+    cookies: cookiePatterns('contentsquare'),
     csp: { 'script-src': ['t.contentsquare.net'], 'connect-src': ['*.contentsquare.net'] },
     impact: 'Contentsquare records no sessions or heatmaps.',
   },
   {
     id: 'hotjar', name: 'Hotjar', category: 'analytics', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)hotjar\.(com|io)$/ }],
-    cookies: [/^_hj/],
+    cookies: cookiePatterns('hotjar'),
     csp: { 'script-src': ['*.hotjar.com'], 'connect-src': ['*.hotjar.com', '*.hotjar.io', 'wss://*.hotjar.com'], 'img-src': ['*.hotjar.com'] },
     impact: 'Hotjar records no sessions, heatmaps or surveys.',
   },
@@ -282,7 +320,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     // Optimizely Web Experimentation: the project snippet (cdn.optimizely.com/js/<project id>.js) is rebuilt on every publish.
     id: 'optimizely', name: 'Optimizely Web Experimentation', category: 'analytics', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)optimizely\.com$/ }],
-    cookies: [/^optimizely/],
+    cookies: cookiePatterns('optimizely'),
     idFrom: (u) => (u.hostname === 'cdn.optimizely.com' ? u.pathname.match(/^\/js\/(\d+)\.js/)?.[1] ?? null : null),
     csp: { 'script-src': ['cdn.optimizely.com'], 'connect-src': ['logx.optimizely.com', '*.optimizely.com'] },
     impact: 'Optimizely runs no experiments or personalisation, so visitors see the original page.',
@@ -294,7 +332,7 @@ export const TRACKING_VENDORS: Vendor[] = [
       { host: /\.supabase\.co$/, path: /^\/functions\/v1\/(track-event|track-navigation|visitor-identification|link-click-counter|track-web-vitals|ai-bot-tracker|record-conversion|pixel-tracking)/ },
       { host: ANY, path: /\/(cortiq|spa-tracking)(\.min)?\.js$/ },
     ],
-    cookies: [/^cortiq_/, /^heatmap_/],
+    cookies: cookiePatterns('cortiq'),
     csp: { 'connect-src': ['*.supabase.co'] },
     impact: 'CortIQ records no visits.',
     sriNote: 'CortIQ\'s install snippet has a pinned option that loads a versioned copy with integrity and crossorigin already set.',
@@ -303,7 +341,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'leadfeeder', name: 'Leadfeeder (Dealfront)', category: 'marketing', googleTag: false, sriPossible: false, identifiesVisitors: true,
     requests: [{ host: /(^|\.)lfeeder\.com$/ }],
-    cookies: [/^_lfa/],
+    cookies: cookiePatterns('leadfeeder'),
     csp: { 'script-src': ['sc.lfeeder.com'], 'connect-src': ['*.lfeeder.com'] },
     impact: 'Leadfeeder cannot identify visiting companies.',
   },
@@ -311,7 +349,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     id: 'zoominfo', name: 'ZoomInfo WebSights', category: 'marketing', googleTag: false, sriPossible: false, identifiesVisitors: true,
     // Clickagy is ZoomInfo's intent data service; zi-tag.js loads it (seen 2026-11-12 on xensam.com).
     requests: [{ host: /(^|\.)zi-scripts\.com$|(^|\.)zoominfo\.com$|(^|\.)clickagy\.com$/ }],
-    cookies: [/^_zitok$/],
+    cookies: cookiePatterns('zoominfo'),
     csp: { 'script-src': ['js.zi-scripts.com', 'ws-assets.zoominfo.com', 'tags.clickagy.com'], 'connect-src': ['*.zoominfo.com', '*.zi-scripts.com', '*.clickagy.com'] },
     impact: 'ZoomInfo cannot identify visiting companies.',
   },
@@ -325,7 +363,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'inzynk', name: 'Inzynk', category: 'marketing', googleTag: false, sriPossible: false, identifiesVisitors: true,
     requests: [{ host: /(^|\.)inzynk\.io$/ }],
-    cookies: [/^izcid$/, /^iztid$/],
+    cookies: cookiePatterns('inzynk'),
     csp: { 'script-src': ['tags.inzynk.io'], 'connect-src': ['*.inzynk.io'] },
     impact: 'Inzynk cannot identify visiting companies.',
   },
@@ -352,35 +390,35 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'tiktok-pixel', name: 'TikTok Pixel', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^analytics\.tiktok\.com$/ }],
-    cookies: [/^_ttp$/],
+    cookies: cookiePatterns('tiktok-pixel'),
     csp: { 'script-src': ['analytics.tiktok.com'], 'connect-src': ['analytics.tiktok.com'] },
     impact: 'TikTok Ads receives no page views or conversions.',
   },
   {
     id: 'pinterest-pixel', name: 'Pinterest Tag', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^s\.pinimg\.com$/, path: /^\/ct\// }, { host: /^ct\.pinterest\.com$/ }],
-    cookies: [/^_pin_unauth$/, /^_epik$/],
+    cookies: cookiePatterns('pinterest-pixel'),
     csp: { 'script-src': ['s.pinimg.com'], 'connect-src': ['ct.pinterest.com'], 'img-src': ['ct.pinterest.com'] },
     impact: 'Pinterest Ads receives no page views or conversions.',
   },
   {
     id: 'snap-pixel', name: 'Snap Pixel', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^sc-static\.net$/ }, { host: /^tr\.snapchat\.com$/ }],
-    cookies: [/^_scid/],
+    cookies: cookiePatterns('snap-pixel'),
     csp: { 'script-src': ['sc-static.net'], 'connect-src': ['tr.snapchat.com'], 'img-src': ['tr.snapchat.com'] },
     impact: 'Snapchat Ads receives no page views or conversions.',
   },
   {
     id: 'x-pixel', name: 'X (Twitter) Pixel', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /^static\.ads-twitter\.com$/ }, { host: /^analytics\.twitter\.com$/ }],
-    cookies: [/^personalization_id$/],
+    cookies: cookiePatterns('x-pixel'),
     csp: { 'script-src': ['static.ads-twitter.com'], 'connect-src': ['analytics.twitter.com'], 'img-src': ['analytics.twitter.com', 't.co'] },
     impact: 'X Ads receives no page views or conversions.',
   },
   {
     id: 'criteo', name: 'Criteo OneTag', category: 'marketing', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)criteo\.(com|net)$/ }],
-    cookies: [/^cto_/],
+    cookies: cookiePatterns('criteo'),
     csp: { 'script-src': ['dynamic.criteo.com', 'static.criteo.net'], 'connect-src': ['*.criteo.com'], 'img-src': ['*.criteo.com'] },
     impact: 'Criteo receives no product views or sales for retargeting.',
   },
@@ -401,7 +439,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'vwo', name: 'VWO', category: 'analytics', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)visualwebsiteoptimizer\.com$|(^|\.)wingify\.net$/ }],
-    cookies: [/^_vwo/, /^_vis_opt/],
+    cookies: cookiePatterns('vwo'),
     csp: { 'script-src': ['dev.visualwebsiteoptimizer.com'], 'connect-src': ['*.visualwebsiteoptimizer.com', '*.wingify.net'] },
     impact: 'VWO runs no experiments, so visitors see the original page.',
   },
@@ -417,7 +455,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: '1mind', name: '1mind', category: 'preferences', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)1mind\.com$/ }],
-    cookies: [/^om_user_token$/],
+    cookies: cookiePatterns('1mind'),
     csp: { 'script-src': ['launcher.1mind.com'], 'connect-src': ['*.1mind.com'], 'frame-src': ['*.1mind.com'] },
     impact: 'The 1mind AI assistant does not appear.',
     verify: 'An AI sales assistant is functional when a visitor talks to it, but it processes what visitors type and may identify or track them before anyone uses it.',
@@ -450,7 +488,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     // The player keeps a visitor record in localStorage under "wistia" (loads, plays, email) and reports views to Wistia.
     id: 'wistia', name: 'Wistia video', category: 'preferences', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)wistia\.(com|net|io)$/ }],
-    cookies: [/^wistia$/],
+    cookies: cookiePatterns('wistia'),
     csp: { 'script-src': ['fast.wistia.com', 'fast.wistia.net'], 'frame-src': ['fast.wistia.net'], 'connect-src': ['*.wistia.com', '*.wistia.net'] },
     impact: 'Embedded Wistia videos do not play.',
     verify: `${embedNote('Wistia video', 'Wistia')} The Wistia player keeps a visitor record in local storage and reports viewing statistics to Wistia; Wistia documents privacy mode and Wistia.consent(false), which stop visitor tracking until consent.`,
@@ -499,7 +537,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'vimeo', name: 'Vimeo embed', category: 'preferences', googleTag: false, sriPossible: false,
     requests: [{ host: /^player\.vimeo\.com$/ }, { host: /(^|\.)vimeocdn\.com$/ }],
-    cookies: [/^vuid$/],
+    cookies: cookiePatterns('vimeo'),
     csp: { 'frame-src': ['player.vimeo.com'] },
     impact: 'Embedded Vimeo videos do not play.',
     verify: `${embedNote('Vimeo video', 'Vimeo')} Vimeo documents a dnt=1 player parameter that stops the player tracking session data, including cookies.`,
@@ -541,28 +579,28 @@ export const TRACKING_VENDORS: Vendor[] = [
   {
     id: 'cookieyes', kind: 'cmp', name: 'CookieYes', category: 'necessary', googleTag: false, sriPossible: false,
     requests: [{ host: /^(cdn-cookieyes\.com|log\.cookieyes\.com|directory\.cookieyes\.com)$/ }],
-    cookies: [/^cookieyes-consent$/],
+    cookies: cookiePatterns('cookieyes'),
     csp: { 'script-src': ['cdn-cookieyes.com'], 'connect-src': ['log.cookieyes.com', 'directory.cookieyes.com'] },
     impact: 'The cookie banner does not appear, so consent cannot be collected.',
   },
   {
     id: 'cookiebot', kind: 'cmp', name: 'Cookiebot', category: 'necessary', googleTag: false, sriPossible: false,
     requests: [{ host: /^(consent|consentcdn|imgsct)\.cookiebot\.com$/ }],
-    cookies: [/^CookieConsent$/],
+    cookies: cookiePatterns('cookiebot'),
     csp: { 'script-src': ['consent.cookiebot.com', 'consentcdn.cookiebot.com'], 'connect-src': ['consentcdn.cookiebot.com'], 'img-src': ['imgsct.cookiebot.com'] },
     impact: 'The cookie banner does not appear, so consent cannot be collected.',
   },
   {
     id: 'onetrust', kind: 'cmp', name: 'OneTrust', category: 'necessary', googleTag: false, sriPossible: false,
     requests: [{ host: /^(cdn\.cookielaw\.org|geolocation\.onetrust\.com|cdn-ukwest\.onetrust\.com)$/ }],
-    cookies: [/^OptanonConsent$/, /^OptanonAlertBoxClosed$/],
+    cookies: cookiePatterns('onetrust'),
     csp: { 'script-src': ['cdn.cookielaw.org'], 'connect-src': ['geolocation.onetrust.com', 'cdn.cookielaw.org'] },
     impact: 'The cookie banner does not appear, so consent cannot be collected.',
   },
   {
     id: 'complianz', kind: 'cmp', name: 'Complianz', category: 'necessary', googleTag: false,
     requests: [{ host: ANY, path: /\/wp-content\/plugins\/complianz/ }],
-    cookies: [/^cmplz_/],
+    cookies: cookiePatterns('complianz'),
     csp: {},
     impact: 'The cookie banner does not appear, so consent cannot be collected.',
   },
@@ -571,21 +609,21 @@ export const TRACKING_VENDORS: Vendor[] = [
     // requests to /Admin/Public/CookieOptInLevelConfig.
     id: 'dynamicweb', kind: 'cmp', name: 'Dynamicweb cookie consent', category: 'necessary', googleTag: false,
     requests: [{ host: ANY, path: /\/Admin\/Public\/CookieOptInLevelConfig/ }],
-    cookies: [/^Dynamicweb\.CookieOptInLevel$/],
+    cookies: cookiePatterns('dynamicweb'),
     csp: {},
     impact: 'The cookie banner does not appear, so consent cannot be collected.',
   },
   {
     id: 'usercentrics', kind: 'cmp', name: 'Usercentrics', category: 'necessary', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)usercentrics\.eu$/ }],
-    cookies: [/^uc_/],
+    cookies: cookiePatterns('usercentrics'),
     csp: { 'script-src': ['web.cmp.usercentrics.eu', 'app.usercentrics.eu'], 'connect-src': ['*.usercentrics.eu'] },
     impact: 'The cookie banner does not appear, so consent cannot be collected.',
   },
   {
     id: 'cookie-information', kind: 'cmp', name: 'Cookie Information', category: 'necessary', googleTag: false, sriPossible: false,
     requests: [{ host: /(^|\.)cookieinformation\.com$/ }],
-    cookies: [/^CookieInformationConsent$/],
+    cookies: cookiePatterns('cookie-information'),
     csp: { 'script-src': ['policy.app.cookieinformation.com'], 'connect-src': ['*.cookieinformation.com'] },
     impact: 'The cookie banner does not appear, so consent cannot be collected.',
   },
@@ -599,7 +637,7 @@ export const TRACKING_VENDORS: Vendor[] = [
     id: 'recaptcha', kind: 'infrastructure', name: 'Google reCAPTCHA', category: 'necessary', googleTag: false, sriPossible: false,
     // Also served from google.com without www (seen 2026-11-12 on xensam.com). rc::a–rc::f: the challenge's own
     // storage in its frame.
-    requests: [{ host: /^(www\.)?(google|gstatic)\.com$/, path: /^\/recaptcha\// }], cookies: [/^_GRECAPTCHA$/, /^rc::[a-f]/],
+    requests: [{ host: /^(www\.)?(google|gstatic)\.com$/, path: /^\/recaptcha\// }], cookies: cookiePatterns('recaptcha'),
     // Google's documented reCAPTCHA CSP: the script loads from both hosts and the challenge runs in an iframe.
     csp: { 'script-src': ['www.google.com', 'www.gstatic.com'], 'frame-src': ['www.google.com', 'recaptcha.google.com'] },
     impact: 'Forms protected by reCAPTCHA cannot be submitted.',
@@ -642,14 +680,27 @@ export const TRACKING_VENDORS: Vendor[] = [
   },
 ];
 
-// Copied from cookie-scanner's database: cookies with no vendor above.
-const FALLBACK_COOKIES: [RegExp, ConsentCategory][] = [
-  [/^wordpress_/, 'necessary'], [/^wp-settings-/, 'necessary'], [/^PHPSESSID$/, 'necessary'],
-  [/^cookieconsent_status$/, 'preferences'], [/^heatmap_consent$/, 'preferences'],
-];
-
 const byId = new Map(TRACKING_VENDORS.map((v) => [v.id, v]));
 export const vendorById = (id: string): Vendor | undefined => byId.get(id);
+
+/** Privacy facts for a vendor: UNKNOWN_PRIVACY when none are recorded, null for an id that is not a vendor. */
+export function vendorPrivacy(id: string): VendorPrivacy | null {
+  const v = byId.get(id);
+  return v ? v.privacy ?? UNKNOWN_PRIVACY : null;
+}
+
+/** Purposes the vendor documents for received IP addresses on that date (YYYY-MM-DD) in that market. A conditional
+ *  entry counts only when the caller knows its condition holds (`met`); an unknown condition is left out here and is
+ *  the caller's open question (read `condition` from vendorPrivacy). */
+export function ipProcessingPurposes(vendorId: string, date: string, market: Market, met: readonly IpCondition[] = []): Purpose[] {
+  const out = new Set<Purpose>();
+  for (const ip of vendorPrivacy(vendorId)?.ipProcessing ?? []) {
+    if (date < ip.from || (ip.markets && !ip.markets.includes(market))) continue;
+    if (ip.condition && !met.includes(ip.condition)) continue;
+    for (const p of ip.purposes) out.add(p);
+  }
+  return [...out];
+}
 
 export function vendorForUrl(raw: string): Vendor | null {
   let u: URL;
@@ -692,10 +743,6 @@ export function isGoogleHost(raw: string): boolean {
 
 export function vendorForName(name: string): Vendor | null {
   return TRACKING_VENDORS.find((v) => v.cookies.some((re) => re.test(name))) ?? null;
-}
-
-export function cookieCategory(name: string): ConsentCategory | null {
-  return vendorForName(name)?.category ?? FALLBACK_COOKIES.find(([re]) => re.test(name))?.[1] ?? null;
 }
 
 export function extractVendorIds(urls: string[]): Map<string, Set<string>> {
