@@ -97,3 +97,16 @@ test('sharing purposes carry the GPC floor as a standing constraint', () => {
   assert.equal(r.status, 'opportunity');
   assert.deepEqual(r.floors, ['floor.gpc_sharing']);
 });
+
+test('Final review 3: a rule that does not cover the case is never room; unknown method is not_verified', () => {
+  assert.deepEqual(room({ input: { market: 'eu' } }), { status: 'no_room', reason: 'not_applicable' });
+  assert.deepEqual(room({ input: { purpose: 'conversion' } }), { status: 'no_room', reason: 'not_applicable' });
+  assert.deepEqual(room({ rule: { effectiveFrom: '2030-01-01' } }), { status: 'no_room', reason: 'not_applicable' });
+  assert.deepEqual(room({}, { profile: { us_ccpa: 'no' } }), { status: 'no_room', reason: 'not_applicable' });
+  assert.deepEqual(room({ input: { technique: { storage: 'persistent', identifiers: 'cross_site' } } }), { status: 'no_room', reason: 'not_applicable' });
+  assert.deepEqual(room({ rule: { methods: ['ip_address'] }, input: { method: 'cookie_or_storage' } }), { status: 'no_room', reason: 'not_applicable' });
+  assert.equal(room({ rule: { methods: ['ip_address'] }, input: { method: 'ip_address' } }).status, 'opportunity');
+  const unknown = room({ rule: { methods: ['ip_address'] } });
+  assert.equal(unknown.status, 'possible_room');
+  assert.deepEqual(why(unknown), ['method:not_verified']);
+});

@@ -6,6 +6,7 @@ import { OUTCOME_RANK, PRODUCTION_STATUSES } from './types.ts';
 import type { Answer, Market, Purpose, Rule, Technique } from './types.ts';
 import type { Method } from './methods.ts';
 import { BASELINE, SHARING_PURPOSES } from './baseline.ts';
+import { covers } from './decide.ts';
 
 export const ASSESSMENT_KINDS = ['lia', 'dpia', 'tia'] as const;
 export type AssessmentKind = typeof ASSESSMENT_KINDS[number];
@@ -53,7 +54,7 @@ export interface Missing { precondition: string; why: 'unmet' | 'not_verified' |
 export type Room =
   | { status: 'opportunity'; floors: string[] }
   | { status: 'possible_room'; missing: Missing[]; floors: string[] }
-  | { status: 'no_room'; reason: 'not_looser' | 'tighten' | 'floor.eu_cross_site' };
+  | { status: 'no_room'; reason: 'not_applicable' | 'not_looser' | 'tighten' | 'floor.eu_cross_site' };
 export interface RoomInput {
   rule: Rule; market: Market; purpose: Purpose; method?: Method; technique: Technique; tighten?: string;
   facts: PreconditionFacts; now?: Date;
@@ -112,8 +113,16 @@ export function assessRoom(input: RoomInput): Room {
   if (market === 'eu' && input.technique.identifiers === 'cross_site' && OUTCOME_RANK[rule.outcome] < OUTCOME_RANK.needs_opt_in) {
     return { status: 'no_room', reason: 'floor.eu_cross_site' };
   }
+  // After tighten and floors, the rule must cover the case: market, purpose, technique, a named method it lists, its
+  // date, and a law the profile does not rule out. An unknown method is a missing fact below, never a match.
+  if (!rule.markets.includes(market) || !rule.purposes.includes(purpose) || !covers(rule, input.technique)
+    || (rule.methods && input.method !== undefined && !rule.methods.includes(input.method))
+    || !(Date.parse(rule.effectiveFrom) <= now) || (rule.law && input.facts.profile[rule.law] === 'no')) {
+    return { status: 'no_room', reason: 'not_applicable' };
+  }
   const floors = SHARING_PURPOSES.has(purpose) ? ['floor.gpc_sharing'] : [];
   const missing: Missing[] = [];
+  if (rule.methods && input.method === undefined) missing.push({ precondition: 'method', why: 'not_verified' });
   if (!PRODUCTION_STATUSES.includes(rule.status)) missing.push({ precondition: 'rule_approved', why: 'unmet' });
   for (const raw of rule.preconditions ?? []) {
     const p = parsePrecondition(raw);
