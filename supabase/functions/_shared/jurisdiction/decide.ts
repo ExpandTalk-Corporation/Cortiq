@@ -2,6 +2,7 @@
 // Spec 2026-11-18 ADR-1 A+: rules decide, the customer can only tighten, untrusted input fails closed.
 import { IDENT_RANK, OUTCOME_RANK, PRODUCTION_STATUSES, STORAGE_RANK } from './types.ts';
 import type { CustomerProfile, Decision, DecideInput, Fallback, Market, Outcome, Rule, Technique, Visitor } from './types.ts';
+import type { Method } from './methods.ts';
 import { marketOf, STRICTEST_DEFAULT } from './markets.ts';
 import { BASELINE, CATEGORY, SHARING_PURPOSES } from './baseline.ts';
 import { PACK, usable } from './packs.ts';
@@ -12,6 +13,12 @@ const ruleKey = (r: Rule) => `${r.id}@${r.version}`;
 
 export const covers = (rule: Rule, t: Technique): boolean =>
   STORAGE_RANK[t.storage] <= STORAGE_RANK[rule.technique.storage] && IDENT_RANK[t.identifiers] <= IDENT_RANK[rule.technique.identifiers];
+
+// A method-scoped rule applies only when the caller names that method: an unknown method must not pick up a looser
+// method-specific rule (fail closed). Rules without methods cover every method. marketOutcome() still lets a stricter
+// method-scoped fixed rule tighten when the method is unknown.
+export const methodMatches = (rule: Rule, method: Method | undefined): boolean =>
+  !rule.methods || (method !== undefined && rule.methods.includes(method));
 
 const lawApplies = (rule: Rule, customer: CustomerProfile | null): boolean =>
   !rule.law || !customer || customer.appliesLaws[rule.law] !== 'no';
@@ -39,8 +46,9 @@ export function marketsFor(visitor: Visitor, customer: CustomerProfile | null): 
 
 function marketOutcome(market: Market, input: DecideInput, now: number): { outcome: Outcome; ruleId: string } {
   const pack = input.pack ?? PACK;
-  const candidates = pack.rules.filter((r) => r.markets.includes(market) && r.purposes.includes(input.purpose)
+  const inScope = pack.rules.filter((r) => (r.kind ?? 'law') === 'law' && r.markets.includes(market) && r.purposes.includes(input.purpose)
     && covers(r, input.technique) && lawApplies(r, input.customer) && Date.parse(r.effectiveFrom) <= now);
+  const candidates = inScope.filter((r) => methodMatches(r, input.method));
   let outcome: Outcome = BASELINE[input.purpose];
   let ruleId = `baseline.${input.purpose}`;
   const fixed = candidates.filter((r) => !r.relaxable && usable(r, !!input.testSite));
@@ -54,6 +62,14 @@ function marketOutcome(market: Market, input: DecideInput, now: number): { outco
   if (relaxed.length) {
     const loosest = relaxed.reduce((a, b) => (OUTCOME_RANK[b.outcome] < OUTCOME_RANK[a.outcome] ? b : a));
     outcome = loosest.outcome; ruleId = ruleKey(loosest);
+  }
+  // Unknown method: a method-scoped fixed rule can only tighten (fail closed), after any relaxing so none undoes it.
+  if (input.method === undefined) {
+    const scoped = inScope.filter((r) => r.methods && !r.relaxable && usable(r, !!input.testSite) && OUTCOME_RANK[r.outcome] > OUTCOME_RANK[outcome]);
+    if (scoped.length) {
+      const strictest = scoped.reduce((a, b) => (OUTCOME_RANK[b.outcome] > OUTCOME_RANK[a.outcome] ? b : a));
+      outcome = strictest.outcome; ruleId = ruleKey(strictest);
+    }
   }
   // Hard floor: cross-site identifiers in the EU always need opt-in.
   if (market === 'eu' && input.technique.identifiers === 'cross_site' && OUTCOME_RANK[outcome] < OUTCOME_RANK.needs_opt_in) {

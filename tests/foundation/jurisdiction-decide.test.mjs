@@ -98,3 +98,49 @@ test('law answers: "no" excludes a law-bound rule, "dont_know" keeps it', () => 
   assert.equal(run({ ...base, customer: profile(['us_ca'], { us_ccpa: 'dont_know' }) }).outcome, 'blocked');
   assert.equal(run({ ...base, customer: profile(['us_ca'], {}) }).reason, 'rule_blocked');
 });
+
+import { methodMatches } from '../../supabase/functions/_shared/jurisdiction/decide.ts';
+
+const mRule = (over) => ({
+  id: 'test.method', version: 1, markets: ['eu'], purposes: ['statistics'], technique: { storage: 'persistent', identifiers: 'cross_site' },
+  outcome: 'allowed_unless_opt_out', status: 'approved_internal', law: null, relaxable: false, requiredLegalBasis: null,
+  sources: [{ title: 't', ref: 'r', checked: '2026-12-03' }], uncertainties: ['u'], assessment: 'Hypothesis: test.',
+  effectiveFrom: '2026-01-01', approval: { approvedBy: 'x', approvedAt: '2026-12-01', reviewDue: '2027-02-01' }, ...over,
+});
+const mInput = (over) => ({
+  visitor: { country: 'SE', region: null, geoSource: 'ip' }, customer: { establishment: 'SE', markets: ['eu'], appliesLaws: {} },
+  purpose: 'statistics', signals: { consent: { analytics: null, marketing: null }, evidence: 'none', gpc: false },
+  technique: { storage: 'none', identifiers: 'none' }, exceptions: [], ...over,
+});
+
+test('methodMatches: no methods = every method; scoped rule only for a named, listed method', () => {
+  assert.equal(methodMatches(mRule({}), undefined), true);
+  assert.equal(methodMatches(mRule({}), 'ip_address'), true);
+  assert.equal(methodMatches(mRule({ methods: ['ip_address'] }), 'ip_address'), true);
+  assert.equal(methodMatches(mRule({ methods: ['ip_address'] }), 'cookie_or_storage'), false);
+  assert.equal(methodMatches(mRule({ methods: ['ip_address'] }), undefined), false);
+});
+
+test('Review focus 1: an unknown method never picks up a looser method-scoped law rule (fail closed to baseline)', () => {
+  const pack = { version: 't', rules: [mRule({ methods: ['ip_address'] })] };
+  assert.equal(decide(mInput({ pack })).outcome, 'needs_opt_in');
+  assert.equal(decide(mInput({ pack })).ruleIds[0], 'baseline.statistics');
+  assert.equal(decide(mInput({ pack, method: 'ip_address' })).outcome, 'allowed_unless_opt_out');
+  assert.equal(decide(mInput({ pack, method: 'cookie_or_storage' })).outcome, 'needs_opt_in');
+});
+
+test('law layer ignores vendor_terms rules even in a mixed pack', () => {
+  const pack = { version: 't', rules: [mRule({ kind: 'vendor_terms', vendor: 'google', outcome: 'blocked' })] };
+  assert.equal(decide(mInput({ pack })).outcome, 'needs_opt_in');
+});
+
+test('Final review 1: unknown method still picks up a stricter method-scoped fixed rule (only tightens)', () => {
+  const pack = { version: 't', rules: [
+    mRule({ id: 'test.loose', markets: ['us_ca'], outcome: 'allowed_unless_opt_out' }),
+    mRule({ id: 'test.strict.ip', markets: ['us_ca'], outcome: 'blocked', methods: ['ip_address'] }),
+  ] };
+  const ca = (over) => decide(mInput({ visitor: { country: 'US', region: 'CA', geoSource: 'ip' }, customer: { establishment: 'US', markets: ['us_ca'], appliesLaws: {} }, pack, ...over }));
+  assert.equal(ca({ method: 'ip_address' }).outcome, 'blocked');
+  assert.equal(ca({}).outcome, 'blocked');
+  assert.equal(ca({ method: 'cookie_or_storage' }).outcome, 'allowed_unless_opt_out');
+});
