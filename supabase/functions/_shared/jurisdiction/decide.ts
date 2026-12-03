@@ -2,6 +2,7 @@
 // Spec 2026-11-18 ADR-1 A+: rules decide, the customer can only tighten, untrusted input fails closed.
 import { IDENT_RANK, OUTCOME_RANK, PRODUCTION_STATUSES, STORAGE_RANK } from './types.ts';
 import type { CustomerProfile, Decision, DecideInput, Fallback, Market, Outcome, Rule, Technique, Visitor } from './types.ts';
+import type { Method } from './methods.ts';
 import { marketOf, STRICTEST_DEFAULT } from './markets.ts';
 import { BASELINE, CATEGORY, SHARING_PURPOSES } from './baseline.ts';
 import { PACK, usable } from './packs.ts';
@@ -12,6 +13,11 @@ const ruleKey = (r: Rule) => `${r.id}@${r.version}`;
 
 export const covers = (rule: Rule, t: Technique): boolean =>
   STORAGE_RANK[t.storage] <= STORAGE_RANK[rule.technique.storage] && IDENT_RANK[t.identifiers] <= IDENT_RANK[rule.technique.identifiers];
+
+// A method-scoped rule applies only when the caller names that method: an unknown method must not pick up a looser
+// method-specific rule (fail closed). Rules without methods cover every method.
+export const methodMatches = (rule: Rule, method: Method | undefined): boolean =>
+  !rule.methods || (method !== undefined && rule.methods.includes(method));
 
 const lawApplies = (rule: Rule, customer: CustomerProfile | null): boolean =>
   !rule.law || !customer || customer.appliesLaws[rule.law] !== 'no';
@@ -39,8 +45,8 @@ export function marketsFor(visitor: Visitor, customer: CustomerProfile | null): 
 
 function marketOutcome(market: Market, input: DecideInput, now: number): { outcome: Outcome; ruleId: string } {
   const pack = input.pack ?? PACK;
-  const candidates = pack.rules.filter((r) => r.markets.includes(market) && r.purposes.includes(input.purpose)
-    && covers(r, input.technique) && lawApplies(r, input.customer) && Date.parse(r.effectiveFrom) <= now);
+  const candidates = pack.rules.filter((r) => (r.kind ?? 'law') === 'law' && r.markets.includes(market) && r.purposes.includes(input.purpose)
+    && covers(r, input.technique) && methodMatches(r, input.method) && lawApplies(r, input.customer) && Date.parse(r.effectiveFrom) <= now);
   let outcome: Outcome = BASELINE[input.purpose];
   let ruleId = `baseline.${input.purpose}`;
   const fixed = candidates.filter((r) => !r.relaxable && usable(r, !!input.testSite));
