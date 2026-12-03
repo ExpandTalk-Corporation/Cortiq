@@ -9,23 +9,23 @@ export interface PolicyTerm { id: string; en: readonly string[]; sv: readonly st
 export type PolicyLang = 'en' | 'sv' | 'other';
 
 export const POLICY_TERMS: readonly PolicyTerm[] = [
-  { id: 'controller.identity', en: ['data controller', 'controller of your personal data'], sv: ['personuppgiftsansvarig', 'personuppgiftsansvarige'] },
+  { id: 'controller.identity', en: ['data controller', 'controller of your personal data'], sv: ['personuppgiftsansvarig', 'personuppgiftsansvarige', 'personuppgiftsansvariga'] },
   { id: 'controller.contact', en: ['contact us', 'contact details'], sv: ['kontakta oss', 'kontaktuppgifter'] },
   { id: 'dpo.contact', en: ['data protection officer'], sv: ['dataskyddsombud', 'dataskyddsombudet'] },
-  { id: 'purpose.processing', en: ['purpose', 'purposes'], sv: ['ändamål', 'ändamålet', 'syfte', 'syftet'], weak: ['purpose', 'syfte', 'syftet'] },
+  { id: 'purpose.processing', en: ['purpose', 'purposes'], sv: ['ändamål', 'ändamålet', 'ändamålen', 'syfte', 'syftet', 'syftena'], weak: ['purpose', 'syfte', 'syftet', 'syftena'] },
   { id: 'purpose.statistics', en: ['statistics', 'analytics'], sv: ['statistik', 'analys'] },
   { id: 'purpose.marketing', en: ['marketing', 'advertising'], sv: ['marknadsföring', 'annonsering', 'reklam'] },
-  { id: 'legal_basis.consent', en: ['consent'], sv: ['samtycke'] },
+  { id: 'legal_basis.consent', en: ['consent'], sv: ['samtycke', 'samtycket'] },
   { id: 'legal_basis.legitimate_interest', en: ['legitimate interest', 'legitimate interests'], sv: ['berättigat intresse', 'berättigade intressen'] },
   { id: 'legal_basis.contract', en: ['performance of a contract'], sv: ['fullgöra avtal', 'fullgörande av avtal'] },
   { id: 'legal_basis.legal_obligation', en: ['legal obligation'], sv: ['rättslig förpliktelse'] },
   { id: 'legitimate_interest.balancing', en: ['balancing test', 'legitimate interests assessment'], sv: ['intresseavvägning'] },
   { id: 'data_category.personal_data', en: ['personal data', 'categories of personal data'], sv: ['personuppgifter', 'kategorier av personuppgifter'], weak: ['personal data', 'personuppgifter'] },
-  { id: 'data_category.ip_address', en: ['ip address'], sv: ['ip adress', 'ip adressen'] },
-  { id: 'data_category.cookie', en: ['cookie', 'cookies'], sv: ['kaka', 'kakor', 'cookie', 'cookies'] },
+  { id: 'data_category.ip_address', en: ['ip address'], sv: ['ip adress', 'ip adressen', 'ip adresser', 'ip adresserna'] },
+  { id: 'data_category.cookie', en: ['cookie', 'cookies'], sv: ['kaka', 'kakan', 'kakor', 'kakorna', 'cookie', 'cookien', 'cookies'] },
   { id: 'recipient.processor', en: ['processor', 'processors', 'recipients'], sv: ['personuppgiftsbiträde', 'personuppgiftsbiträden', 'mottagare'] },
   { id: 'recipient.third_party', en: ['third party', 'third parties'], sv: ['tredje part', 'tredje parter'] },
-  { id: 'transfer.third_country', en: ['third country', 'third countries', 'outside the eu', 'outside the eea'], sv: ['tredjeland', 'utanför eu', 'utanför ees'] },
+  { id: 'transfer.third_country', en: ['third country', 'third countries', 'outside the eu', 'outside the eea'], sv: ['tredjeland', 'tredjeländer', 'tredje land', 'utanför eu', 'utanför ees'] },
   { id: 'transfer.safeguards', en: ['standard contractual clauses', 'adequacy decision', 'data privacy framework'], sv: ['standardavtalsklausuler', 'adekvat skyddsnivå'] },
   { id: 'retention.period', en: ['retention period', 'retain', 'stored for', 'storage period', 'deleted after'], sv: ['lagringstid', 'lagringstiden', 'sparas', 'bevaras', 'raderas efter'], weak: ['retain', 'sparas', 'bevaras'] },
   { id: 'right.access', en: ['right of access', 'access to your personal data'], sv: ['rätt till tillgång', 'registerutdrag'] },
@@ -44,9 +44,9 @@ export const POLICY_TERMS: readonly PolicyTerm[] = [
   { id: 'sale_or_share.ccpa', en: ['sell or share', 'do not sell or share', 'sale of personal information'], sv: [] },
 ];
 
-/** NFKC, lower case, dashes and hyphens → space, collapsed whitespace. */
+/** NFKC, soft hyphens removed, lower case, dashes and hyphens → space, collapsed whitespace. */
 export const normalise = (text: string): string =>
-  text.normalize('NFKC').toLowerCase().replace(/[\u2010-\u2015\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  text.normalize('NFKC').replace(/­/g, '').toLowerCase().replace(/[\u2010-\u2015\-]/g, ' ').replace(/\s+/g, ' ').trim();
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wordRe = (alias: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(normalise(alias))}(?![\\p{L}\\p{N}])`, 'gu');
