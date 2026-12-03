@@ -95,3 +95,12 @@ test('final review: the lifetime tolerance is relative — one day vs two days i
   assert.equal(compareFacts(side('configured', 0), side('observed_test', DAY, chromium)).class, 'configuration_mismatch');
   assert.equal(compareFacts(side('documented', 90 * DAY), side('observed_test', 90 * DAY - 3600, chromium)).class, 'match', 'clock skew still matches');
 });
+
+test('minor 1: two observed facts with a context field on one side only are not comparable (unknown context ≠ conflict)', () => {
+  const rejected = side('observed_test', 30 * DAY, { consent_state: 'rejected' });
+  const unknown = side('observed_traffic', 400 * DAY, {});
+  const c = compareFacts(rejected, unknown);
+  assert.deepEqual([c.class, c.reason], ['not_comparable', 'different_context']);
+  assert.equal(compareFacts(side('observed_test', 30 * DAY, { environment: { browser: 'webkit' } }), side('observed_test', 400 * DAY)).class, 'not_comparable');
+  assert.equal(compareFacts(side('observed_test', 400 * DAY, { market: 'eu' }), side('observed_test', 400 * DAY)).class, 'match', 'equal values still match');
+});
