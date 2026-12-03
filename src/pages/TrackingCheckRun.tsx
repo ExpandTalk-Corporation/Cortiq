@@ -54,7 +54,7 @@ function TrackingCheckRunBody() {
     }
   };
   const copyShare = async () => {
-    const token = r.share_token ?? (await share.mutateAsync(null)).token;
+    const token = r.share_token ?? (await share.mutateAsync(30)).token;
     await navigator.clipboard.writeText(shareUrl(token));
     toast.success('Share link copied');
   };
@@ -88,7 +88,12 @@ function TrackingCheckRunBody() {
             <Button variant="outline" onClick={downloadCsv}><Download className="mr-2 h-4 w-4" aria-hidden />Export CSV</Button>
             <Button variant="outline" onClick={downloadXlsx}><FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />Export Excel</Button>
             <Button variant="outline" onClick={copyShare} disabled={share.isPending}><Link2 className="mr-2 h-4 w-4" aria-hidden />{r.share_token ? 'Copy share link' : 'Create share link'}</Button>
-            {r.share_token && <Button variant="ghost" onClick={() => revoke.mutate()}><Unlink className="mr-2 h-4 w-4" aria-hidden />Revoke link</Button>}
+            {r.share_token && (
+              <>
+                {r.share_expires_at && <span className="self-center text-sm text-muted-foreground">Expires {new Date(r.share_expires_at).toLocaleDateString()}</span>}
+                <Button variant="ghost" onClick={() => revoke.mutate()}><Unlink className="mr-2 h-4 w-4" aria-hidden />Revoke link</Button>
+              </>
+            )}
             <Button variant="ghost" onClick={() => navigate('/tracking-check/new', { state: { prefill: r } })}><RotateCcw className="mr-2 h-4 w-4" aria-hidden />Run again</Button>
           </>}
         />

@@ -4,6 +4,7 @@ import { assertSafeUrl } from '../_shared/safe-url.ts';
 import { discoverPages, suggestPages } from '../_shared/tracking-check/pages.ts';
 import { runLinkProbe } from '../_shared/tracking-check/browserless.ts';
 import { randomToken, seal } from '../_shared/tracking-check/secret-box.ts';
+import { shareExpiryDays } from '../_shared/tracking-check/share.ts';
 import { kickWorker } from '../_shared/tracking-check/kick.ts';
 import { browserAccess } from '../_shared/browser-access.ts';
 import type { Mode, PolicyTemplate } from '../_shared/tracking-check/types.ts';
@@ -205,10 +206,10 @@ async function status(body: Body, userId: string, service: Db) {
 async function share(body: Body, userId: string, service: Db) {
   const run = await ownRun(body.runId, userId, service);
   if (!run) return json({ error: 'Not found' }, 404);
-  const days = typeof body.expiresInDays === 'number' && body.expiresInDays > 0 ? Math.min(body.expiresInDays, 365) : null;
+  const days = shareExpiryDays(body.expiresInDays);
   const token = randomToken();
   const { error } = await service.from('tracking_check_runs')
-    .update({ share_token: token, share_expires_at: days ? new Date(Date.now() + days * 86400000).toISOString() : null }).eq('id', run.id);
+    .update({ share_token: token, share_expires_at: new Date(Date.now() + days * 86400000).toISOString() }).eq('id', run.id);
   if (error) throw error;
   return json({ token });
 }
