@@ -23,6 +23,7 @@ const KPITab                   = lazy(() => import('./tabs/KPITab').then(m => ({
 const KPICatalogTab            = lazy(() => import('./tabs/KPICatalogTab').then(m => ({ default: m.KPICatalogTab })));
 const SegmentsTab              = lazy(() => import('./tabs/SegmentsTab').then(m => ({ default: m.SegmentsTab })));
 const SetupTab                 = lazy(() => import('./tabs/SetupTab').then(m => ({ default: m.SetupTab })));
+const MarketsTab               = lazy(() => import('./tabs/MarketsTab').then(m => ({ default: m.MarketsTab })));
 const ExternalIntegrationsTab  = lazy(() => import('./tabs/ExternalIntegrationsTab').then(m => ({ default: m.ExternalIntegrationsTab })));
 const CookiefreeAnalyticsTab   = lazy(() => import('./tabs/CookiefreeAnalyticsTab').then(m => ({ default: m.CookiefreeAnalyticsTab })));
 const ApiKeysTab               = lazy(() => import('./tabs/ApiKeysTab').then(m => ({ default: m.ApiKeysTab })));
@@ -97,7 +98,7 @@ const FILTER_NOTES: Record<string, FilterScopeNotes> = {
 // no "does not apply the filter" notice.
 const NO_FILTER_NOTICE = new Set([
   'overview', 'realtime', 'alerts',
-  'setup', 'consent', 'integrations', 'cortiq-api', 'api-keys', 'gdpr', 'notifications', 'tag-manager',
+  'setup', 'consent', 'markets', 'integrations', 'cortiq-api', 'api-keys', 'gdpr', 'notifications', 'tag-manager',
   'utm-segments', 'agent-macros', 'agent-registry', 'conversion-goals', 'report-builder',
 ]);
 
@@ -289,7 +290,13 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="setup" className="space-y-6">
         <TabErrorBoundary tabName="Setup">
-          <SetupTab selectedSite={selectedSite} onSiteDeleted={onSiteDeleted} />
+          <SetupTab selectedSite={selectedSite} onSiteDeleted={onSiteDeleted} onNavigate={setActiveTab} />
+        </TabErrorBoundary>
+      </TabsContent>
+
+      <TabsContent value="markets" className="space-y-6">
+        <TabErrorBoundary tabName="Markets & legal rules">
+          <MarketsTab selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 
