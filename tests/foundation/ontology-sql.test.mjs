@@ -11,6 +11,8 @@ import {
 } from '../../supabase/functions/_shared/agent-ontology.ts';
 import { AI_BOT_REGISTRY } from '../../supabase/functions/_shared/ai-bot-registry.ts';
 import { agents } from '../../src/ontology/agents.ts';
+import { PURPOSES } from '../../supabase/functions/_shared/jurisdiction/types.ts';
+import { METHODS } from '../../supabase/functions/_shared/jurisdiction/methods.ts';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const uaFor = (pattern) => `Mozilla/5.0 (compatible; ${pattern}/1.0; +https://example.com/bot)`;
@@ -103,6 +105,14 @@ INSERT INTO public.bot_catalog (name, display_name, category, ua_patterns, creat
 INSERT INTO public.bot_detections (bot_catalog_id, bot_name, bot_category)
   SELECT id, name, category FROM public.bot_catalog;
 INSERT INTO public.unified_visitors (visitor_type) VALUES ('unknown'), ('human'), ('ai_agent');
+CREATE TABLE public.site_jurisdiction_tighten (site_id uuid, purpose text NOT NULL
+  CONSTRAINT site_jurisdiction_tighten_purpose_check CHECK (purpose IN ('statistics','conversion','attribution','ad_platform_sharing','agent_measurement')),
+  setting text);
+CREATE TABLE public.jurisdiction_exceptions (id serial PRIMARY KEY, purpose text NOT NULL
+  CONSTRAINT jurisdiction_exceptions_purpose_check CHECK (purpose IN ('statistics','conversion','attribution','ad_platform_sharing','agent_measurement')));
+CREATE TABLE public.jurisdiction_decisions_daily (id serial PRIMARY KEY, purpose text NOT NULL
+  CONSTRAINT jurisdiction_decisions_daily_purpose_check CHECK (purpose IN ('statistics','conversion','attribution','ad_platform_sharing','agent_measurement')));
+INSERT INTO public.jurisdiction_decisions_daily (purpose) VALUES ('statistics'), ('agent_measurement');
 `;
 
 test('PostgreSQL: sync migration rewrites the catalog and match_bot follows ontology order', async () => {
@@ -136,6 +146,28 @@ test('PostgreSQL: sync migration rewrites the catalog and match_bot follows onto
     await assert.rejects(db.exec("INSERT INTO public.company_integrations (integration_type) VALUES ('hubspot')"), /integration_type_check/);
     for (const t of integrationTypes()) await db.query('INSERT INTO public.company_integrations (integration_type) VALUES ($1)', [t]);
     await assert.rejects(db.exec("UPDATE public.bot_catalog SET category = 'ai_agent' WHERE name = 'gptbot'"), /category_check/);
+  } finally {
+    await db.close();
+  }
+});
+
+test('PostgreSQL: purpose CHECKs follow PURPOSES; is_jurisdiction_method follows METHODS', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(FIXTURE);
+    await db.exec(read('../../supabase/migrations/20261214000001_bot_catalog_match_order.sql'));
+    await db.exec(latestSyncMigration().sql);
+    for (const table of ['site_jurisdiction_tighten', 'jurisdiction_exceptions', 'jurisdiction_decisions_daily']) {
+      for (const p of PURPOSES) await db.query(`INSERT INTO public.${table} (purpose) VALUES ($1)`, [p]);
+      await assert.rejects(db.query(`INSERT INTO public.${table} (purpose) VALUES ('security')`), /purpose_check/, table);
+      await assert.rejects(db.query(`INSERT INTO public.${table} (purpose) VALUES ('enhanced_conversions')`), /purpose_check/, table);
+    }
+    for (const m of METHODS) {
+      const { rows } = await db.query('SELECT public.is_jurisdiction_method($1) AS ok', [m]);
+      assert.equal(rows[0].ok, true, m);
+    }
+    const { rows: bad } = await db.query("SELECT public.is_jurisdiction_method('fingerprint') AS ok, public.is_jurisdiction_method(NULL) AS n");
+    assert.deepEqual(bad[0], { ok: false, n: false });
   } finally {
     await db.close();
   }
