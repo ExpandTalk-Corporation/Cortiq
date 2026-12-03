@@ -1,7 +1,8 @@
 // supabase/functions/_shared/cmp-categories.ts
 // Spec 2026-12-02 §13a: each CMP's categories → purposes (and Consent Mode signals where the CMP sets them). The site's
 // own configuration decides which categories exist and, where it says so, what each covers; the default map fills the
-// rest and every such mapping is labelled. Unknown custom groups are never given a purpose. Erasable TS only.
+// rest and every such mapping is labelled. A custom group's name can suggest purposes (a guess, always checked
+// manually); a group with no keyword hit is never given a purpose. Erasable TS only.
 // CortIQ's technical defaults, not legal advice.
 import type { Purpose } from './jurisdiction/types.ts';
 
