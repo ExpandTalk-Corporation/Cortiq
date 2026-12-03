@@ -12,6 +12,17 @@ function latestFn(name) {
   return bodies.at(-1)?.[2] ?? null;
 }
 
+/**
+ * A table's own CREATE TABLE block (from `CREATE TABLE ... <table>` up to its matching closing
+ * `);`), so a search for a cascade reference only looks at that table's own column definitions —
+ * not the whole concatenated migration corpus, where a cascade to the same parent elsewhere (for a
+ * wholly unrelated table) could otherwise falsely satisfy the check.
+ */
+function ownCreateTableBlock(table) {
+  const m = new RegExp(`CREATE TABLE (IF NOT EXISTS )?public\\.${table}\\s*\\([\\s\\S]*?\\n\\);`).exec(sql);
+  return m?.[0] ?? null;
+}
+
 test('every evidence table has a retention rule that exists in SQL', () => {
   for (const [table, r] of Object.entries(EVIDENCE_TABLES)) {
     if (r.rule === 'retention_function') {
@@ -19,7 +30,9 @@ test('every evidence table has a retention rule that exists in SQL', () => {
       assert.ok(body, `${table}: function ${r.fn} not found`);
       assert.match(body, new RegExp(`DELETE FROM public\\.${table}[\\s\\S]*?interval '${r.interval}'`), `${table}: no ${r.interval} delete in ${r.fn}`);
     } else {
-      assert.match(sql, new RegExp(`${table}[\\s\\S]*?REFERENCES public\\.${r.parent}\\(id\\) ON DELETE CASCADE`), `${table}: no cascade from ${r.parent}`);
+      const block = ownCreateTableBlock(table);
+      assert.ok(block, `${table}: CREATE TABLE not found`);
+      assert.match(block, new RegExp(`REFERENCES public\\.${r.parent}\\(id\\) ON DELETE CASCADE`), `${table}: no cascade from ${r.parent}`);
     }
   }
 });
