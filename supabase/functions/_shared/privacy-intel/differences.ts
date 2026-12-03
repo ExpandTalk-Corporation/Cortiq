@@ -45,7 +45,8 @@ function differentContext(a: FactContext, b: FactContext): boolean {
 
 const isSeconds = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 function sameValue(x: unknown, y: unknown, duration: boolean): boolean {
-  if (duration && isSeconds(x) && isSeconds(y)) return Math.abs(x - y) <= (Math.max(x, y) >= DAY ? DAY : 60);
+  // Clock skew between observation and documentation: 1 % of the longer lifetime, at least 60 s, at most one day.
+  if (duration && isSeconds(x) && isSeconds(y)) return Math.abs(x - y) <= Math.max(60, Math.min(DAY, 0.01 * Math.max(x, y)));
   if (Array.isArray(x) && Array.isArray(y)) return x.length === y.length && JSON.stringify([...x].sort()) === JSON.stringify([...y].sort());
   return JSON.stringify(x) === JSON.stringify(y);
 }
