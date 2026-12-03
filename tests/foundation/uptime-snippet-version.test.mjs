@@ -15,6 +15,9 @@ test('snippetVersion: pinned SRI path, WP ?ver=, auto snippet and junk', () => {
   assert.equal(snippetVersion('<script src="https://cortiq.se/cortiq.js"></script><script>window.cortiqConfig={}</script>'), null);
   assert.equal(snippetVersion('<script src="/other.js?ver=1.2.3"></script>'), null, 'another plugin\'s ?ver= is not ours');
   assert.equal(snippetVersion('<script src="/v/latest/cortiq.js"></script>'), null);
+  assert.equal(snippetVersion('<script src="/vendor/cortiq/spa-tracking.js?v=5.5.6" defer></script>'), '5.5.6', 'vendored copy');
+  assert.equal(snippetVersion('<script src="/other.js?v=1.2.3"></script>'), null, 'a ?v= on another file is not ours');
+  assert.equal(snippetVersion('<script src="https://cortiq.se/spa-tracking.js"></script>'), null, 'auto-updating');
   assert.equal(snippetVersion(''), null);
 });
 
