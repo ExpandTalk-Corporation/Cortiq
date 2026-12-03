@@ -133,3 +133,14 @@ test('law layer ignores vendor_terms rules even in a mixed pack', () => {
   const pack = { version: 't', rules: [mRule({ kind: 'vendor_terms', vendor: 'google', outcome: 'blocked' })] };
   assert.equal(decide(mInput({ pack })).outcome, 'needs_opt_in');
 });
+
+test('Final review 1: unknown method still picks up a stricter method-scoped fixed rule (only tightens)', () => {
+  const pack = { version: 't', rules: [
+    mRule({ id: 'test.loose', markets: ['us_ca'], outcome: 'allowed_unless_opt_out' }),
+    mRule({ id: 'test.strict.ip', markets: ['us_ca'], outcome: 'blocked', methods: ['ip_address'] }),
+  ] };
+  const ca = (over) => decide(mInput({ visitor: { country: 'US', region: 'CA', geoSource: 'ip' }, customer: { establishment: 'US', markets: ['us_ca'], appliesLaws: {} }, pack, ...over }));
+  assert.equal(ca({ method: 'ip_address' }).outcome, 'blocked');
+  assert.equal(ca({}).outcome, 'blocked');
+  assert.equal(ca({ method: 'cookie_or_storage' }).outcome, 'allowed_unless_opt_out');
+});

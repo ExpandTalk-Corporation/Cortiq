@@ -68,11 +68,13 @@ test('Review focus 2: ip_based_ads is not shown before 2026-08-01', () => {
   assert.ok(!d.vendorTerms.some((x) => x.ruleId === 'google.ip_based_ads@1'));
 });
 
-test('ec_terms: all markets, only hashed_contact under ad_measurement; method-scoped vendor rule applies when method unknown', () => {
+test('ec_terms: all markets, only hashed_contact under ad_measurement; unknown method shows a scoped rule only when it tightens (AC9)', () => {
   const ec = (over) => decideLayers(input({ visitor: ip('JP'), customer: { establishment: 'JP', markets: ['other'], appliesLaws: {} }, ...over }));
   assert.ok(ec({ method: 'hashed_contact' }).vendorTerms.some((h) => h.ruleId === 'google.ec_terms@1'));
   assert.ok(!ec({ method: 'click_id' }).vendorTerms.some((h) => h.ruleId === 'google.ec_terms@1'));
-  assert.ok(ec({}).vendorTerms.some((h) => h.ruleId === 'google.ec_terms@1'), 'unknown method: show the stricter vendor layer');
+  assert.ok(!ec({}).vendorTerms.some((h) => h.ruleId === 'google.ec_terms@1'), 'unknown method: no EC requirements without hashed_contact evidence');
+  const tight = { version: 't', rules: [{ ...VENDOR_TERMS_PACK.rules.find((r) => r.id === 'google.ec_terms'), outcome: 'blocked', status: 'approved_internal' }] };
+  assert.ok(decideLayers(input({ visitor: ip('JP'), customer: { establishment: 'JP', markets: ['other'], appliesLaws: {} } }), tight).vendorTerms.length, 'unknown method: a stricter scoped rule still shows');
   assert.ok(!ec({ purpose: 'ad_personalization', method: 'hashed_contact' }).vendorTerms.some((h) => h.ruleId === 'google.ec_terms@1'));
 });
 

@@ -30,8 +30,10 @@ export function decideLayers(input: LayerInput, terms: Pack = VENDOR_TERMS_PACK,
     for (const r of terms.rules) {
       if (r.kind !== 'vendor_terms' || !r.vendor || !owners.has(r.vendor)) continue;
       if (!r.markets.includes(market) || !r.purposes.includes(input.purpose)) continue;
-      // Unknown method: a method-scoped vendor rule is shown (it can only add requirements or tighten).
-      if (r.methods && input.method !== undefined && !r.methods.includes(input.method)) continue;
+      // Unknown method: a method-scoped vendor rule is shown only when it is stricter than the law layer (it can only
+      // tighten). Its requirements otherwise need evidence of the method (AC9: no EC requirements without hashed_contact).
+      if (r.methods && (input.method === undefined
+        ? OUTCOME_RANK[r.outcome] <= OUTCOME_RANK[law.outcome] : !r.methods.includes(input.method))) continue;
       if (Date.parse(r.effectiveFrom) > now) continue;
       vendorTerms.push({ ruleId: `${r.id}@${r.version}`, vendor: r.vendor, market, outcome: r.outcome, status: r.status,
         applies: usable(r, !!input.testSite), requirements: r.requirements ?? [], lawyerQuestions: r.lawyerQuestions ?? [] });
