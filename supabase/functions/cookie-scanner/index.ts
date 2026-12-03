@@ -201,6 +201,15 @@ async function scanWebsite(url: string, siteDomain: string): Promise<{ cookies: 
           detected_cookies: ['heatmap_session', 'heatmap_consent']
         };
         detectedScripts.push(script);
+
+        // Each cookie gets its own registry category: heatmap_consent stores the consent choice (necessary).
+        script.detected_cookies.forEach(cookieName => {
+          let hostname = 'unknown';
+          try { hostname = new URL(url).hostname; } catch { /* keep 'unknown' */ }
+          const cookie = categorizeCookie(cookieName, hostname);
+          cookie.script_source = 'Inline Script';
+          detectedCookies.push(cookie);
+        });
       }
     }
     

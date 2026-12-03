@@ -69,8 +69,12 @@ test('one sample name per vendor resolves to the same vendor as before the move'
 
 test('Review Focus 1: a name matching two patterns takes the first entry in registry order', () => {
   // /^heatmap_/ (CortIQ, analytics) comes before any other heatmap pattern, as in Tracking Check's vendor order.
-  assert.equal(cookieEntry('heatmap_consent').vendorId, 'cortiq');
-  assert.equal(cookieCategory('heatmap_consent'), 'analytics');
+  assert.equal(cookieEntry('heatmap_session').vendorId, 'cortiq');
+  assert.equal(cookieCategory('heatmap_session'), 'analytics');
+  // Minor 3: the cookie that stores the consent choice is listed before /^heatmap_/ and is necessary, like CMP cookies.
+  assert.equal(cookieEntry('heatmap_consent').vendorId, null);
+  assert.equal(cookieEntry('heatmap_consent').provider, 'CortIQ');
+  assert.equal(cookieCategory('heatmap_consent'), 'necessary');
   // The specific documented _gcl_ entry comes before the generic one.
   assert.equal(cookieEntry('_gcl_dc').documented.seconds, 90 * DAY);
 });
