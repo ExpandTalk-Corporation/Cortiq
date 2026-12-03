@@ -50,8 +50,13 @@ function embedNote(what: string, company: string): string {
 
 export interface PrivacySource { title: string; ref: string; checked: string }
 export interface VendorTransfer { dpf: boolean | null; scc: boolean | null; other: string | null; source: PrivacySource }
+/** Site setup an IP processing entry depends on; null = applies whenever the vendor's tag runs. */
+export type IpCondition = 'google_ads_link';
 /** Purposes the vendor documents for IP addresses it receives (spec §5.5: method ip_address without storage). */
-export interface IpProcessing { purposes: readonly Purpose[]; from: string; markets: readonly Market[] | null; source: PrivacySource; termsRef: string | null }
+export interface IpProcessing {
+  purposes: readonly Purpose[]; from: string; markets: readonly Market[] | null; source: PrivacySource; termsRef: string | null;
+  condition: IpCondition | null;
+}
 /** Spec §6.4. Every field is null (or empty) until verified at a source; null = unknown, shown as unknown. */
 export interface VendorPrivacy {
   /** Contracting entity per region, where it differs ({ eea: '…', us: '…' }). */
@@ -67,11 +72,13 @@ export const UNKNOWN_PRIVACY: VendorPrivacy = {
 };
 // Same source and start date as vendor-terms' google.ip_based_ads (a test keeps them equal).
 const GOOGLE_IP: IpProcessing = {
-  purposes: ['ad_measurement', 'ad_personalization'], from: '2026-08-03', markets: ['eu', 'uk', 'ch'], termsRef: 'google.ip_based_ads',
+  purposes: ['ad_measurement', 'ad_personalization'], from: '2026-08-03', markets: ['eu', 'uk', 'ch'], termsRef: 'google.ip_based_ads', condition: null,
   source: { title: 'Google Analytics Help: Updates to Google Analytics Data Controls (IP addresses flow to linked Google Ads)', ref: 'https://support.google.com/analytics/answer/17016975', checked: '2026-12-03' },
 };
 // Legal entity and transfer basis were not confirmed at a Google source on 2026-12-03: left null.
 const GOOGLE_PRIVACY = { ...UNKNOWN_PRIVACY, privacyUrl: 'https://policies.google.com/privacy', ipProcessing: [GOOGLE_IP] };
+// GA4 passes IP addresses on only to a linked Google Ads account (same source).
+const GA4_IP: IpProcessing = { ...GOOGLE_IP, condition: 'google_ads_link' };
 
 export const TRACKING_VENDORS: Vendor[] = [
   {
@@ -92,7 +99,7 @@ export const TRACKING_VENDORS: Vendor[] = [
   },
   {
     id: 'ga4', name: 'Google Analytics 4', category: 'analytics', googleTag: true, sriPossible: false,
-    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.ip_based_ads'] },
+    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.ip_based_ads'], ipProcessing: [GA4_IP] },
     requests: [
       { host: /^www\.googletagmanager\.com$/, path: /^\/gtag\/js/, query: /[?&]id=(G|GT)-/ },
       { host: /^((region\d+|www)\.)?google-analytics\.com$|^(region\d+\.)?analytics\.google\.com$/, path: /^\/(g|j)\/collect/ },
@@ -682,11 +689,14 @@ export function vendorPrivacy(id: string): VendorPrivacy | null {
   return v ? v.privacy ?? UNKNOWN_PRIVACY : null;
 }
 
-/** Purposes the vendor documents for received IP addresses on that date (YYYY-MM-DD) in that market. */
-export function ipProcessingPurposes(vendorId: string, date: string, market: Market): Purpose[] {
+/** Purposes the vendor documents for received IP addresses on that date (YYYY-MM-DD) in that market. A conditional
+ *  entry counts only when the caller knows its condition holds (`met`); an unknown condition is left out here and is
+ *  the caller's open question (read `condition` from vendorPrivacy). */
+export function ipProcessingPurposes(vendorId: string, date: string, market: Market, met: readonly IpCondition[] = []): Purpose[] {
   const out = new Set<Purpose>();
   for (const ip of vendorPrivacy(vendorId)?.ipProcessing ?? []) {
     if (date < ip.from || (ip.markets && !ip.markets.includes(market))) continue;
+    if (ip.condition && !met.includes(ip.condition)) continue;
     for (const p of ip.purposes) out.add(p);
   }
   return [...out];
