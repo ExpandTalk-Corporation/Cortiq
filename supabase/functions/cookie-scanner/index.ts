@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
 import { safeFetch } from "../_shared/safe-fetch.ts";
 import { sameRegistrableDomain } from "../_shared/registrable-domain.ts";
+import { cookieEntry } from "../_shared/cookie-registry.ts";
+import { vendorById } from "../_shared/tracking-vendors.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,32 +36,6 @@ interface DetectedScript {
   purpose: string;
   detected_cookies: string[];
 }
-
-// Cookie and script database for automatic categorization
-const COOKIE_DATABASE: Record<string, Partial<DetectedCookie>> = {
-  // WordPress Core
-  'wordpress_*': { category: 'necessary', provider: 'WordPress', purpose: 'Core functionality and user sessions' },
-  'wp-settings-*': { category: 'necessary', provider: 'WordPress', purpose: 'User interface customization' },
-  'PHPSESSID': { category: 'necessary', provider: 'PHP', purpose: 'Session management' },
-  
-  // Analytics
-  '_ga': { category: 'analytics', provider: 'Google Analytics', purpose: 'Distinguish users' },
-  '_ga_*': { category: 'analytics', provider: 'Google Analytics 4', purpose: 'Session and campaign data' },
-  '_gid': { category: 'analytics', provider: 'Google Analytics', purpose: 'Distinguish users' },
-  '_gat': { category: 'analytics', provider: 'Google Analytics', purpose: 'Throttle request rate' },
-  '_gtag': { category: 'analytics', provider: 'Google Analytics', purpose: 'Google Analytics tracking' },
-  'heatmap_*': { category: 'analytics', provider: 'CortIQ Analytics (Expandtalk Corporation AB)', purpose: 'User behavior tracking' },
-  
-  // Marketing
-  '_fbp': { category: 'marketing', provider: 'Facebook', purpose: 'Facebook browser tracking' },
-  '_fbc': { category: 'marketing', provider: 'Facebook', purpose: 'Facebook conversion tracking' },
-  'fr': { category: 'marketing', provider: 'Facebook', purpose: 'Advertisement delivery' },
-  'IDE': { category: 'marketing', provider: 'Google Ads', purpose: 'Ad targeting and measurement' },
-  
-  // Preferences
-  'cookieconsent_status': { category: 'preferences', provider: 'Cookie Consent', purpose: 'Remember cookie preferences' },
-  'heatmap_consent': { category: 'preferences', provider: 'Heatmap Analytics', purpose: 'Cookie consent status' },
-};
 
 const SCRIPT_DATABASE: Record<string, Partial<DetectedScript>> = {
   // Google Analytics
@@ -329,48 +305,15 @@ function categorizeScript(scriptUrl: string): DetectedScript | null {
   return null;
 }
 
-function categorizeCookie(cookieName: string, domain: string): DetectedCookie | null {
-  // Check for exact match first
-  if (COOKIE_DATABASE[cookieName]) {
-    const config = COOKIE_DATABASE[cookieName];
-    return {
-      name: cookieName,
-      domain: domain,
-      category: config.category || 'necessary',
-      purpose: config.purpose || 'Unknown purpose',
-      provider: config.provider || domain,
-      is_third_party: false, // Will be determined properly later
-      ...config
-    };
+function categorizeCookie(cookieName: string, domain: string): DetectedCookie {
+  const entry = cookieEntry(cookieName);
+  // Legacy row contract (detected_cookies): an unknown cookie is stored as 'necessary' with a manual-categorisation
+  // note. The registry itself never defaults an unknown name to 'necessary'.
+  if (!entry) {
+    return { name: cookieName, domain, category: 'necessary', purpose: 'Unknown purpose - manual categorization needed', provider: domain, is_third_party: false };
   }
-  
-  // Check for pattern matches
-  for (const [pattern, config] of Object.entries(COOKIE_DATABASE)) {
-    if (pattern.includes('*')) {
-      const regex = new RegExp(pattern.replace(/\*/g, '.*'));
-      if (regex.test(cookieName)) {
-        return {
-          name: cookieName,
-          domain: domain,
-          category: config.category || 'necessary',
-          purpose: config.purpose || 'Unknown purpose',
-          provider: config.provider || domain,
-      is_third_party: !domain.includes(domain.replace(/^https?:\/\//, '').split('/')[0]),
-          ...config
-        };
-      }
-    }
-  }
-  
-  // Default categorization
-  return {
-    name: cookieName,
-    domain: domain,
-    category: 'necessary',
-    purpose: 'Unknown purpose - manual categorization needed',
-    provider: domain,
-    is_third_party: false
-  };
+  const provider = (entry.vendorId ? vendorById(entry.vendorId)?.name : entry.provider) ?? domain;
+  return { name: cookieName, domain, category: entry.category, purpose: entry.description ?? 'Unknown purpose', provider, is_third_party: false };
 }
 
 const handler = async (req: Request): Promise<Response> => {
