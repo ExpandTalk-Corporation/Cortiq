@@ -1,8 +1,13 @@
 // supabase/functions/_shared/jurisdiction/types.ts
 // Spec 2026-11-18 phase 3. Pure data types for the rule engine. Erasable TS only (node --test strips types).
 
-export const PURPOSES = ['statistics', 'conversion', 'attribution', 'ad_platform_sharing', 'agent_measurement'] as const;
+// ad_measurement and ad_personalization: spec 2026-12-02 §7.2 (ad_personalization = v2's retargeting, PR #214).
+// Enhanced Conversions is not a purpose: it is method hashed_contact serving ad_measurement.
+export const PURPOSES = ['statistics', 'conversion', 'attribution', 'ad_platform_sharing', 'agent_measurement', 'ad_measurement', 'ad_personalization'] as const;
 export type Purpose = typeof PURPOSES[number];
+// Purposes a CortIQ collector processes today. The two ad purposes are report-only until a collector is wired to
+// them, so tighten controls, geo-check and the market pages list only these.
+export const COLLECTOR_PURPOSES: readonly Purpose[] = ['statistics', 'conversion', 'attribution', 'ad_platform_sharing', 'agent_measurement'];
 
 export const OUTCOMES = ['allowed', 'allowed_unless_opt_out', 'needs_opt_in', 'blocked'] as const;
 export type Outcome = typeof OUTCOMES[number];
