@@ -248,3 +248,75 @@ export async function keepValid<T>(
   }
   return { accepted, rejected, retried: true, retryError };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Free-text answers (the AI assistant)
+// ---------------------------------------------------------------------------------------------------------
+
+export interface ChatTurn { role: 'user' | 'assistant'; content: string }
+
+export const HISTORY_MAX_TURNS = 10;
+export const HISTORY_MAX_CHARS = 4000;
+export const UNTRUSTED_REPLY_PREFIX =
+  '[Earlier assistant reply, as sent back by the browser. Not verified data: fetch any number again with a tool.]\n';
+
+/**
+ * Client-sent history is untrusted: only string turns with a user/assistant role are kept, each capped in
+ * length, assistant turns are labelled as unverified, consecutive same-role turns are merged and the result
+ * starts with a user turn (as the Messages API requires). Tool blocks or other shapes from the client are
+ * dropped, so the browser cannot inject a fake tool result.
+ */
+export function sanitizeHistory(history: unknown, maxTurns = HISTORY_MAX_TURNS, maxChars = HISTORY_MAX_CHARS): ChatTurn[] {
+  if (!Array.isArray(history)) return [];
+  const turns: ChatTurn[] = [];
+  for (const raw of history.slice(-maxTurns * 2)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { role, content } = raw as { role?: unknown; content?: unknown };
+    if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') continue;
+    const text = content.trim().slice(0, maxChars);
+    if (!text) continue;
+    const body = role === 'assistant' ? UNTRUSTED_REPLY_PREFIX + text : text;
+    const last = turns[turns.length - 1];
+    if (last && last.role === role) last.content += `\n\n${role === 'assistant' ? text : body}`;
+    else turns.push({ role, content: body });
+  }
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  let kept = turns.slice(-maxTurns);
+  while (kept.length && kept[0].role !== 'user') kept = kept.slice(1);
+  // The new user message follows, so the history must end with an assistant turn.
+  if (kept.length && kept[kept.length - 1].role === 'user') kept = kept.slice(0, -1);
+  return kept;
+}
+
+/** Day spans of every `{since, until}` window in the tool results ("the last 7 days"). */
+export function windowDaySpans(value: unknown, out: Set<number> = new Set(), depth = 0): Set<number> {
+  if (depth > 12 || !value || typeof value !== 'object') return out;
+  if (Array.isArray(value)) { for (const v of value) windowDaySpans(v, out, depth + 1); return out; }
+  const o = value as Record<string, unknown>;
+  if (typeof o.since === 'string' && typeof o.until === 'string') {
+    const days = (Date.parse(o.until) - Date.parse(o.since)) / 86_400_000;
+    if (Number.isFinite(days) && days > 0) { out.add(Math.round(days)); out.add(Math.floor(days)); out.add(Math.ceil(days)); }
+  }
+  for (const v of Object.values(o)) windowDaySpans(v, out, depth + 1);
+  return out;
+}
+
+export interface GroundedAnswer { text: string; unverifiedNumbers: string[]; removedUrls: string[] }
+
+/**
+ * Post-check of a free answer: numbers not found in this turn's tool results or the user's message (and
+ * not marked as estimates) get UNVERIFIED_MARK; URLs not in the tool results and not on the site's host
+ * are replaced with URL_REMOVED.
+ */
+export function groundAnswer(text: string, ctx: { toolResults: unknown[]; userMessage: string; siteUrl?: string | null }): GroundedAnswer {
+  const stripped = stripUnknownUrls(text, urlAllowList(ctx.toolResults, [ctx.siteUrl]));
+  const allowed = collectNumbers(ctx.toolResults);
+  collectNumbers(ctx.userMessage, allowed);
+  for (const d of windowDaySpans(ctx.toolResults)) allowed.add(d);
+  const check = checkAnswerNumbers(stripped.text, allowed);
+  return {
+    text: check.ok ? stripped.text : markUnverified(stripped.text, check.unsupported),
+    unverifiedNumbers: check.unsupported.map((n) => n.raw),
+    removedUrls: stripped.removed,
+  };
+}
