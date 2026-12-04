@@ -20,8 +20,8 @@ interface AITabProps {
 }
 
 export function AITab({ selectedSite, onNavigate }: AITabProps) {
-  const { filters } = useDashboardFilters();
-  const range = { from: filters.from, to: filters.to };
+  const { filters, timeZone } = useDashboardFilters();
+  const range = { from: filters.from, to: filters.to, tz: timeZone };
 
   // Try native AI search tracking first (cookiefree, independent)
   const nativeResult = useAISearchTraffic(selectedSite?.id, range);

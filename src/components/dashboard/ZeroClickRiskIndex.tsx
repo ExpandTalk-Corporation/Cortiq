@@ -67,8 +67,8 @@ function ScoreBar({ score }: { score: number }) {
 }
 
 export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
-  const { filters } = useDashboardFilters();
-  const { data, isLoading, error } = useZeroClickRisk(siteId, { from: filters.from, to: filters.to });
+  const { filters, timeZone } = useDashboardFilters();
+  const { data, isLoading, error } = useZeroClickRisk(siteId, { from: filters.from, to: filters.to, tz: timeZone });
   const { isConnected: gscConnected } = useGSCData(siteId);
 
   if (isLoading) {

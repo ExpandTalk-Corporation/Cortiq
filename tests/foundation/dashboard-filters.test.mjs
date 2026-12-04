@@ -81,3 +81,21 @@ test('top paths RPC checks site ownership and strips query strings', () => {
   assert.match(sql, /REVOKE EXECUTE[^;]+FROM PUBLIC, anon/);
   assert.match(sql, /\[\?#\]/);
 });
+
+test('today, presets and timestamp bounds follow the site timezone', async () => {
+  const { presetRange, defaultFilters, parseFilters, rangeBounds } = await import('../../src/lib/dashboard/filters.ts');
+  // 23:30 UTC on 31 Oct is already 1 Nov in Stockholm (CET, +1).
+  const late = new Date('2026-10-31T23:30:00Z');
+  assert.deepEqual(presetRange('thisMonth', late), { from: '2026-10-01', to: '2026-10-31' });
+  assert.deepEqual(presetRange('thisMonth', late, 'Europe/Stockholm'), { from: '2026-11-01', to: '2026-11-01' });
+  assert.equal(defaultFilters(late, 'Europe/Stockholm').to, '2026-11-01');
+  // A URL range ending "tomorrow" in UTC is fine when it is today in the site zone.
+  const p = new URLSearchParams('from=2026-10-25&to=2026-11-01');
+  assert.equal(parseFilters(p, late, 'Europe/Stockholm').to, '2026-11-01');
+  assert.equal(parseFilters(p, late).to, '2026-10-31', 'UTC: a future end is clamped to today');
+  // Bounds are local midnights in UTC; 25 Oct 2026 is the 25-hour DST day in Stockholm.
+  assert.deepEqual(rangeBounds('2026-10-25', '2026-10-25', 'Europe/Stockholm'),
+    { start: '2026-10-24T22:00:00.000Z', end: '2026-10-25T23:00:00.000Z' });
+  assert.deepEqual(rangeBounds('2026-10-25', '2026-10-25'),
+    { start: '2026-10-25T00:00:00.000Z', end: '2026-10-26T00:00:00.000Z' });
+});
