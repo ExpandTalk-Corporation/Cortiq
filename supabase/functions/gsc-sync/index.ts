@@ -1,6 +1,7 @@
 import { createClient } from '../_shared/supabase.ts';
 import { corsHeaders } from '../_shared/validateRequest.ts';
 import { monthPeriods, GSC_HISTORY_MONTHS, type MonthPeriod } from '../_shared/gsc-periods.ts';
+import { gscRefreshToken } from '../_shared/gsc-credentials.ts';
 
 // Syncs Search Console data per calendar month (see _shared/gsc-periods.ts). Two callers:
 //  - the dashboard (user JWT, one site the caller owns): the previous and current month,
@@ -9,9 +10,7 @@ import { monthPeriods, GSC_HISTORY_MONTHS, type MonthPeriod } from '../_shared/g
 //    secret): the previous and current month for every site with an active property.
 // verify_jwt is off in config.toml because the cron job has no user JWT; both paths authenticate here.
 
-const REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
-
-async function refreshAccessToken(credential: any): Promise<string> {
+async function refreshAccessToken(refreshToken: string): Promise<string> {
   const clientId     = Deno.env.get('GOOGLE_CLIENT_ID');
   const clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET');
   if (!clientId || !clientSecret) throw new Error('Missing Google OAuth credentials');
@@ -22,7 +21,7 @@ async function refreshAccessToken(credential: any): Promise<string> {
     body: new URLSearchParams({
       client_id: clientId,
       client_secret: clientSecret,
-      refresh_token: credential.refresh_token,
+      refresh_token: refreshToken,
       grant_type: 'refresh_token',
     }).toString(),
   });
@@ -117,13 +116,10 @@ interface Credential {
   id: string;
   site_id: string;
   property_url: string;
-  access_token: string;
-  refresh_token: string;
-  token_expires_at: string;
-  last_token_refresh_at: string | null;
+  refresh_token_sealed: string | null;
 }
 
-const CREDENTIAL_COLUMNS = 'id, site_id, property_url, access_token, refresh_token, token_expires_at, last_token_refresh_at';
+const CREDENTIAL_COLUMNS = 'id, site_id, property_url, refresh_token_sealed';
 const DAILY_MONTHS = 2;
 const QUERY_ROWS = 1000;
 const PAGE_ROWS = 200;
@@ -132,19 +128,16 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 }
 
-// Refresh when the token expires within a minute (with a 5-min cooldown between refreshes).
+// Access tokens are never stored: each sync mints one from the sealed refresh token and keeps
+// it in memory for this run (one token request per credential per run).
 async function validAccessToken(supabase: Supabase, credential: Credential): Promise<string> {
+  const refreshToken = await gscRefreshToken(supabase, credential);
+  if (!refreshToken) throw new Error('No Google refresh token stored for this property. Connect Search Console again.');
   const now = new Date();
-  if (new Date(credential.token_expires_at).getTime() - now.getTime() > 60_000) return credential.access_token;
-
-  const lastRefresh = credential.last_token_refresh_at ? new Date(credential.last_token_refresh_at) : null;
-  if (lastRefresh && now.getTime() - lastRefresh.getTime() < REFRESH_COOLDOWN_MS) return credential.access_token;
-
-  const accessToken = await refreshAccessToken(credential);
+  const accessToken = await refreshAccessToken(refreshToken);
   await supabase
     .from('site_google_credentials')
     .update({
-      access_token: accessToken,
       token_expires_at: new Date(now.getTime() + 3600 * 1000).toISOString(),
       last_token_refresh_at: now.toISOString(),
     })
