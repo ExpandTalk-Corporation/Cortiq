@@ -81,7 +81,6 @@ export const LEGAL_NOTES = [
 export const ROUTING_ID = "routing";
 
 export const ROUTING_HEADER = {
-  eyebrow: "Routing per country",
   title: "See what each market's rules would allow, before anything changes",
   intro:
     "Each request is matched to a country and a purpose and checked against a versioned rule. Today CortIQ applies the same opt-in default in every market and shows you, per country, how many requests are refused or still wait for consent, and what the draft rules would allow.",

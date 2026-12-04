@@ -127,7 +127,7 @@ export default function PublicNavigation() {
           <ThemeToggle />
           {user ? (
             <Link to="/dashboard">
-              <Button size="sm" className="bg-gradient-primary">Open dashboard</Button>
+              <Button size="sm">Open dashboard</Button>
             </Link>
           ) : (
             <>
@@ -135,7 +135,7 @@ export default function PublicNavigation() {
                 <Button variant="ghost" size="sm">Log in</Button>
               </Link>
               <Link to="/auth">
-                <Button size="sm" className="bg-gradient-primary">Request invitation</Button>
+                <Button size="sm">Request invitation</Button>
               </Link>
             </>
           )}
@@ -200,7 +200,7 @@ export default function PublicNavigation() {
                   </a>
                   {user ? (
                     <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-                      <Button className="w-full bg-gradient-primary">Open dashboard</Button>
+                      <Button className="w-full">Open dashboard</Button>
                     </Link>
                   ) : (
                     <>
@@ -208,7 +208,7 @@ export default function PublicNavigation() {
                         <Button variant="outline" className="w-full">Log in</Button>
                       </Link>
                       <Link to="/auth" onClick={() => setMobileMenuOpen(false)}>
-                        <Button className="w-full bg-gradient-primary">Request invitation</Button>
+                        <Button className="w-full">Request invitation</Button>
                       </Link>
                     </>
                   )}

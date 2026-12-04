@@ -10,7 +10,6 @@ export function AttributionSection() {
     <section id={CONVERSIONS_ID} className="py-20 px-4 bg-muted/30 scroll-mt-16">
       <div className="container mx-auto max-w-6xl">
         <SectionHeader
-          eyebrow="Ads and attribution"
           title="Conversions you can trust, from consented visits"
           intro="Paid traffic is measured with the same consent rules as everything else, and the data that goes back to Google Ads is the data your CRM qualified."
         />

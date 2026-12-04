@@ -52,8 +52,10 @@ const LEGAL_LINKS = [
 
 function Copyright() {
   return (
-    <p className="text-sm text-muted-foreground">
-      © {new Date().getFullYear()} Expandtalk Corporation AB · Reg. no. 559358-8824 · Göteborg
+    <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      <span>© {new Date().getFullYear()} Expandtalk Corporation AB</span>
+      <span>Reg. no. 559358-8824</span>
+      <span>Göteborg</span>
     </p>
   );
 }
