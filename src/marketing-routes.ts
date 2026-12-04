@@ -22,6 +22,8 @@ export interface MarketingRoute {
   published: string;
   /** Footer placement and label; omitted routes are not listed in the footer. */
   footer?: { group: FooterGroup; label: string };
+  /** Page language for <html lang>; default English. */
+  lang?: 'sv';
 }
 
 export const MARKETING_ROUTES: MarketingRoute[] = [
@@ -365,12 +367,22 @@ export const MARKETING_ROUTES: MarketingRoute[] = [
   {
     path: '/privacy/',
     title: 'Privacy Policy: How CortIQ Handles Your Data',
-    description: 'CortIQ privacy policy: what server-side agent measurement processes, what needs analytics or marketing consent, EU storage, retention and your rights.',
+    description: 'CortIQ privacy policy: our role, what needs consent, measurement that stores nothing on your device, EU hosting, retention and your rights.',
     published: '2026-02-09',
     changefreq: 'yearly',
     priority: 0.4,
-    source: 'src/pages/Privacy.tsx',
+    source: 'src/content/privacy.ts',
     footer: { group: 'company', label: 'Privacy policy' },
+  },
+  {
+    path: '/privacy/sv/',
+    title: 'Integritetspolicy: Så hanterar CortIQ personuppgifter',
+    description: 'CortIQ:s integritetspolicy: roller, vad som kräver samtycke, mätning som inte lagrar något på enheten, drift i EU, lagringstider och dina rättigheter.',
+    published: '2026-12-04',
+    changefreq: 'yearly',
+    priority: 0.3,
+    source: 'src/content/privacy-sv.ts',
+    lang: 'sv',
   },
 ];
 

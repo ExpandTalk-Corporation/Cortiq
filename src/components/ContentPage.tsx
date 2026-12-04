@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Info, AlertTriangle, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -32,8 +32,32 @@ function inline(text: string): ReactNode[] {
   return out;
 }
 
+const CHROME = {
+  en: { home: "Home", related: "Related", onThisPage: "On this page" },
+  sv: { home: "Start", related: "Relaterat", onThisPage: "På sidan" },
+};
+
 function renderBlock(block: Block, i: number) {
   switch (block.type) {
+    case "table":
+      return (
+        <div key={i} className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50">
+              <tr>
+                {block.head.map((h, j) => <th key={j} scope="col" className="px-3 py-2 text-left font-semibold align-top">{inline(h)}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {block.rows.map((row, j) => (
+                <tr key={j}>
+                  {row.map((cell, k) => <td key={k} className="px-3 py-2 align-top text-muted-foreground leading-relaxed">{inline(cell)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
     case "p":
       return <p key={i} className="text-muted-foreground leading-relaxed">{inline(block.text)}</p>;
     case "list":
@@ -93,8 +117,16 @@ function renderBlock(block: Block, i: number) {
 
 export default function ContentPage({ page }: { page: ContentPageData }) {
   useSEO(seoFor(page.path));
+  const lang = page.lang ?? "en";
+  const chrome = CHROME[lang];
+  useEffect(() => {
+    if (lang === "en") return;
+    // The prerendered HTML already carries the language; this covers client-side navigation.
+    document.documentElement.lang = lang;
+    return () => { document.documentElement.lang = "en"; };
+  }, [lang]);
 
-  const crumbs = [{ label: "Home", path: "/" }, ...page.breadcrumb];
+  const crumbs = [{ label: chrome.home, path: "/" }, ...page.breadcrumb];
   const breadcrumbLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -160,7 +192,7 @@ export default function ContentPage({ page }: { page: ContentPageData }) {
 
             {page.related && page.related.length > 0 && (
               <section className="border-t pt-8">
-                <h2 className="text-lg font-semibold mb-4">Related</h2>
+                <h2 className="text-lg font-semibold mb-4">{chrome.related}</h2>
                 <ul className="grid sm:grid-cols-2 gap-2">
                   {page.related.map((r) => (
                     <li key={r.path}>
@@ -173,18 +205,18 @@ export default function ContentPage({ page }: { page: ContentPageData }) {
               </section>
             )}
 
-            <div className="rounded-lg bg-primary/5 p-8 text-center">
+            {page.cta !== false && <div className="rounded-lg bg-primary/5 p-8 text-center">
               <h2 className="text-2xl font-bold mb-3">Try it on your own site</h2>
               <p className="text-muted-foreground mb-6">CortIQ is free during the beta.</p>
               <Button asChild size="lg">
                 <Link to="/auth">Create free account <ArrowRight className="ml-2 h-4 w-4" /></Link>
               </Button>
-            </div>
+            </div>}
           </article>
 
           <aside className="hidden lg:block">
             <nav aria-label="On this page" className="sticky top-24 text-sm">
-              <p className="font-semibold mb-3">On this page</p>
+              <p className="font-semibold mb-3">{chrome.onThisPage}</p>
               <ul className="space-y-2 text-muted-foreground">
                 {page.sections.map((s) => (
                   <li key={s.id}><a href={`#${s.id}`} className="hover:text-primary">{s.heading}</a></li>

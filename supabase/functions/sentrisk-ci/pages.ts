@@ -217,7 +217,13 @@ export const PAGES: SentriskPage[] = [
   {
     "path": "/privacy/",
     "title": "Privacy Policy: How CortIQ Handles Your Data",
-    "description": "CortIQ privacy policy: what server-side agent measurement processes, what needs analytics or marketing consent, EU storage, retention and your rights.",
+    "description": "CortIQ privacy policy: our role, what needs consent, measurement that stores nothing on your device, EU hosting, retention and your rights.",
     "published": "2026-02-09"
+  },
+  {
+    "path": "/privacy/sv/",
+    "title": "Integritetspolicy: Så hanterar CortIQ personuppgifter",
+    "description": "CortIQ:s integritetspolicy: roller, vad som kräver samtycke, mätning som inte lagrar något på enheten, drift i EU, lagringstider och dina rättigheter.",
+    "published": "2026-12-04"
   }
 ];

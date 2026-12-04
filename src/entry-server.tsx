@@ -15,7 +15,6 @@ import FeaturesCyber from './pages/FeaturesCyber';
 import CMP from './pages/CMP';
 import Pricing from './pages/Pricing';
 import ApiDocs from './pages/ApiDocs';
-import Privacy from './pages/Privacy';
 import Contact from './pages/Contact';
 import TrackingCheckLanding from './pages/TrackingCheckLanding';
 import GtmAudit from './pages/GtmAudit';
@@ -37,7 +36,6 @@ const PAGES: Record<string, React.ComponentType> = {
   '/cmp/': CMP,
   '/pricing/': Pricing,
   '/api/': ApiDocs,
-  '/privacy/': Privacy,
   '/contact/': Contact,
   '/tracking-check/': TrackingCheckLanding,
   '/gtm-audit/': GtmAudit,
