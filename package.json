@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test:foundation": "node --test tests/foundation/*.test.mjs",
     "test:mcp-e2e": "node --test tests/mcp-e2e/*.test.mjs",
+    "test:unit": "vitest run --dir src",
     "preview": "vite preview",
     "supabase:deploy": "supabase functions deploy",
     "supabase:deploy:all": "supabase functions deploy --no-verify-jwt",
@@ -103,6 +104,7 @@
     "typescript-eslint": "^8.74.0",
     "us-atlas": "3.0.1",
     "vite": "^7.3.6",
+    "vitest": "^5.1.2",
     "world-atlas": "2.0.2"
   },
   "overrides": {
