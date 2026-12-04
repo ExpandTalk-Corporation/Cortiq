@@ -13,6 +13,8 @@ import { useSiteJurisdiction } from '@/hooks/useSiteJurisdiction';
 import { AddSiteForm } from '@/components/dashboard/AddSiteForm';
 import { DeleteSiteDialog } from '@/components/dashboard/DeleteSiteDialog';
 import { ServerSideSetup } from '@/components/dashboard/ServerSideSetup';
+import { SiteTimeZoneSetting } from '@/components/dashboard/setup/SiteTimeZoneSetting';
+import type { SitePatch } from '@/hooks/useSites';
 import type { useMeasurementHealth } from '@/hooks/useMeasurementHealth';
 import type { Site } from '@/types/dashboard';
 import {
@@ -58,9 +60,10 @@ interface SetupStatusProps {
   onSitesChanged: () => void;
   deleteSite: (site: Site) => Promise<boolean>;
   onSiteDeleted?: () => void;
+  onSiteUpdated?: (patch: SitePatch) => void;
 }
 
-export function SetupStatus({ site, health, onChangeInstall, onNavigate, onSitesChanged, deleteSite, onSiteDeleted }: SetupStatusProps) {
+export function SetupStatus({ site, health, onChangeInstall, onNavigate, onSitesChanged, deleteSite, onSiteDeleted, onSiteUpdated }: SetupStatusProps) {
   const s = site as SiteFields;
   const jurisdiction = useSiteJurisdiction(site.id);
   const confirmation = useQuery({
@@ -176,6 +179,7 @@ export function SetupStatus({ site, health, onChangeInstall, onNavigate, onSites
             <CardContent className="space-y-3 text-sm">
               <div>Site ID: <code className="bg-muted px-1 rounded break-all">{site.id}</code></div>
               <div>Tracking ID: <code className="bg-muted px-1 rounded break-all">{site.tracking_id}</code></div>
+              <div className="pt-3 border-t"><SiteTimeZoneSetting site={site} onSiteUpdated={onSiteUpdated} /></div>
               <div className="pt-3 border-t border-destructive/20">
                 <p className="text-muted-foreground mb-2">Danger zone — permanently delete{' '}
                   <span className="font-medium text-foreground">{site.domain}</span> and all of its data.</p>

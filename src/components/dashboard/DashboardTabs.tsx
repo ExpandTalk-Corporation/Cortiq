@@ -290,7 +290,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="setup" className="space-y-6">
         <TabErrorBoundary tabName="Setup">
-          <SetupTab selectedSite={selectedSite} onSiteDeleted={onSiteDeleted} onNavigate={setActiveTab} />
+          <SetupTab selectedSite={selectedSite} onSiteDeleted={onSiteDeleted} onSiteUpdated={onSiteUpdated} onNavigate={setActiveTab} />
         </TabErrorBoundary>
       </TabsContent>
 

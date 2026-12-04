@@ -83,3 +83,21 @@ test('siteTimeZone reads sites.timezone, caches 60 s and falls back to UTC', asy
   assert.equal(await siteTimeZone(client(STO, { message: 'boom' }), 's4'), 'UTC');
   assert.equal(await siteTimeZone({ from() { throw new Error('down'); } }, 's5'), 'UTC');
 });
+
+test('browser helpers: zone options and the insert fallback to UTC', async () => {
+  const { timeZoneOptions, withBrowserTimeZone, browserTimeZone } = await import('../../src/lib/siteTime.ts');
+  const opts = timeZoneOptions('Europe/Stockholm');
+  assert.equal(opts[0], 'UTC');
+  assert.ok(opts.includes('Europe/Stockholm'));
+  assert.ok(opts.every(isValidTimeZone));
+  assert.equal(new Set(opts).size, opts.length);
+  const seen = [];
+  const r = await withBrowserTimeZone(async (tz) => { seen.push(tz); return { error: tz === 'UTC' ? null : { code: '22023' } }; });
+  assert.equal(r.error, null);
+  assert.deepEqual(seen, browserTimeZone() === 'UTC' ? ['UTC'] : [browserTimeZone(), 'UTC']);
+  // Other errors are returned as they are, without a retry.
+  const calls = [];
+  const other = await withBrowserTimeZone(async (tz) => { calls.push(tz); return { error: { code: '42501' } }; });
+  assert.equal(other.error.code, '42501');
+  assert.equal(calls.length, 1);
+});

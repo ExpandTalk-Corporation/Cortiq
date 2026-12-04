@@ -7549,6 +7549,7 @@ export type Database = {
           site_name: string
           tiktok_pixel_enabled: boolean | null
           tiktok_pixel_id: string | null
+          timezone: string
           tracking_id: string
           tracking_mode: string
           banner_language: string
@@ -7623,6 +7624,7 @@ export type Database = {
           site_name: string
           tiktok_pixel_enabled?: boolean | null
           tiktok_pixel_id?: string | null
+          timezone?: string
           tracking_id: string
           tracking_mode?: string
           banner_language?: string
@@ -7697,6 +7699,7 @@ export type Database = {
           site_name?: string
           tiktok_pixel_enabled?: boolean | null
           tiktok_pixel_id?: string | null
+          timezone?: string
           tracking_id?: string
           tracking_mode?: string
           banner_language?: string
