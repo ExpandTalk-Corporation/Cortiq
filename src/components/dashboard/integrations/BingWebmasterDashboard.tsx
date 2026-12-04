@@ -1,93 +1,75 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Loader2, Search, MousePointer, Eye, AlertTriangle, CheckCircle } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
 import type { Site } from '@/types/dashboard';
 
+// Only values Bing returns; null means Bing did not report it.
 interface BingWebmasterData {
+  siteUrl: string;
   searchPerformance: {
     totalClicks: number;
     totalImpressions: number;
-    averageCTR: number;
-    averagePosition: number;
+    averageCTR: number | null;
+    averagePosition: number | null;
     topQueries: Array<{ query: string; clicks: number; impressions: number }>;
-  };
-  indexingStatus: {
-    totalPages: number;
-    indexedPages: number;
-    blockedPages: number;
-    errorsCount: number;
-  };
+  } | null;
   crawlStats: {
-    crawlRequests: number;
+    days: number;
+    crawledPages: number;
     crawlErrors: number;
-    lastCrawl: string;
-  };
-  siteHealth: {
-    score: number;
-    issues: Array<{ type: string; count: number; severity: 'low' | 'medium' | 'high' }>;
-  };
+    inIndex: number | null;
+    blockedByRobotsTxt: number | null;
+  } | null;
 }
 
 interface BingWebmasterDashboardProps {
   selectedSite: Site;
-  apiKey: string;
+  onDisconnect: () => void;
 }
 
-export function BingWebmasterDashboard({ selectedSite, apiKey }: BingWebmasterDashboardProps) {
+const show = (v: number | null | undefined, suffix = '') => (v === null || v === undefined ? '–' : `${v.toLocaleString()}${suffix}`);
+
+export function BingWebmasterDashboard({ selectedSite, onDisconnect }: BingWebmasterDashboardProps) {
   const [data, setData] = useState<BingWebmasterData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!apiKey || !selectedSite) {
-      setLoading(false);
-      return;
-    }
-
-    const fetchBingData = async () => {
-      setLoading(true);
-      setError(null);
-      
-      try {
-        const response = await fetch('/functions/v1/bing-webmaster-data', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            siteUrl: selectedSite.domain,
-            apiKey: apiKey
-          })
-        });
-
-        if (!response.ok) {
-          throw new Error('Could not fetch data from Bing Webmaster Tools API');
-        }
-
-        const result = await response.json();
-        
-        if (result.error) {
-          throw new Error(result.error);
-        }
-
-        setData({
-          searchPerformance: result.searchPerformance,
-          indexingStatus: result.indexingStatus,
-          crawlStats: result.crawlStats,
-          siteHealth: result.siteHealth
-        });
-      } catch (err) {
-        console.error('Bing Webmaster API error:', err);
-        setError(err instanceof Error ? err.message : 'Unknown error fetching Bing data');
-      } finally {
-        setLoading(false);
-      }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    supabase.functions
+      .invoke('bing-webmaster-data', { body: { action: 'data', site_id: selectedSite.id } })
+      .then(({ data: result, error: fnError }) => {
+        if (cancelled) return;
+        if (fnError || !result || result.error) throw new Error('Could not fetch data from Bing Webmaster Tools');
+        setData(result as BingWebmasterData);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Unknown error fetching Bing data');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
+  }, [selectedSite.id]);
 
-    fetchBingData();
-  }, [apiKey, selectedSite]);
+  const header = (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <Search className="h-5 w-5" />
+        <h3 className="text-xl font-semibold">Bing Webmaster Tools</h3>
+        {data && <Badge variant="outline">{data.siteUrl}</Badge>}
+      </div>
+      <Button variant="outline" size="sm" onClick={onDisconnect}>Disconnect</Button>
+    </div>
+  );
 
   if (loading) {
     return (
@@ -98,179 +80,118 @@ export function BingWebmasterDashboard({ selectedSite, apiKey }: BingWebmasterDa
     );
   }
 
-  if (error) {
+  if (error || !data) {
     return (
-      <Alert variant="destructive">
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
+      <div className="space-y-4">
+        {header}
+        <Alert variant={error ? 'destructive' : 'default'}>
+          <AlertDescription>{error ?? 'No data available from Bing Webmaster Tools.'}</AlertDescription>
+        </Alert>
+      </div>
     );
   }
 
-  if (!data) {
-    return (
-      <Alert>
-        <AlertDescription>No data available from Bing Webmaster Tools.</AlertDescription>
-      </Alert>
-    );
-  }
-
-  const getSeverityBadge = (severity: 'low' | 'medium' | 'high') => {
-    switch (severity) {
-      case 'low': return 'secondary';
-      case 'medium': return 'outline';
-      case 'high': return 'destructive';
-      default: return 'secondary';
-    }
-  };
-
-  const getHealthBadgeVariant = (score: number) => {
-    if (score >= 90) return 'default';
-    if (score >= 70) return 'secondary';
-    return 'destructive';
-  };
+  const perf = data.searchPerformance;
+  const crawl = data.crawlStats;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Search className="h-5 w-5" />
-        <h3 className="text-xl font-semibold">Bing Webmaster Tools Dashboard</h3>
-        <Badge variant="outline">Live data</Badge>
-      </div>
+      {header}
 
-      {/* Search Performance */}
       <Card>
         <CardHeader>
-          <CardTitle>Bing Search Performance (Last 30 days)</CardTitle>
+          <CardTitle>Bing search performance</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <MousePointer className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">Clicks</span>
+          {!perf ? (
+            <p className="text-sm text-muted-foreground">Bing did not return query statistics.</p>
+          ) : (
+            <>
+              <div className="grid gap-4 md:grid-cols-4">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <MousePointer className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Clicks</span>
+                  </div>
+                  <div className="text-2xl font-bold">{show(perf.totalClicks)}</div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Eye className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Impressions</span>
+                  </div>
+                  <div className="text-2xl font-bold">{show(perf.totalImpressions)}</div>
+                </div>
+                <div className="space-y-2">
+                  <span className="text-sm text-muted-foreground">CTR</span>
+                  <div className="text-2xl font-bold">{show(perf.averageCTR, '%')}</div>
+                </div>
+                <div className="space-y-2">
+                  <span className="text-sm text-muted-foreground">Average position</span>
+                  <div className="text-2xl font-bold">{show(perf.averagePosition)}</div>
+                </div>
               </div>
-              <div className="text-2xl font-bold">{data.searchPerformance.totalClicks.toLocaleString()}</div>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Eye className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">Impressions</span>
-              </div>
-              <div className="text-2xl font-bold">{data.searchPerformance.totalImpressions.toLocaleString()}</div>
-            </div>
-            <div className="space-y-2">
-              <span className="text-sm text-muted-foreground">CTR</span>
-              <div className="text-2xl font-bold">{data.searchPerformance.averageCTR}%</div>
-            </div>
-            <div className="space-y-2">
-              <span className="text-sm text-muted-foreground">Average position</span>
-              <div className="text-2xl font-bold">{data.searchPerformance.averagePosition}</div>
-            </div>
-          </div>
 
-          <div className="mt-6">
-            <h4 className="font-semibold mb-3">Top queries in Bing</h4>
-            <div className="space-y-2">
-              {data.searchPerformance.topQueries.map((query, index) => (
-                <div key={index} className="flex justify-between items-center p-2 rounded-lg bg-muted/50">
-                  <span className="font-medium">{query.query}</span>
-                  <div className="flex gap-4 text-sm text-muted-foreground">
-                    <span>{query.clicks} clicks</span>
-                    <span>{query.impressions} impressions</span>
+              {perf.topQueries.length > 0 && (
+                <div className="mt-6">
+                  <h4 className="font-semibold mb-3">Top queries in Bing</h4>
+                  <div className="space-y-2">
+                    {perf.topQueries.map((query) => (
+                      <div key={query.query} className="flex justify-between items-center p-2 rounded-lg bg-muted/50">
+                        <span className="font-medium">{query.query}</span>
+                        <div className="flex gap-4 text-sm text-muted-foreground">
+                          <span>{query.clicks} clicks</span>
+                          <span>{query.impressions} impressions</span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
+              )}
+            </>
+          )}
         </CardContent>
       </Card>
 
-      {/* Indexing & Site Health */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Indexing status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Total pages</span>
-                <span className="font-bold">{data.indexingStatus.totalPages}</span>
+      <Card>
+        <CardHeader>
+          <CardTitle>Crawling and index</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!crawl ? (
+            <p className="text-sm text-muted-foreground">Bing did not return crawl statistics.</p>
+          ) : (
+            <div className="space-y-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Days reported</span>
+                <span>{crawl.days}</span>
               </div>
-              <div className="flex justify-between items-center">
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  <span className="text-sm text-muted-foreground">Indexed pages</span>
-                </div>
-                <span className="font-bold text-green-600">{data.indexingStatus.indexedPages}</span>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Pages crawled</span>
+                <span>{show(crawl.crawledPages)}</span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Blocked pages</span>
-                <span className="font-bold">{data.indexingStatus.blockedPages}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <div className="flex items-center gap-2">
+              <div className="flex justify-between">
+                <span className="flex items-center gap-2 text-muted-foreground">
                   <AlertTriangle className="h-4 w-4 text-red-600" />
-                  <span className="text-sm text-muted-foreground">Errors</span>
-                </div>
-                <span className="font-bold text-red-600">{data.indexingStatus.errorsCount}</span>
+                  Crawl errors
+                </span>
+                <span className="text-red-600">{show(crawl.crawlErrors)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <CheckCircle className="h-4 w-4 text-green-600" />
+                  Pages in index (latest day)
+                </span>
+                <span>{show(crawl.inIndex)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Blocked by robots.txt (latest day)</span>
+                <span>{show(crawl.blockedByRobotsTxt)}</span>
               </div>
             </div>
-
-            <div className="border-t pt-4 mt-4">
-              <h5 className="font-semibold mb-2">Crawl statistics</h5>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Crawl requests</span>
-                  <span>{data.crawlStats.crawlRequests}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Crawl errors</span>
-                  <span className="text-red-600">{data.crawlStats.crawlErrors}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Last crawl</span>
-                  <span>{data.crawlStats.lastCrawl}</span>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              Site health
-              <Badge variant={getHealthBadgeVariant(data.siteHealth.score)}>
-                {data.siteHealth.score}/100
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              <h5 className="font-semibold">Identified issues</h5>
-              {data.siteHealth.issues.map((issue, index) => (
-                <div key={index} className="flex justify-between items-center p-2 rounded-lg bg-muted/50">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className={`h-4 w-4 ${
-                      issue.severity === 'high' ? 'text-red-600' : 
-                      issue.severity === 'medium' ? 'text-yellow-600' : 
-                      'text-gray-600'
-                    }`} />
-                    <span className="text-sm">{issue.type}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">{issue.count}</span>
-                    <Badge variant={getSeverityBadge(issue.severity)} className="text-xs">
-                      {issue.severity}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
