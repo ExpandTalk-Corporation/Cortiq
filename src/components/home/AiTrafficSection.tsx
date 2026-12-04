@@ -35,7 +35,6 @@ export function AiTrafficSection() {
     <section id={AI_TRAFFIC_ID} className="py-20 px-4 scroll-mt-16">
       <div className="container mx-auto max-w-6xl">
         <SectionHeader
-          eyebrow="AI traffic"
           title="Not all AI traffic is equal"
           intro="A training crawler and ChatGPT fetching your page for a real user look alike in a server log. CortIQ sorts every AI visit into one of three groups, server-side from the request or in the browser after consent."
         />
@@ -57,11 +56,11 @@ export function AiTrafficSection() {
             return (
               <Card key={category} className="border-t-4" style={{ borderTopColor: CATEGORY_COLORS[category].hex }}>
                 <CardHeader>
-                  <div className="flex items-center justify-between mb-2">
-                    <Icon className={`h-6 w-6 ${CATEGORY_COLORS[category].text}`} aria-hidden="true" />
-                    <Badge variant="secondary">{style.tag}</Badge>
-                  </div>
-                  <CardTitle className="text-xl">{BOT_CATEGORY_META[category].label}</CardTitle>
+                  <Badge variant="secondary" className="mb-2 self-start">{style.tag}</Badge>
+                  <CardTitle className="flex items-center gap-2 text-xl">
+                    <Icon className={`h-6 w-6 shrink-0 ${CATEGORY_COLORS[category].text}`} aria-hidden="true" />
+                    {BOT_CATEGORY_META[category].label}
+                  </CardTitle>
                   <CardDescription className="text-base">{BOT_CATEGORY_META[category].description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
