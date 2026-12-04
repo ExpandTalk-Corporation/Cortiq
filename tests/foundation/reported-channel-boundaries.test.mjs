@@ -107,11 +107,11 @@ test('banner: analytics and marketing texts in all 13 languages name the self-re
 });
 
 test('Privacy, GDPR.md, DPA 1.7 and the tracker comment', () => {
-  const privacy = read('src/pages/Privacy.tsx');
-  assert.match(privacy, /Form interactions and form submissions\. Field content is not captured, with one exception[^']*how you heard about the site[^']*No other field is read for this, and free text is never read for it\. \(Hashing of an email address with marketing consent is described in section 5A\.\)/);
+  const privacy = read('src/content/privacy.ts');
+  assert.match(privacy, /Form interactions and form submissions\. Field content is not captured, with one exception[^']*how you heard about the site[^']*No other field is read for this, and free text is never read for it\. \(Hashing of an email address with marketing consent is described in section 6\.5\.\)/);
   // No absolute "never read" claims: the tracker also hashes the email field with marketing consent.
   assert.doesNotMatch(privacy, /Text you type is never read/);
-  assert.match(privacy, /Linking your answer to &quot;how did you hear about us\?&quot;/);
+  assert.match(privacy, /Linking your answer to “how did you hear about us\?”/);
   const gdpr = read('GDPR.md');
   assert.match(gdpr, /## Self-reported source/);
   assert.match(gdpr, /form interaction data \(not the content of the fields, except as described below\)/);

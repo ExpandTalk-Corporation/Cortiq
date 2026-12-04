@@ -97,6 +97,7 @@ for (const route of MARKETING_ROUTES) {
   try {
     const appHtml = render(url);
     let html = template.replace('<!--app-html-->', appHtml);
+    if (route.lang) html = html.replace('<html lang="en"', `<html lang="${route.lang}"`);
     html = injectSEO(html, { title: route.title, description: route.description, canonical: SITE_ORIGIN + url });
     const modified = lastmod(route.source);
     html = injectDates(html, {

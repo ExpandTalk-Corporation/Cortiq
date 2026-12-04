@@ -30,5 +30,5 @@ test('no 730-day retention default in edge functions or dashboard code', () => {
 });
 
 test('public copy states 365 days', () => {
-  assert.match(readFileSync('src/pages/Privacy.tsx', 'utf8'), /default 365 days/);
+  assert.match(readFileSync('src/content/privacy.ts', 'utf8'), /default 365 days/);
 });

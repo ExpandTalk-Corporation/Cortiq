@@ -284,7 +284,7 @@ export const COOKIES: ContentPageData = {
       id: 'cortiq-se',
       heading: 'On cortiq.se',
       blocks: [
-        { type: 'p', text: 'cortiq.se does not use analytics or advertising cookies, and does not load Google Analytics, ad pixels or the CortIQ tracking script. Fonts are served from cortiq.se itself, so loading a page contacts no other company.' },
+        { type: 'p', text: 'cortiq.se does not use analytics or advertising cookies, and does not load Google Analytics or ad pixels. It loads the CortIQ tracking script in cookieless mode only after you accept statistics in its banner (see the [privacy policy](/privacy/), section 3). Fonts are served from cortiq.se itself, so loading a page contacts no other company.' },
         { type: 'p', text: 'Before you make a choice in the consent banner, nothing is stored. After you choose, we store only your choice:' },
         {
           type: 'list',

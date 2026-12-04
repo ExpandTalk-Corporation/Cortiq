@@ -10,7 +10,9 @@ export type Block =
   | { type: 'steps'; items: string[] }
   | { type: 'code'; code: string; lang?: string }
   | { type: 'note'; tone?: 'info' | 'warning'; text: string }
-  | { type: 'terms'; items: Term[] };
+  | { type: 'terms'; items: Term[] }
+  /** A small table; every cell supports the inline markers. */
+  | { type: 'table'; head: string[]; rows: string[][] };
 
 /** A glossary entry. Pages with terms also get a schema.org DefinedTermSet. */
 export interface Term {
@@ -35,6 +37,10 @@ export interface ContentPageData {
   /** Registry path, e.g. '/integrations/wordpress/'. */
   path: string;
   breadcrumb: { label: string; path: string }[];
+  /** Page language; 'sv' translates the page chrome and sets <html lang>. Default English. */
+  lang?: 'en' | 'sv';
+  /** false hides the "Try it on your own site" call to action (legal pages). */
+  cta?: boolean;
   eyebrow: string;
   h1: string;
   lead: string;
