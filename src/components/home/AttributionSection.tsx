@@ -14,21 +14,22 @@ export function AttributionSection() {
           intro="Paid traffic is measured with the same consent rules as everything else, and the data that goes back to Google Ads is the data your CRM qualified."
         />
         <BrowserFrame title="Lead quality pipeline" className="mb-2">
-          <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-center">
-            <ol className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="grid gap-6 p-5">
+            {/* One row only at lg, where all six steps fit; narrower widths stack, so a step never wraps away from its arrow */}
+            <ol className="flex flex-col items-stretch gap-2 lg:flex-row lg:items-center">
               {ATTRIBUTION_FLOW.map((step, i) => (
-                <li key={step} className="flex flex-col items-center gap-2 sm:flex-row">
-                  <span className="rounded-lg border bg-muted/30 px-3 py-2 text-center text-sm font-medium">{step}</span>
+                <li key={step} className="flex flex-col items-center gap-2 lg:flex-auto lg:flex-row lg:last:flex-none">
+                  <span className="whitespace-nowrap rounded-lg border bg-muted/30 px-3 py-2 text-center text-sm font-medium">{step}</span>
                   {i < ATTRIBUTION_FLOW.length - 1 && (
                     <>
-                      <ArrowRight className="hidden h-4 w-4 text-muted-foreground sm:block" aria-hidden="true" />
-                      <ArrowDown className="h-4 w-4 text-muted-foreground sm:hidden" aria-hidden="true" />
+                      <ArrowRight className="hidden h-4 w-4 text-muted-foreground lg:mx-auto lg:block" aria-hidden="true" />
+                      <ArrowDown className="h-4 w-4 text-muted-foreground lg:hidden" aria-hidden="true" />
                     </>
                   )}
                 </li>
               ))}
             </ol>
-            <dl className="space-y-2">
+            <dl className="grid gap-4 sm:grid-cols-3">
               {CONVERSION_BARS.map((b) => (
                 <div key={b.label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-xs text-muted-foreground">
                   <dt>{b.label}</dt>
