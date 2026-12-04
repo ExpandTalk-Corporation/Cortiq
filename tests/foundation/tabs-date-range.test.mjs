@@ -178,7 +178,7 @@ test('hooks put the range in the query key and query, not a hardcoded window', (
   }
   assert.match(src('src/hooks/useAIBotTracking.tsx'), /queryKey: \['ai-bot-tracking', siteId, range\.from, range\.to, path\]/);
   assert.match(src('src/components/dashboard/tabs/EcommerceTab.tsx'),
-    /queryKey: \['ecommerce-analytics', selectedSiteId, filters\.from, filters\.to\]/);
+    /queryKey: \['ecommerce-analytics', selectedSiteId, filters\.from, filters\.to, timeZone\]/);
   assert.match(src('src/hooks/useKPIDashboard.tsx'), /sameRangeLastYear\(range\.from, range\.to\)/);
   assert.match(src('src/hooks/useSocialMedia.tsx'), /sameRangeLastYear\(range\.from, range\.to\)/);
 });
