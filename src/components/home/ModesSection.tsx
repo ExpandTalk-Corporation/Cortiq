@@ -13,8 +13,10 @@ export function ModesSection() {
             const Icon = MODE_ICONS[i] ?? Shield;
             return (
               <div key={m.title} className="rounded-xl border p-5">
-                <Icon className="mb-3 h-6 w-6 text-primary" aria-hidden="true" />
-                <h4 className="mb-1 font-semibold">{m.title}</h4>
+                <h4 className="mb-1 flex items-center gap-2 font-semibold">
+                  <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                  {m.title}
+                </h4>
                 <p className="text-sm text-muted-foreground">{m.short}</p>
                 <details className="mt-3 text-sm">
                   <summary className="cursor-pointer font-medium text-primary">Details<span className="sr-only">: {m.title}</span></summary>

@@ -38,13 +38,12 @@ export function ConsentSection() {
     <section id={CONSENT_ID} className="py-20 px-4 scroll-mt-16">
       <div className="container mx-auto max-w-6xl">
         <SectionHeader
-          eyebrow="Consent and the law"
           title="Consent built in, in 13 languages"
           intro="Browser analytics waits for consent, unless you switch on aggregate mode. The banner, the consent log and the policy texts are part of the product, so the measurement and the legal side are set up together."
         />
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <div>
-            <div className="overflow-hidden rounded-xl border bg-background shadow-xl">
+            <div className="overflow-hidden rounded-xl border bg-background">
               <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-2">
                 <div role="group" aria-label="Banner language" className="flex flex-wrap gap-1">
                   {DEMO_LANGS.map((l) => (

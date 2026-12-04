@@ -28,14 +28,14 @@ export function RoutingSection() {
             {ROUTING_FLOW.map((s, i) => (
               <li key={s.step} className="flex flex-col items-center gap-2 lg:flex-row lg:items-stretch">
                 <div className="h-full w-full rounded-lg border bg-background p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">{i + 1}. {s.step}</p>
+                  <p className="text-sm font-semibold text-primary">{i + 1}. {s.step}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{s.text}</p>
                 </div>
                 <Arrow />
               </li>
             ))}
             <li className="h-full rounded-lg border bg-background p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-primary">{ROUTING_FLOW.length + 1}. Outcome</p>
+              <p className="text-sm font-semibold text-primary">{ROUTING_FLOW.length + 1}. Outcome</p>
               <dl className="mt-1 space-y-1 text-sm">
                 {ROUTING_OUTCOMES.map((o) => (
                   <div key={o.outcome}>

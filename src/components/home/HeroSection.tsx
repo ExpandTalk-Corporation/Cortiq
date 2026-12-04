@@ -11,13 +11,13 @@ import heroMobileJpg from "@/assets/hero/hero-mobile-900.jpg";
 import { ArrowDown, ArrowRight, ShieldCheck, Shield, Cookie, Code } from "lucide-react";
 import { HERO_QUESTIONS } from "./copy";
 
-// Hero: one full-bleed photo. Its left edge fades to #f7f9fc, so the light-mode
+// Hero: one full-bleed photo. Its left edge fades to --hero-surface (#f7f9fc), so the light-mode
 // background matches it and a gradient in the same colour keeps the copy readable.
 // The three cards sit in their own full-width row under the hero, so they never crowd the copy column or the photo.
 export function HeroSection() {
   return (
     <>
-      <section className="relative overflow-hidden bg-[#f7f9fc] dark:bg-background flex flex-col xl:flex-row xl:items-center xl:min-h-[640px]">
+      <section className="relative overflow-hidden bg-hero-surface flex flex-col xl:flex-row xl:items-center xl:min-h-[640px]">
         {/* Below xl: text, then the photo. From xl the photo is the backdrop. */}
         <picture className="order-last xl:order-none">
           <source media="(min-width: 1280px)" type="image/avif" srcSet={`${heroAvif1280} 1280w, ${heroAvif1983} 1983w`} sizes="100vw" />
@@ -36,15 +36,13 @@ export function HeroSection() {
         </picture>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 hidden xl:block w-[50%] bg-gradient-to-r from-[#f7f9fc] via-[#f7f9fc]/90 to-transparent dark:from-background dark:via-background/90"
+          className="pointer-events-none absolute inset-y-0 left-0 hidden xl:block w-[50%] bg-gradient-to-r from-hero-surface via-hero-surface/90 to-transparent"
         />
 
         <div className="container mx-auto relative z-10 w-full px-4 pt-12 pb-12 xl:py-20">
           <div className="max-w-2xl xl:max-w-[34rem] text-center xl:text-left mx-auto xl:mx-0">
-            <Badge className="mb-6 bg-gradient-primary text-white border-0">Free during beta</Badge>
-            {/* Written in sentence case and shown in capitals, so screen readers do not spell it out. */}
-            <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-primary">Smarter analytics. Lower privacy risk.</p>
-            <h1 className="text-4xl md:text-6xl xl:text-5xl font-black mb-4 text-gradient-primary leading-tight">
+            <Badge className="mb-6 border-0">Free during beta</Badge>
+            <h1 className="text-4xl md:text-6xl xl:text-5xl font-bold mb-4 text-foreground leading-tight">
               Understand more. Convert better. Respect privacy.
             </h1>
             <p className="text-lg md:text-xl text-foreground/80 mb-8 leading-relaxed">
@@ -53,14 +51,14 @@ export function HeroSection() {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center xl:justify-start items-center">
               <Link to="/tracking-check/">
-                <Button size="lg" className="group bg-gradient-primary">
+                <Button size="lg" className="group">
                   <ShieldCheck className="mr-2 h-4 w-4" aria-hidden="true" />
                   Check your tracking
                   <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform motion-reduce:transition-none" aria-hidden="true" />
                 </Button>
               </Link>
               <Link to="/auth">
-                <Button variant="outline" size="lg" className="bg-background/80 backdrop-blur">
+                <Button variant="outline" size="lg" className="bg-background">
                   Create free account
                 </Button>
               </Link>
@@ -73,16 +71,16 @@ export function HeroSection() {
           </div>
         </div>
       </section>
-      <div className="border-b bg-[#f7f9fc] dark:bg-background">
+      <div className="border-b bg-hero-surface">
         <div className="container mx-auto px-4 py-8">
           <ul className="grid gap-3 sm:grid-cols-3 text-left">
             {HERO_QUESTIONS.map((q) => (
               <li key={q.label}>
                 <a
                   href={q.href}
-                  className="group block h-full rounded-xl border bg-background/80 p-4 backdrop-blur transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group block h-full rounded-xl border bg-background p-4 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-primary">
+                  <span className="flex items-center justify-between text-sm font-semibold text-primary">
                     {q.label}
                     <ArrowDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5 motion-reduce:transition-none" aria-hidden="true" />
                   </span>
