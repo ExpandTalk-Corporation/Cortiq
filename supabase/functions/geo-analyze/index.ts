@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { loadAnthropicKey } from '../_shared/anthropic-key-store.ts';
 import { safeFetch } from '../_shared/safe-fetch.ts';
 import { analyzeCitability as scorePageCitability } from '../_shared/geo/citability.ts';
 import {
@@ -523,13 +524,9 @@ serve(async (req) => {
     const { data: siteRow } = await supabase.from('sites').select('company_id:user_id').eq('id', siteId).maybeSingle();
     const companyId = siteRow?.company_id ?? null;
     if (companyId) {
-      const { data: co } = await supabase
-        .from('company_secrets')
-        .select('anthropic_api_key, ai_model')
-        .eq('company_id', companyId)
-        .maybeSingle();
-      anthropicKey = co?.anthropic_api_key ?? null;
-      if (co?.ai_model) aiModel = co.ai_model;
+      const co = await loadAnthropicKey(supabase, companyId);
+      anthropicKey = co.key;
+      if (co.aiModel) aiModel = co.aiModel;
     }
 
     // Enforce the company's monthly cost cap before spending on the paid call.
