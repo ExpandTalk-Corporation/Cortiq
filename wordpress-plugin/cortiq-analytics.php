@@ -97,6 +97,7 @@ function cortiq_banner_strings( $lang ) {
         'en' => array(
             'title'          => '🍪 Cookie settings',
             'intro'          => 'We want to understand what readers enjoy, and show you relevant content. Choose what you allow.',
+            'withdraw'       => 'You can change or withdraw your choice at any time via the 🍪 button at the bottom left.',
             'necessary'      => 'Necessary',
             'necessary_desc' => 'Required for the site to work. Always on.',
             'preferences'    => 'Preferences',
@@ -122,6 +123,7 @@ function cortiq_banner_strings( $lang ) {
         'sv' => array(
             'title'          => '🍪 Cookie-inställningar',
             'intro'          => 'Vi vill förstå vad läsarna gillar och visa dig relevant innehåll. Välj vad du tillåter.',
+            'withdraw'       => 'Du kan ändra eller återkalla ditt val när som helst via 🍪-knappen nere till vänster.',
             'necessary'      => 'Nödvändiga',
             'necessary_desc' => 'Krävs för att sajten ska fungera. Alltid på.',
             'preferences'    => 'Preferenser',
@@ -147,6 +149,7 @@ function cortiq_banner_strings( $lang ) {
         'de' => array(
             'title'          => '🍪 Cookie-Einstellungen',
             'intro'          => 'Wir möchten verstehen, was Leser mögen, und Ihnen relevante Inhalte zeigen. Wählen Sie, was Sie erlauben.',
+            'withdraw'       => 'Sie können Ihre Wahl jederzeit über die 🍪-Schaltfläche unten links ändern oder widerrufen.',
             'necessary'      => 'Notwendig',
             'necessary_desc' => 'Für den Betrieb der Website erforderlich. Immer aktiv.',
             'preferences'    => 'Präferenzen',
@@ -172,6 +175,7 @@ function cortiq_banner_strings( $lang ) {
         'fr' => array(
             'title'          => '🍪 Paramètres des cookies',
             'intro'          => 'Nous voulons comprendre ce que les lecteurs apprécient et vous proposer un contenu pertinent. Choisissez ce que vous autorisez.',
+            'withdraw'       => 'Vous pouvez modifier ou retirer votre choix à tout moment via le bouton 🍪 en bas à gauche.',
             'necessary'      => 'Nécessaires',
             'necessary_desc' => 'Requis au fonctionnement du site. Toujours actifs.',
             'preferences'    => 'Préférences',
@@ -197,6 +201,7 @@ function cortiq_banner_strings( $lang ) {
         'pt' => array(
             'title'          => '🍪 Definições de cookies',
             'intro'          => 'Queremos perceber o que os leitores gostam e mostrar-lhe conteúdo relevante. Escolha o que permite.',
+            'withdraw'       => 'Pode alterar ou retirar a sua escolha a qualquer momento através do botão 🍪 no canto inferior esquerdo.',
             'necessary'      => 'Necessários',
             'necessary_desc' => 'Necessários para o funcionamento do site. Sempre ativos.',
             'preferences'    => 'Preferências',
@@ -222,6 +227,7 @@ function cortiq_banner_strings( $lang ) {
         'nl' => array(
             'title'          => '🍪 Cookie-instellingen',
             'intro'          => 'We willen begrijpen wat lezers waarderen en je relevante inhoud tonen. Kies wat je toestaat.',
+            'withdraw'       => 'Je kunt je keuze op elk moment wijzigen of intrekken via de 🍪-knop linksonder.',
             'necessary'      => 'Noodzakelijk',
             'necessary_desc' => 'Nodig om de site te laten werken. Altijd aan.',
             'preferences'    => 'Voorkeuren',
@@ -247,6 +253,7 @@ function cortiq_banner_strings( $lang ) {
         'nb' => array(
             'title'          => '🍪 Cookie-innstillinger',
             'intro'          => 'Vi vil forstå hva leserne liker og vise deg relevant innhold. Velg hva du tillater.',
+            'withdraw'       => 'Du kan når som helst endre eller trekke tilbake valget ditt via 🍪-knappen nederst til venstre.',
             'necessary'      => 'Nødvendige',
             'necessary_desc' => 'Kreves for at nettstedet skal fungere. Alltid på.',
             'preferences'    => 'Preferanser',
@@ -272,6 +279,7 @@ function cortiq_banner_strings( $lang ) {
         'da' => array(
             'title'          => '🍪 Cookie-indstillinger',
             'intro'          => 'Vi vil gerne forstå, hvad læserne synes om, og vise dig relevant indhold. Vælg, hvad du tillader.',
+            'withdraw'       => 'Du kan til enhver tid ændre eller trække dit valg tilbage via 🍪-knappen nederst til venstre.',
             'necessary'      => 'Nødvendige',
             'necessary_desc' => 'Kræves for at sitet virker. Altid slået til.',
             'preferences'    => 'Præferencer',
@@ -297,6 +305,7 @@ function cortiq_banner_strings( $lang ) {
         'fi' => array(
             'title'          => '🍪 Evästeasetukset',
             'intro'          => 'Haluamme ymmärtää, mistä lukijat pitävät, ja näyttää sinulle kiinnostavaa sisältöä. Valitse, mitä sallit.',
+            'withdraw'       => 'Voit muuttaa tai peruuttaa valintasi milloin tahansa vasemman alakulman 🍪-painikkeesta.',
             'necessary'      => 'Välttämättömät',
             'necessary_desc' => 'Tarvitaan sivuston toimintaan. Aina käytössä.',
             'preferences'    => 'Mieltymykset',
@@ -322,6 +331,7 @@ function cortiq_banner_strings( $lang ) {
         'pl' => array(
             'title'          => '🍪 Ustawienia plików cookie',
             'intro'          => 'Chcemy wiedzieć, co podoba się czytelnikom, i pokazywać Ci trafne treści. Wybierz, na co się zgadzasz.',
+            'withdraw'       => 'Możesz w każdej chwili zmienić lub wycofać swój wybór za pomocą przycisku 🍪 w lewym dolnym rogu.',
             'necessary'      => 'Niezbędne',
             'necessary_desc' => 'Wymagane do działania strony. Zawsze włączone.',
             'preferences'    => 'Preferencje',
@@ -347,6 +357,7 @@ function cortiq_banner_strings( $lang ) {
         'it' => array(
             'title'          => '🍪 Impostazioni dei cookie',
             'intro'          => 'Vogliamo capire cosa apprezzano i lettori e mostrarti contenuti pertinenti. Scegli cosa consentire.',
+            'withdraw'       => 'Puoi modificare o revocare la tua scelta in qualsiasi momento tramite il pulsante 🍪 in basso a sinistra.',
             'necessary'      => 'Necessari',
             'necessary_desc' => 'Indispensabili per il funzionamento del sito. Sempre attivi.',
             'preferences'    => 'Preferenze',
@@ -372,6 +383,7 @@ function cortiq_banner_strings( $lang ) {
         'es' => array(
             'title'          => '🍪 Configuración de cookies',
             'intro'          => 'Queremos entender qué les gusta a los lectores y mostrarte contenido relevante. Elige lo que permites.',
+            'withdraw'       => 'Puedes cambiar o retirar tu elección en cualquier momento con el botón 🍪 abajo a la izquierda.',
             'necessary'      => 'Necesarias',
             'necessary_desc' => 'Imprescindibles para que el sitio funcione. Siempre activas.',
             'preferences'    => 'Preferencias',
@@ -397,6 +409,7 @@ function cortiq_banner_strings( $lang ) {
         'is' => array(
             'title'          => '🍪 Vafrakökustillingar',
             'intro'          => 'Við viljum skilja hvað lesendum líkar og sýna þér viðeigandi efni. Veldu hvað þú leyfir.',
+            'withdraw'       => 'Þú getur breytt eða afturkallað val þitt hvenær sem er með 🍪-hnappnum neðst til vinstri.',
             'necessary'      => 'Nauðsynlegar',
             'necessary_desc' => 'Nauðsynlegar til að vefurinn virki. Alltaf virkar.',
             'preferences'    => 'Kjörstillingar',
@@ -716,7 +729,7 @@ function cortiq_cookie_banner() {
     <button class="cq-close" id="cq-close" type="button" aria-label="<?php echo esc_attr( $t['close'] ); ?>" title="<?php echo esc_attr( $t['close'] ); ?>">&times;</button>
     <div class="cq-head">
       <h2><?php echo esc_html( $t['title'] ); ?></h2>
-      <p><?php echo esc_html( $t['intro'] ); ?></p>
+      <p><?php echo esc_html( $t['intro'] . ' ' . $t['withdraw'] ); ?></p>
       <?php $cq_policy_url = get_privacy_policy_url(); if ( $cq_policy_url ) : ?><p><a href="<?php echo esc_url( $cq_policy_url ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $t['more_info'] ); ?></a></p><?php endif; ?>
     </div>
 
