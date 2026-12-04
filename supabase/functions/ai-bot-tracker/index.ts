@@ -207,24 +207,42 @@ serve(async (req) => {
         bot_category: storedBotCategory(classification),
         country_code: geo.country,
         region_code: geo.region,
+        seen_by: ['js_tag'],
       })
-      .select()
-      .single();
+      .select('id')
+      .maybeSingle();
 
     if (trafficError) {
       console.error('Error inserting traffic:', trafficError);
       throw trafficError;
     }
 
-    console.log('Bot traffic recorded:', trafficData);
+    // No row back = a server path already stored this request: the merge trigger (migration
+    // 20261204230001) added js_executed/probe/session to that row instead of counting it twice.
+    // Find it so the probe signal still links to the request.
+    let trafficId: string | null = trafficData?.id ?? null;
+    if (!trafficId && probeData && sessionId) {
+      const { data: merged } = await supabase
+        .from('ai_bot_traffic')
+        .select('id')
+        .eq('site_id', site.id)
+        .eq('session_id', sessionId)
+        .eq('bot_name', botName)
+        .contains('seen_by', ['js_tag'])
+        .gte('detected_at', new Date(Date.now() - 120_000).toISOString())
+        .order('detected_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      trafficId = merged?.id ?? null;
+    }
 
     // If probe data exists, insert probe signal
-    if (probeData && trafficData) {
+    if (probeData && trafficId) {
       const { error: probeError } = await supabase
         .from('ai_bot_probe_signals')
         .insert({
           site_id: site.id,
-          traffic_id: trafficData.id,
+          traffic_id: trafficId,
           execution_time_ms: probeData.executionTime,
           webdriver_detected: probeData.signals?.webdriver || false,
           headless_detected: probeData.signals?.headless || false,
@@ -244,7 +262,7 @@ serve(async (req) => {
         requestType,
         browserType,
         isVisualBrowser: isVisual,
-        trafficId: trafficData.id,
+        trafficId: trafficId,
         agentSessionId
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
