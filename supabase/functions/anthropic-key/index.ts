@@ -1,7 +1,6 @@
 // Anthropic BYOK key management (write-only from the browser's perspective).
 // The key lives sealed in company_secrets (service-role-only, _shared/anthropic-key-store.ts)
-// and is NEVER returned to
-// the client. The browser can only: check whether a key exists (status), set one,
+// and is NEVER returned to the client. The browser can only: check whether a key exists (status), set one,
 // or remove it. Ownership is enforced via the caller's JWT against sites.user_id.
 
 import { createClient } from '../_shared/supabase.ts';

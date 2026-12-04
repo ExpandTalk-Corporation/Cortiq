@@ -110,6 +110,9 @@ verify_jwt = false
 [functions.google-ads-quality-upload]
 verify_jwt = true
 
+[functions.seal-legacy-secrets]
+verify_jwt = true
+
 # Google Ads OAuth (connect / pick account / disconnect). Public at the gateway because the
 # browser callback page (/auth/google-ads-callback) posts the code here; every action checks
 # the caller's JWT and site ownership in code, and the callback also verifies a signed state.
