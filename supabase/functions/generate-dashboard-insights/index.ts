@@ -1,7 +1,8 @@
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
-import { buildFacts, factLine, validateInsight, type Fact, type PeriodSummary } from '../_shared/insight-facts.ts';
+import { buildFacts, factLine, factTokenRules, validateInsight, type Fact, type PeriodSummary } from '../_shared/insight-facts.ts';
+import { DEFAULT_CLAUDE_MODEL } from '../_shared/ai-model.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,7 +62,7 @@ serve(async (req) => {
     if (!site) return json({ error: 'Site not found or access denied' }, 403);
 
     const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
-    const model = Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-5';
+    const model = Deno.env.get('CLAUDE_MODEL') ?? DEFAULT_CLAUDE_MODEL;
 
     if (!anthropicKey) {
       console.error('❌ Anthropic API key not configured');
@@ -182,9 +183,8 @@ Facts (id | label | value unit | period):
 ${facts.map(factLine).join('\n')}
 
 Rules:
-- Every number in title, description and actionItems must be written as a fact token {{mN}}, using the ids above. The dashboard replaces the token with the value and its source.
-- Never write a digit anywhere else, not even in words like "3x" or "top 5". Do no arithmetic; if a difference or rate matters, cite the fact that holds it. Do not add a unit after a token.
-- Each insight must cite at least one fact. Do not invent trends, causes or facts that are not listed.
+${factTokenRules('title, description and actionItems')}
+- Each insight must cite at least one fact.
 
 Generate up to 5 supported, actionable suggestions in English; return an empty list if evidence is insufficient.
 Do not present model confidence as a measured probability. Each suggestion should include:

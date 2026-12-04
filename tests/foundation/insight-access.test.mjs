@@ -66,6 +66,7 @@ function endpoint({ validUser = true, allowedSite = true, siteError = null, summ
         return userClient;
       } };
       if (name.endsWith('/_shared/insight-facts.ts')) return insightFacts();
+      if (name.endsWith('/_shared/ai-model.ts')) return { DEFAULT_CLAUDE_MODEL: 'claude-opus-5' };
       return {};
     },
     fetch: async (_url, options) => {

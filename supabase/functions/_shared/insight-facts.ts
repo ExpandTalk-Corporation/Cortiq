@@ -122,22 +122,37 @@ export function bareNumbers(text: string): string[] {
   return out;
 }
 
-export function validateInsight(
-  insight: { title: string; description: string; actionItems: string[] },
-  facts: Fact[],
-): { ok: boolean; errors: string[]; factIds: string[] } {
+/** Errors for free text that may only carry numbers as known {{mN}} tokens. */
+export function factTextErrors(texts: string[], facts: Fact[], used = new Set<string>()): string[] {
   const known = new Set(facts.map((f) => f.id));
-  const used = new Set<string>();
   const errors: string[] = [];
-  for (const text of [insight.title, insight.description, ...insight.actionItems]) {
+  for (const text of texts) {
     for (const m of text.matchAll(TOKEN)) {
       if (known.has(m[1])) used.add(m[1]); else errors.push(`unknown fact {{${m[1]}}}`);
     }
     for (const n of bareNumbers(text)) errors.push(`number "${n}" written without a fact token`);
   }
+  return errors;
+}
+
+export function validateInsight(
+  insight: { title: string; description: string; actionItems: string[] },
+  facts: Fact[],
+): { ok: boolean; errors: string[]; factIds: string[] } {
+  const used = new Set<string>();
+  const errors = factTextErrors([insight.title, insight.description, ...insight.actionItems], facts, used);
   if (!used.size) errors.push('no fact token: every insight must cite at least one fact');
   const factIds = [...used].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   return { ok: errors.length === 0, errors, factIds };
+}
+
+/** The one prompt block every fact-citing generator uses. `fields` names the output fields it covers. */
+export function factTokenRules(fields: string, rendered = 'The dashboard replaces the token with the value and its source.'): string {
+  return [
+    `- Every number in ${fields} must be written as a fact token {{mN}}, using the ids above. ${rendered}`,
+    '- Never write a digit anywhere else, not even in words like "3x" or "top 5". Do no arithmetic; if a difference or rate matters, cite the fact that holds it. Do not add a unit after a token.',
+    '- Do not invent trends, causes, facts, sources or URLs that are not in the input.',
+  ].join('\n');
 }
 
 export function formatFact(f: Fact): string {
@@ -163,4 +178,10 @@ export function splitTokens(text: string): Array<string | { id: string }> {
   }
   if (last < text.length) parts.push(text.slice(last));
   return parts;
+}
+
+/** Server-side rendering for consumers that show plain text: each known token becomes its formatted value. */
+export function renderFactTokens(text: string, facts: Fact[]): string {
+  const byId = new Map(facts.map((f) => [f.id, f]));
+  return text.replace(TOKEN, (whole, id: string) => { const f = byId.get(id); return f ? formatFact(f) : whole; });
 }
