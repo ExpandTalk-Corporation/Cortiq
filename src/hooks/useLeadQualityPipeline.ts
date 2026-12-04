@@ -29,7 +29,7 @@ export function useLeadQualityPipeline(siteId: string) {
       const { data, error } = await supabase.rpc('get_lead_quality_pipeline', { p_site_id: siteId, p_days: 30 });
       if (error) throw error;
 
-      const r = (Array.isArray(data) ? data[0] : data) ?? {};
+      const r: Partial<(typeof data)[number]> = data?.[0] ?? {};
       return {
         totalClassified: Number(r.total_classified ?? 0),
         pending: Number(r.pending ?? 0),
