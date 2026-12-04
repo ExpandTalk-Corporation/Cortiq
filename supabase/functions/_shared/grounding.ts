@@ -196,3 +196,55 @@ export const FREE_TEXT_GROUNDING_RULES = [
   '- Only link to URLs that appear in tool results or are on the site\'s own domain. Never invent a URL, a source, a study or a benchmark.',
   '- If the data does not answer the question, say so instead of guessing.',
 ].join('\n');
+
+// ---------------------------------------------------------------------------------------------------------
+// Validate, retry once, drop
+// ---------------------------------------------------------------------------------------------------------
+
+export interface CheckResult { ok: boolean; errors: string[]; factIds: string[] }
+export interface Checked<T> { item: T; result: CheckResult }
+
+/**
+ * The rule every fact-citing generator follows: items that pass are kept; if any fail, the model gets one
+ * retry with the errors, and passing retry items fill the gap (no duplicate keys). Whatever still fails is
+ * dropped and returned in `rejected`, so the caller can record it (agent_runs.data_snapshot.rejected).
+ */
+export async function keepValid<T>(
+  items: T[],
+  check: (item: T) => CheckResult,
+  retry: (errors: string[]) => Promise<T[]>,
+  key: (item: T) => string,
+  limit = Number.POSITIVE_INFINITY,
+): Promise<{ accepted: Checked<T>[]; rejected: Checked<T>[]; retried: boolean; retryError: string | null }> {
+  const first = items.map((item) => ({ item, result: check(item) }));
+  const accepted = first.filter((c) => c.result.ok).slice(0, limit);
+  let rejected = first.filter((c) => !c.result.ok);
+  if (!rejected.length) return { accepted, rejected, retried: false, retryError: null };
+  const errors = first.flatMap((c, n) => c.result.errors.map((e) => `Item ${n + 1}: ${e}`));
+  let retryError: string | null = null;
+  try {
+    const second = (await retry(errors)).map((item) => ({ item, result: check(item) }));
+    const keys = new Set(accepted.map((c) => key(c.item).toLowerCase()));
+    const stillBad: Checked<T>[] = [];
+    let recovered = 0;
+    for (const c of second) {
+      if (!c.result.ok) { stillBad.push(c); continue; }
+      const k = key(c.item).toLowerCase();
+      if (keys.has(k) || accepted.length >= limit) continue;
+      keys.add(k);
+      accepted.push(c);
+      recovered++;
+    }
+    // The first-pass failures that no retry item replaced stay rejected, plus retry items that failed.
+    // One entry per key: an item that failed twice is recorded once, with its retry version.
+    const byKey = new Map<string, Checked<T>>();
+    for (const c of [...rejected.slice(Math.min(recovered, rejected.length)), ...stillBad]) {
+      const k = key(c.item).toLowerCase();
+      if (!keys.has(k)) { byKey.delete(k); byKey.set(k, c); }
+    }
+    rejected = [...byKey.values()];
+  } catch (err) {
+    retryError = err instanceof Error ? err.message : String(err);
+  }
+  return { accepted, rejected, retried: true, retryError };
+}

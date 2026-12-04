@@ -85,3 +85,37 @@ test('unsupported numbers are marked in place', () => {
   assert.equal(markUnverified(text, check.unsupported), `Sessions grew 37%${UNVERIFIED_MARK} to 12,345.`);
   assert.equal(answerNumbers('12,345').length, 1);
 });
+
+test('keepValid keeps valid items, retries once and records each dropped item once', async () => {
+  const { keepValid } = await import('../../supabase/functions/_shared/grounding.ts');
+  const check = (s) => ({ ok: !/\d/.test(s), errors: /\d/.test(s) ? ['bare number'] : [], factIds: [] });
+  let retries = 0;
+  const out = await keepValid(['ok fine', 'bad 5', 'worse 7'], check, async (errors) => {
+    retries++;
+    assert.deepEqual(errors, ['Item 2: bare number', 'Item 3: bare number']);
+    return ['fixed', 'bad 5'];
+  }, (s) => s.split(' ')[0]);
+  assert.equal(retries, 1);
+  assert.deepEqual(out.accepted.map((c) => c.item), ['ok fine', 'fixed']);
+  assert.deepEqual(out.rejected.map((c) => c.item), ['worse 7', 'bad 5']);
+  assert.equal(out.retried, true);
+});
+
+test('keepValid never retries when everything passes and survives a failing retry', async () => {
+  const { keepValid } = await import('../../supabase/functions/_shared/grounding.ts');
+  const check = (s) => ({ ok: !/\d/.test(s), errors: /\d/.test(s) ? ['bare number'] : [], factIds: [] });
+  const clean = await keepValid(['a', 'b'], check, async () => { throw new Error('should not retry'); }, (s) => s);
+  assert.equal(clean.retried, false);
+  const failed = await keepValid(['a', 'b 1'], check, async () => { throw new Error('provider down'); }, (s) => s);
+  assert.deepEqual(failed.accepted.map((c) => c.item), ['a']);
+  assert.equal(failed.rejected.length, 1);
+  assert.equal(failed.retryError, 'provider down');
+});
+
+test('keepValid records an item that fails in both passes once, with its retry version', async () => {
+  const { keepValid } = await import('../../supabase/functions/_shared/grounding.ts');
+  const check = (s) => ({ ok: !/\d/.test(s), errors: /\d/.test(s) ? ['bare number'] : [], factIds: [] });
+  const out = await keepValid(['ok', 'bad 5'], check, async () => ['ok', 'bad 6'], (s) => s.split(' ')[0]);
+  assert.deepEqual(out.accepted.map((c) => c.item), ['ok']);
+  assert.deepEqual(out.rejected.map((c) => c.item), ['bad 6']);
+});
