@@ -65,8 +65,13 @@ export function SessionRecordingPlayer({
   useEffect(() => {
     if (!playerRef.current || events.length === 0) return;
 
+    let cancelled = false;
+    // rrweb-player is a Svelte component; svelte's types are not installed, so $destroy is not in its d.ts.
+    let destroyPlayer: (() => void) | null = null;
+
     // Dynamically import rrweb-player (to avoid SSR issues)
     import('rrweb-player').then(({ default: rrwebPlayer }) => {
+      if (cancelled || !playerRef.current) return;
       const playerInstance = new rrwebPlayer({
         target: playerRef.current!,
         props: {
@@ -91,10 +96,13 @@ export function SessionRecordingPlayer({
         setIsPlaying(false);
       });
 
-      return () => {
-        playerInstance?.destroy();
-      };
+      destroyPlayer = () => (playerInstance as unknown as { $destroy(): void }).$destroy();
     });
+
+    return () => {
+      cancelled = true;
+      destroyPlayer?.();
+    };
   }, [events]);
 
   function handlePlayPause() {
