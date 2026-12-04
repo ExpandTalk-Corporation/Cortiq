@@ -101,3 +101,16 @@ test('browser helpers: zone options and the insert fallback to UTC', async () =>
   assert.equal(other.error.code, '42501');
   assert.equal(calls.length, 1);
 });
+
+test('tool windows: bare dates are local midnights, defaults cover the last 7 local days', async () => {
+  const { windowInZone } = await import('../../supabase/functions/_shared/site-time.ts');
+  const now = new Date('2026-10-25T23:30:00Z'); // 00:30 on 26 Oct in Stockholm
+  assert.deepEqual(windowInZone(undefined, undefined, STO, now), {
+    since: '2026-10-18T22:00:00.000Z', until: '2026-10-26T23:00:00.000Z',
+  });
+  assert.deepEqual(windowInZone('2026-10-25', '2026-10-26', STO, now), {
+    since: '2026-10-24T22:00:00.000Z', until: '2026-10-25T23:00:00.000Z',
+  });
+  assert.equal(windowInZone('2026-10-25T12:00:00Z', null, 'UTC', now).since, '2026-10-25T12:00:00Z', 'timestamps kept');
+  assert.equal(windowInZone(undefined, undefined, 'UTC', now).until, '2026-10-26T00:00:00.000Z');
+});

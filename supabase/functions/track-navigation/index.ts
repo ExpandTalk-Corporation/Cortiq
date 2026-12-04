@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts'
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -37,8 +38,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Get current date for tracking
-    const currentDate = new Date().toISOString().split('T')[0];
+    // Daily counter keyed by the site's local day (sites.timezone).
+    const currentDate = dayInZone(new Date(), await siteTimeZone(supabase, String(site_id)));
 
     console.log(`Tracking navigation click: ${menu_title} (${menu_item_id}) for site ${site_id}`);
 

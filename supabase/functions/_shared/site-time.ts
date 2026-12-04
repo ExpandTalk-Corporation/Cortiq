@@ -108,6 +108,22 @@ export function rangeBoundsInZone(from: string, to: string, tz: string): { start
   };
 }
 
+/**
+ * A [since, until) window for tools with optional `since`/`until` inputs (MCP, AI assistant).
+ * A bare YYYY-MM-DD becomes local midnight in `tz`; a full timestamp is kept as given.
+ * Defaults: since = local midnight 7 days ago, until = the next local midnight (exclusive).
+ */
+export function windowInZone(
+  since: string | null | undefined, until: string | null | undefined, tz: string, now: Date = new Date(),
+): { since: string; until: string } {
+  const today = todayInZone(tz, now);
+  const instant = (v: string) => (ISO_DATE.test(v) ? zonedMidnightUtc(v, tz).toISOString() : v);
+  return {
+    since: instant(since || addDays(today, -7)),
+    until: instant(until || addDays(today, 1)),
+  };
+}
+
 /** Length of a local day in hours: 24, or 23/25 on DST change days. */
 export function dayLengthHours(day: string, tz: string): number {
   return (zonedMidnightUtc(addDays(day, 1), tz).getTime() - zonedMidnightUtc(day, tz).getTime()) / 3_600_000;

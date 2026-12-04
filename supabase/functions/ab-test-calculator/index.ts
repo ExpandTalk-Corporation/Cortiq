@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -209,7 +210,7 @@ serve(async (req) => {
               confidence_interval_lower: stats.confidence_interval_lower,
               confidence_interval_upper: stats.confidence_interval_upper,
               p_value: stats.p_value,
-              date: new Date().toISOString().split('T')[0]
+              date: dayInZone(new Date(), await siteTimeZone(supabase, test.site_id))
             };
 
             const { error: upsertError } = await supabase

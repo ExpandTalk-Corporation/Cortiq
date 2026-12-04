@@ -698,7 +698,7 @@ export const METRICS: ContentPageData = {
         {
           type: 'list',
           items: [
-            '**Days are UTC days.** The default range is the last 30 days including today, which is still incomplete. The longest range is 366 days.',
+            '**Days follow the site's report time zone** (Setup → Site settings; UTC unless changed, new sites start with the creator's browser zone). Consent-free aggregate figures and link click counts are still counted per UTC day. The default range is the last 30 days including today, which is still incomplete. The longest range is 366 days.',
             '**Device type** in consent-based analytics comes from the viewport width: under 768 px is mobile, under 1,024 px tablet, otherwise desktop. In aggregate figures it comes from the User-Agent, so the two can differ.',
             '**Country** comes from the hosting network\'s country header where it is available, otherwise from the browser time zone.',
           ],

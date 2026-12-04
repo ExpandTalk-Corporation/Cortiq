@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -143,7 +144,7 @@ serve(async (req) => {
           sessions_entered: sessionsEntered,
           sessions_completed: sessionsCompleted,
           drop_off_rate: dropOffRate,
-          date: new Date().toISOString().split('T')[0]
+          date: dayInZone(new Date(), await siteTimeZone(supabase, siteId))
         }, {
           onConflict: 'funnel_id,step_index,date'
         });

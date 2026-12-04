@@ -37,8 +37,9 @@ export function SiteTimeZoneSetting({ site, onSiteUpdated }: Props) {
       <label htmlFor={`tz-${site.id}`} className="font-medium">Report time zone</label>
       <p className="text-xs text-muted-foreground">
         Days in reports start and end at midnight in this time zone, like a GA4 property time zone.
-        A change applies to all reports, past days included. Consent-free aggregate counts and link
-        click counts are still stored per UTC day.
+        Reports built from individual events follow a change for past days too. Daily counters
+        (heatmap grid, navigation clicks, imported server logs) keep the day they were counted
+        under. Consent-free aggregate counts and link click counts are still counted per UTC day.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <select
