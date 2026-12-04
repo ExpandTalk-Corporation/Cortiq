@@ -25,6 +25,7 @@ import type { Site } from '@/types/dashboard';
 import { useKPIDashboard, type MonthlyKPI } from '@/hooks/useKPIDashboard';
 import { useFilterParams } from '@/hooks/useFilterParams';
 import { FilterScopeNotice } from '@/components/dashboard/FilterScopeNotice';
+import { AIKpiSection } from '@/components/dashboard/kpi/AIKpiSection';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
@@ -373,6 +374,7 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
             </CardContent>
           </Card>
         </div>
+        <AIKpiSection siteId={selectedSite.id} onNavigate={onNavigate} />
       </div>
     );
   }
@@ -504,6 +506,8 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
           </Card>
         ))}
       </div>
+
+      <AIKpiSection siteId={selectedSite.id} onNavigate={onNavigate} />
 
       {/* Monthly table: only KPIs with data; the rest are listed with how to start measuring them. */}
       <Card>

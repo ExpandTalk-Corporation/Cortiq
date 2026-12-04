@@ -20,7 +20,6 @@ const FormAnalyticsTab         = lazy(() => import('./tabs/FormAnalyticsTab').th
 const AITab                    = lazy(() => import('./tabs/AITab').then(m => ({ default: m.AITab })));
 const AIBotTab                 = lazy(() => import('./tabs/AIBotTab').then(m => ({ default: m.AIBotTab })));
 const KPITab                   = lazy(() => import('./tabs/KPITab').then(m => ({ default: m.KPITab })));
-const KPICatalogTab            = lazy(() => import('./tabs/KPICatalogTab').then(m => ({ default: m.KPICatalogTab })));
 const SegmentsTab              = lazy(() => import('./tabs/SegmentsTab').then(m => ({ default: m.SegmentsTab })));
 const SetupTab                 = lazy(() => import('./tabs/SetupTab').then(m => ({ default: m.SetupTab })));
 const MarketsTab               = lazy(() => import('./tabs/MarketsTab').then(m => ({ default: m.MarketsTab })));
@@ -63,7 +62,7 @@ const RealTimeWidget               = lazy(() => import('./RealTimeWidget').then(
 const DATE_AWARE = new Set([
   'analytics', 'geolocation', 'campaigns', 'content-performance', 'content-tracking', 'navigation',
   'click-fraud', 'cookiefree', 'heatmap', 'forms', 'agent-ops', 'ip-segments',
-  'server-logs', 'ai-bots', 'ai', 'ai-visibility', 'zero-click-risk', 'kpi-catalog', 'segments',
+  'server-logs', 'ai-bots', 'ai', 'ai-visibility', 'zero-click-risk', 'segments',
   'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution',
 ]);
 
@@ -203,12 +202,6 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
       <TabsContent value="kpi" className="space-y-6">
         <TabErrorBoundary tabName="KPI Dashboard">
           <KPITab selectedSite={selectedSite} onNavigate={setActiveTab} onNavigateToIntegrations={() => setActiveTab('integrations')} />
-        </TabErrorBoundary>
-      </TabsContent>
-
-      <TabsContent value="kpi-catalog" className="space-y-6">
-        <TabErrorBoundary tabName="AI KPI Overview">
-          <KPICatalogTab selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 
