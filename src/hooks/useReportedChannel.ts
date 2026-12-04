@@ -17,8 +17,7 @@ export function useReportedChannel(siteId: string) {
   const query = useQuery({
     queryKey: ['reported-channel', siteId, p_from, p_to],
     queryFn: async (): Promise<ReportedChannelSummary> => {
-      // Newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_reported_channel', { p_site_id: siteId, p_from, p_to });
+      const { data, error } = await supabase.rpc('get_reported_channel', { p_site_id: siteId, p_from, p_to });
       if (error) throw error;
       return parseReportedChannel(data);
     },
@@ -45,22 +44,22 @@ export function useReportedChannelConfig(siteId: string) {
     queryKey: ['reported-channel-config', siteId],
     queryFn: async (): Promise<ReportedChannelConfig> => {
       const [site, gdpr] = await Promise.all([
-        (supabase as any).from('sites')
+        supabase.from('sites')
           .select('reported_channel_policy_version, reported_channel_hubspot_property, reported_channel_hubspot_map, reported_channel_form_field, reported_channel_form_map, hubspot_quality_property, tracking_mode')
           .eq('id', siteId).maybeSingle(),
         supabase.from('gdpr_settings').select('policy_version').eq('site_id', siteId).maybeSingle(),
       ]);
       if (site.error) throw site.error;
-      const s = site.data ?? {};
+      const s = site.data;
       return {
-        policyVersion: s.reported_channel_policy_version ?? null,
-        hubspotProperty: s.reported_channel_hubspot_property ?? null,
-        hubspotMap: cleanChannelMap(s.reported_channel_hubspot_map),
-        formField: s.reported_channel_form_field ?? null,
-        formMap: cleanChannelMap(s.reported_channel_form_map),
-        bannerPolicyVersion: (gdpr.data as any)?.policy_version ?? null,
-        hubspotQualityProperty: s.hubspot_quality_property ?? null,
-        trackingMode: s.tracking_mode ?? null,
+        policyVersion: s?.reported_channel_policy_version ?? null,
+        hubspotProperty: s?.reported_channel_hubspot_property ?? null,
+        hubspotMap: cleanChannelMap(s?.reported_channel_hubspot_map),
+        formField: s?.reported_channel_form_field ?? null,
+        formMap: cleanChannelMap(s?.reported_channel_form_map),
+        bannerPolicyVersion: gdpr.data?.policy_version ?? null,
+        hubspotQualityProperty: s?.hubspot_quality_property ?? null,
+        trackingMode: s?.tracking_mode ?? null,
       };
     },
     enabled: !!siteId,
@@ -83,7 +82,7 @@ export function useUpdateReportedChannelConfig(siteId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (update: ReportedChannelUpdate) => {
-      const { error } = await (supabase as any).from('sites').update(update).eq('id', siteId);
+      const { error } = await supabase.from('sites').update(update).eq('id', siteId);
       if (error) throw error;
     },
     onSuccess: () => {

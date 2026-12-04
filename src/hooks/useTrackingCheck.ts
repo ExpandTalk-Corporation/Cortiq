@@ -4,7 +4,8 @@ import type { Finding, Mode, PolicyTemplate } from '../../supabase/functions/_sh
 import type { ReportSummary } from '../../supabase/functions/_shared/tracking-check/report.ts';
 import type { SuggestedPage } from '../../supabase/functions/_shared/tracking-check/pages.ts';
 
-// The generated Supabase types do not include the tracking_check_* tables yet.
+// The row types below narrow the tracking_check_* jsonb and CHECK-limited text columns,
+// which the generated types leave as Json and string.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (table: string) => any };
 

@@ -126,7 +126,7 @@ export function useKPIDashboard(siteId: string, range: { from: string; to: strin
     fallbackActive.current = true;
     try {
       const rpc = (from: string, to: string) =>
-        (supabase as any).rpc('get_kpi_monthly', { p_site_id: siteId, p_from: from, p_to: to, p_path, p_segment });
+        supabase.rpc('get_kpi_monthly', { p_site_id: siteId, p_from: from, p_to: to, p_path, p_segment });
       const [cur, prev] = await Promise.all([rpc(range.from, range.to), rpc(comparison.from, comparison.to)]);
       if (cur.error) throw cur.error;
       if (prev.error) throw prev.error;

@@ -64,7 +64,7 @@ export function NotificationChannelsConfig({ selectedSite }: Props) {
 
   const addChannel = useMutation({
     mutationFn: async () => {
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from('notification_channels')
         .insert({
           site_id: selectedSite.id,
@@ -87,7 +87,7 @@ export function NotificationChannelsConfig({ selectedSite }: Props) {
 
   const deleteChannel = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from('notification_channels')
         .delete()
         .eq('id', id);

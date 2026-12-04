@@ -30,13 +30,12 @@ export function useAttributionGap(siteId: string) {
     queryKey: ['attribution-gap', siteId, p_from, p_to, p_path, p_segment],
     queryFn: async (): Promise<AttributionGapData> => {
       // Aggregated server-side (get_attribution_gap date-range overload) instead of pulling raw rows.
-      // The overload is newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_attribution_gap', {
+      const { data, error } = await supabase.rpc('get_attribution_gap', {
         p_site_id: siteId, p_from, p_to, p_path, p_segment,
       });
       if (error) throw error;
 
-      const r = (Array.isArray(data) ? data[0] : data) ?? {};
+      const r: Partial<(typeof data)[number]> = data?.[0] ?? {};
       const cortiqConversions = Number(r.cortiq_conversions ?? 0);
       const hubspotMQLs = Number(r.hubspot_mqls ?? 0);
       const classified = Number(r.classified_count ?? 0);

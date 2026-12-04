@@ -34,12 +34,15 @@ export function TopPagesData({ siteId, startDate, endDate }: TopPagesDataProps) 
     queryFn: async () => {
       // Counted in the database (get_top_pages), so long ranges are not cut at the API row limit.
       // The global URL and segment filters are applied there too.
-      const { data, error } = await (supabase as any).rpc('get_top_pages', {
+      const { data, error } = await supabase.rpc('get_top_pages', {
         p_site_id: siteId, p_from: from, p_to: to, p_limit: 10, p_path, p_segment,
       });
       if (error) throw error;
-      const total = Number(data?.total_views ?? 0);
-      const pages: TopPage[] = (data?.pages ?? []).map((p: { url: string; title: string | null; views: number }) => ({
+      // jsonb RPC: the shape is defined by get_top_pages.
+      type TopPagesRpc = { total_views?: number; pages?: { url: string; title: string | null; views: number }[] };
+      const r = data as unknown as TopPagesRpc | null;
+      const total = Number(r?.total_views ?? 0);
+      const pages: TopPage[] = (r?.pages ?? []).map((p) => ({
         url: p.url,
         title: p.title ?? undefined,
         views: Number(p.views),
