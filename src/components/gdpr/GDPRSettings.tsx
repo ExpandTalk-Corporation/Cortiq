@@ -12,6 +12,7 @@ import { useGDPRSettings, useUpdateGDPRSettings, type GDPRSettings } from '@/hoo
 import { useCookieDefinitions, enrichCookieWithDefinition, getCategoryDisplayName, getCategorySortOrder } from '@/hooks/useCookieDefinitions';
 import { DataRequestsTable } from './DataRequestsTable';
 import { DataRequestForm } from './DataRequestForm';
+import { VisitorErasureCard } from './VisitorErasureCard';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -611,6 +612,7 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
         <CardContent className="space-y-6">
           <DataRequestForm siteId={siteId} />
           <DataRequestsTable siteId={siteId} />
+          <VisitorErasureCard siteId={siteId} />
         </CardContent>
       </Card>
 
