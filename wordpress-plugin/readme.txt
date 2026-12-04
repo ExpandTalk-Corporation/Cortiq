@@ -3,7 +3,7 @@ Contributors: cortiq
 Tags: analytics, ai-tracking, heatmap, cookie-free, gdpr, chatgpt, ai-bots
 Requires at least: 5.6
 Tested up to: 6.8
-Stable tag: 5.5.25
+Stable tag: 5.5.26
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -86,6 +86,10 @@ All data is stored in the EU (AWS eu-north-1 via Supabase).
 The tracking script is loaded with `defer` so it does not block rendering.
 
 == Changelog ==
+
+= 5.5.26 =
+* Built-in consent banner, full mode: the statistics text now uses CortIQ's own banner wording, which says what is measured, that browser and device information is used to recognise returning visits, and who processes the data (all 13 languages).
+* Built-in consent banner: links to the site's privacy policy when one is set in Settings → Privacy.
 
 = 5.5.25 =
 * Paths in "Exclude paths" are now skipped for heatmap clicks and scroll depth, interaction clicks, form analytics, content views and link counts too, not only for page views. Single-page apps that move from a public page into an excluded area no longer send heatmap data from there.
