@@ -2770,6 +2770,8 @@ export type Database = {
           ai_model: string | null
           ai_provider: string
           anthropic_api_key: string | null
+          anthropic_api_key_last4: string | null
+          anthropic_api_key_sealed: string | null
           company_id: string
           updated_at: string
         }
@@ -2777,6 +2779,8 @@ export type Database = {
           ai_model?: string | null
           ai_provider?: string
           anthropic_api_key?: string | null
+          anthropic_api_key_last4?: string | null
+          anthropic_api_key_sealed?: string | null
           company_id: string
           updated_at?: string
         }
@@ -2784,6 +2788,8 @@ export type Database = {
           ai_model?: string | null
           ai_provider?: string
           anthropic_api_key?: string | null
+          anthropic_api_key_last4?: string | null
+          anthropic_api_key_sealed?: string | null
           company_id?: string
           updated_at?: string
         }
@@ -7299,7 +7305,8 @@ export type Database = {
           last_sync_at: string | null
           last_token_refresh_at: string | null
           property_url: string
-          refresh_token: string
+          refresh_token: string | null
+          refresh_token_sealed: string | null
           site_id: string
           token_expires_at: string | null
         }
@@ -7312,7 +7319,8 @@ export type Database = {
           last_sync_at?: string | null
           last_token_refresh_at?: string | null
           property_url: string
-          refresh_token: string
+          refresh_token?: string | null
+          refresh_token_sealed?: string | null
           site_id: string
           token_expires_at?: string | null
         }
@@ -7325,7 +7333,8 @@ export type Database = {
           last_sync_at?: string | null
           last_token_refresh_at?: string | null
           property_url?: string
-          refresh_token?: string
+          refresh_token?: string | null
+          refresh_token_sealed?: string | null
           site_id?: string
           token_expires_at?: string | null
         }
@@ -7485,6 +7494,32 @@ export type Database = {
           },
         ]
       }
+      site_secrets: {
+        Row: {
+          hubspot_webhook_secret_sealed: string | null
+          site_id: string
+          updated_at: string
+        }
+        Insert: {
+          hubspot_webhook_secret_sealed?: string | null
+          site_id: string
+          updated_at?: string
+        }
+        Update: {
+          hubspot_webhook_secret_sealed?: string | null
+          site_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_secrets_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: true
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sites: {
         Row: {
           activecampaign_account: string | null
@@ -7513,7 +7548,6 @@ export type Database = {
           gcm_container_id: string | null
           gcm_enabled: boolean | null
           gcm_measurement_id: string | null
-          google_ads_access_token: string | null
           google_ads_conversion_id: string | null
           google_ads_customer_id: string | null
           google_ads_enabled: boolean | null
@@ -7587,7 +7621,6 @@ export type Database = {
           gcm_container_id?: string | null
           gcm_enabled?: boolean | null
           gcm_measurement_id?: string | null
-          google_ads_access_token?: string | null
           google_ads_conversion_id?: string | null
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
@@ -7661,7 +7694,6 @@ export type Database = {
           gcm_container_id?: string | null
           gcm_enabled?: boolean | null
           gcm_measurement_id?: string | null
-          google_ads_access_token?: string | null
           google_ads_conversion_id?: string | null
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
