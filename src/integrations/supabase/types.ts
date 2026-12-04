@@ -2544,7 +2544,8 @@ export type Database = {
       companies: {
         Row: {
           ai_monthly_cost_cap: number | null
-          api_key: string
+          api_key: string | null
+          api_key_hash: string | null
           consent_settings: Json | null
           created_at: string
           id: string
@@ -2554,7 +2555,8 @@ export type Database = {
         }
         Insert: {
           ai_monthly_cost_cap?: number | null
-          api_key?: string
+          api_key?: string | null
+          api_key_hash?: string | null
           consent_settings?: Json | null
           created_at?: string
           id?: string
@@ -2564,7 +2566,8 @@ export type Database = {
         }
         Update: {
           ai_monthly_cost_cap?: number | null
-          api_key?: string
+          api_key?: string | null
+          api_key_hash?: string | null
           consent_settings?: Json | null
           created_at?: string
           id?: string
@@ -10556,6 +10559,10 @@ export type Database = {
         Returns: undefined
       }
       is_org_admin: { Args: { org_id: string }; Returns: boolean }
+      issue_company_api_key: {
+        Args: { p_company_id: string }
+        Returns: string
+      }
       is_org_member: {
         Args: {
           min_role?: Database["public"]["Enums"]["org_role"]
