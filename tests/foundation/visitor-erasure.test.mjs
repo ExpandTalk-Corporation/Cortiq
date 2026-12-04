@@ -102,7 +102,7 @@ function targetSchema() {
   for (const { table, column, kind } of TARGETS) {
     if (!cols.has(table)) cols.set(table, new Map());
     if (column === 'id') continue;
-    const type = kind === 'session_array' ? 'text[]' : kind === 'visitor' || kind === 'conversion'
+    const type = kind === 'session_array' ? 'text[]' : kind === 'visitor'
       || column === 'human_session_id' || column === 'ai_agent_session_id' ? 'uuid' : 'text';
     cols.get(table).set(column, type);
   }
@@ -144,6 +144,9 @@ async function withDb(fn) {
   try {
     await pg.exec(BASE);
     await pg.exec(targetSchema());
+    // Not an erasure target: the self-reported category goes with its conversion (as in its migration).
+    await pg.exec(`CREATE TABLE public.conversion_reported_channel (
+      conversion_id uuid PRIMARY KEY REFERENCES public.conversion_events(id) ON DELETE CASCADE);`);
     await pg.exec(ERASE);
     await pg.exec(SEED);
     await fn(pg);
@@ -170,7 +173,7 @@ test('erasing by session id + hashed email removes every row of visitor A and no
     assert.equal(await count(pg, `public.unified_visitors`), 1);
     assert.equal(await count(pg, `public.visitor_events`), 0);
     assert.equal(await count(pg, `public.conversion_events`), 1);
-    assert.equal(await count(pg, `public.conversion_reported_channel`), 0);
+    assert.equal(await count(pg, `public.conversion_reported_channel`), 0, 'cascades from conversion_events');
     assert.equal(await count(pg, `public.user_identities`), 1);
     assert.equal(await count(pg, `public.agent_spans`), 1);
     // Site 2 rows with the same session id or hash are untouched.
@@ -179,8 +182,7 @@ test('erasing by session id + hashed email removes every row of visitor A and no
     assert.equal(await count(pg, `public.page_views WHERE site_id = '${S2}'`), 1);
     assert.equal(await count(pg, `public.cohort_members WHERE cohort_id = '${S2}'`), 1);
     assert.equal(await count(pg, `public.agent_spans WHERE company_id = '${S2}'`), 1);
-    assert.equal(r.total_rows, 14);
-    assert.equal(r.rows_deleted.conversion_reported_channel, 1);
+    assert.equal(r.total_rows, 13);
   });
 });
 

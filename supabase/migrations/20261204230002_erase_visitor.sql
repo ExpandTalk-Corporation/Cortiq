@@ -75,9 +75,9 @@ DECLARE
   -- telemetry stores the site id there); 'cohort' / 'segment' = via the parent table's site_id;
   -- 'tracking_session' = session_id is a tracking_sessions.id of this site.
   -- key kind: session = v_keys, visitor = v_visitors, hash = v_hashes, email = hashed email,
-  -- session_array = text[] overlapping v_keys.
+  -- session_array = text[] overlapping v_keys. A conversion's self-reported category goes with it
+  -- (ON DELETE CASCADE from conversion_events); that table is only touched by its own migration.
   c_targets CONSTANT text[][] := ARRAY[
-    ARRAY['conversion_reported_channel', 'conversion_id', 'conversion', 'none'],
     ARRAY['conversion_events',      'session_id',          'session',       'site'],
     ARRAY['conversion_events',      'hashed_email',        'email',         'site'],
     ARRAY['user_interactions',      'session_id',          'session',       'tracking_session'],
@@ -122,7 +122,6 @@ DECLARE
   ];
   v_scope    text;
   v_match    text;
-  v_conv     uuid[];
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'not authenticated' USING ERRCODE = '42501';
@@ -205,11 +204,6 @@ BEGIN
   SELECT coalesce(array_agg(DISTINCT k), ARRAY[]::text[]) INTO v_keys FROM unnest(v_keys) k WHERE k IS NOT NULL AND k <> '';
   SELECT coalesce(array_agg(DISTINCT k), ARRAY[]::uuid[]) INTO v_visitors FROM unnest(v_visitors) k WHERE k IS NOT NULL;
 
-  -- Conversions to erase (their reported channel cascades; counted first).
-  v_conv := ARRAY(SELECT id FROM public.conversion_events
-                  WHERE site_id = p_site_id
-                    AND (session_id::text = ANY (v_keys) OR (v_email IS NOT NULL AND hashed_email = v_email)));
-
   -- 5. Delete. A table missing in this database is skipped.
   FOR i IN 1 .. array_length(c_targets, 1) LOOP
     IF to_regclass('public.' || c_targets[i][1]) IS NULL OR NOT EXISTS (
@@ -233,11 +227,10 @@ BEGIN
       WHEN 'visitor'       THEN format('%I = ANY ($3)', c_targets[i][2])
       WHEN 'hash'          THEN format('%I = ANY ($4)', c_targets[i][2])
       WHEN 'email'         THEN format('$5 IS NOT NULL AND %I = $5', c_targets[i][2])
-      WHEN 'conversion'    THEN format('%I = ANY ($6)', c_targets[i][2])
     END;
 
     EXECUTE format('DELETE FROM public.%I WHERE %s AND %s', c_targets[i][1], v_scope, v_match)
-      USING p_site_id, v_keys, v_visitors, v_hashes, v_email, v_conv;
+      USING p_site_id, v_keys, v_visitors, v_hashes, v_email;
     GET DIAGNOSTICS v_n = ROW_COUNT;
 
     IF v_n > 0 THEN
