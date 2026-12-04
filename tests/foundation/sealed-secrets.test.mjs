@@ -13,6 +13,8 @@ import { gscRefreshToken, sealedGscRefreshToken } from '../../supabase/functions
 import { loadHubSpotSecret, storeHubSpotSecret } from '../../supabase/functions/_shared/hubspot-secret.ts';
 import { loadAnthropicKey, removeAnthropicKey, storeAnthropicKey } from '../../supabase/functions/_shared/anthropic-key-store.ts';
 import { sealLegacySecrets, timingSafeEqualString } from '../../supabase/functions/_shared/seal-legacy.ts';
+import { bingConnected, loadBingKey, removeBingKey, storeBingKey } from '../../supabase/functions/_shared/bing-key.ts';
+import { hasLegacySecrets, openCompanyIntegrationSecrets, sealCompanyIntegrationSecrets } from '../../supabase/functions/_shared/company-integration-secrets.ts';
 import { loadEdge } from './edge-harness.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -33,6 +35,7 @@ function mockDb(respond) {
         insert(p) { op.type = 'insert'; op.payload = p; return q; },
         update(p) { op.type = 'update'; op.payload = p; return q; },
         upsert(p) { op.type = 'upsert'; op.payload = p; return q; },
+        delete() { op.type = 'delete'; return q; },
         eq(k, v) { op.filters.push(['eq', k, v]); return q; },
         is(k, v) { op.filters.push(['is', k, v]); return q; },
         not(k, o, v) { op.filters.push(['not', k, o, v]); return q; },
@@ -199,6 +202,135 @@ test('anthropic-key status returns only hasKey + last4', async () => {
   assert.deepEqual(JSON.parse(text), { hasKey: true, last4: '9876' });
 });
 
+// --- Bing ---------------------------------------------------------------------------------
+
+test('Bing: a legacy plaintext key is sealed into site_secrets on read, then encrypted_credentials is nulled', async () => {
+  const { client, calls } = mockDb((op) => {
+    if (op.type !== 'select') return null;
+    if (op.table === 'site_secrets') return { data: null, error: null };
+    if (op.table === 'site_integrations') return { data: { encrypted_credentials: 'bing-legacy' }, error: null };
+    return null;
+  });
+  assert.equal(await loadBingKey(client, 'site-1', KEY), 'bing-legacy');
+  const upsert = calls.find((c) => c.type === 'upsert');
+  assert.equal(upsert.table, 'site_secrets');
+  assert.equal(await openSecret(upsert.payload.bing_api_key_sealed, 'bing-api-key', KEY), 'bing-legacy');
+  const clear = calls.find((c) => c.type === 'update');
+  assert.deepEqual([clear.table, clear.payload], ['site_integrations', { encrypted_credentials: null }]);
+  assert.ok(calls.indexOf(upsert) < calls.indexOf(clear), 'plaintext cleared only after the sealed copy is stored');
+});
+
+test('Bing: a sealed key never reads the legacy column; store/remove never write plaintext', async () => {
+  const sealed = await sealSecret('bing-sealed', 'bing-api-key', KEY);
+  const read1 = mockDb((op) => (op.table === 'site_secrets' ? { data: { bing_api_key_sealed: sealed }, error: null } : null));
+  assert.equal(await loadBingKey(read1.client, 'site-1', KEY), 'bing-sealed');
+  assert.equal(read1.calls.some((c) => c.table === 'site_integrations'), false);
+
+  const store = mockDb(() => null);
+  await storeBingKey(store.client, 'site-1', 'bing-new-key', KEY);
+  assert.ok(!JSON.stringify(store.calls).includes('bing-new-key'));
+  const marker = store.calls.find((c) => c.table === 'site_integrations' && c.type === 'upsert');
+  assert.deepEqual(marker.payload, { site_id: 'site-1', integration_type: 'bing_webmaster', is_active: true });
+  await assert.rejects(storeBingKey(store.client, 'site-1', 'x', ''), 'no key, no store');
+
+  const rm = mockDb(() => null);
+  await removeBingKey(rm.client, 'site-1');
+  assert.equal(rm.calls[0].payload.bing_api_key_sealed, null);
+  assert.ok(rm.calls.some((c) => c.table === 'site_integrations' && c.type === 'delete'));
+
+  const status = mockDb(() => ({ data: { is_active: true }, error: null }));
+  assert.equal(await bingConnected(status.client, 'site-1'), true);
+  assert.equal(status.calls[0].columns, 'is_active');
+});
+
+const bingCall = (handler, body) => handler(new Request('https://example.test/bing-webmaster-data', {
+  method: 'POST', headers: { Authorization: 'Bearer user-jwt' }, body: JSON.stringify(body),
+}));
+
+test('bing-webmaster-data: owner check before anything; someone else\'s site is refused without a write', async () => {
+  const { client, calls } = mockDb(() => null);
+  const handler = loadEdge('bing-webmaster-data', client, { env: { SECRETS_SEAL_KEY: KEY } });
+  const res = await bingCall(handler, { action: 'connect', site_id: 'site-2', api_key: 'k' });
+  assert.equal(res.status, 403);
+  const owner = calls.find((c) => c.table === 'sites');
+  assert.deepEqual(owner.filters, [['eq', 'id', 'site-2'], ['eq', 'user_id', 'user-1']]);
+  assert.equal(calls.some((c) => c.type !== 'select'), false);
+  assert.match(read('supabase/config.toml'), /\[functions\.bing-webmaster-data\]\s*\nverify_jwt = true/);
+});
+
+test('bing-webmaster-data connect: checks the key with Bing, stores it sealed, never echoes it', async () => {
+  const { client, calls } = mockDb((op) => (op.table === 'sites' ? { data: { id: 'site-1', domain: 'shop.test' }, error: null } : null));
+  const seen = [];
+  const fetch = async (url) => {
+    seen.push(String(url));
+    return new Response(JSON.stringify({ d: [{ Url: 'https://shop.test/', IsVerified: true }] }), { status: 200 });
+  };
+  const handler = loadEdge('bing-webmaster-data', client, { env: { SECRETS_SEAL_KEY: KEY }, fetch });
+  const res = await bingCall(handler, { action: 'connect', site_id: 'site-1', api_key: 'bing-secret-key' });
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.deepEqual(JSON.parse(text), { connected: true });
+  assert.doesNotMatch(text, /bing-secret-key/);
+  assert.match(seen[0], /^https:\/\/ssl\.bing\.com\/webmaster\/api\.svc\/json\/GetUserSites\?/);
+  assert.ok(!JSON.stringify(calls).includes('bing-secret-key'), 'plaintext never reaches the database');
+  const upsert = calls.find((c) => c.table === 'site_secrets' && c.type === 'upsert');
+  assert.equal(await openSecret(upsert.payload.bing_api_key_sealed, 'bing-api-key', KEY), 'bing-secret-key');
+});
+
+test('bing-webmaster-data connect: a key for an account where the site is not verified is not stored', async () => {
+  const { client, calls } = mockDb((op) => (op.table === 'sites' ? { data: { id: 'site-1', domain: 'shop.test' }, error: null } : null));
+  const fetch = async () => new Response(JSON.stringify({ d: [{ Url: 'https://other.test/', IsVerified: true }] }), { status: 200 });
+  const handler = loadEdge('bing-webmaster-data', client, { env: { SECRETS_SEAL_KEY: KEY }, fetch });
+  const res = await bingCall(handler, { action: 'connect', site_id: 'site-1', api_key: 'k' });
+  assert.equal(res.status, 400);
+  assert.equal(calls.some((c) => c.type !== 'select'), false);
+});
+
+test('bing-webmaster-data status/data: only connection state and Bing figures go back, never the key', async () => {
+  const sealed = await sealSecret('bing-stored-key', 'bing-api-key', KEY);
+  const { client } = mockDb((op) => {
+    if (op.table === 'sites') return { data: { id: 'site-1', domain: 'shop.test' }, error: null };
+    if (op.table === 'site_integrations') return { data: { is_active: true }, error: null };
+    if (op.table === 'site_secrets') return { data: { bing_api_key_sealed: sealed }, error: null };
+    return null;
+  });
+  const fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/GetQueryStats?')) {
+      return new Response(JSON.stringify({ d: [
+        { Query: 'a', Clicks: 3, Impressions: 30, AvgImpressionPosition: 2 },
+        { Query: 'b', Clicks: 1, Impressions: 10, AvgImpressionPosition: 6 },
+      ] }), { status: 200 });
+    }
+    return new Response('{}', { status: 500 });
+  };
+  const handler = loadEdge('bing-webmaster-data', client, { env: { SECRETS_SEAL_KEY: KEY }, fetch });
+  assert.deepEqual(await (await bingCall(handler, { action: 'status', site_id: 'site-1' })).json(), { connected: true });
+  const res = await bingCall(handler, { action: 'data', site_id: 'site-1' });
+  const text = await res.text();
+  assert.doesNotMatch(text, /bing-stored-key|v1:/);
+  const body = JSON.parse(text);
+  assert.equal(body.crawlStats, null, 'a failed Bing call is reported as missing, not estimated');
+  assert.deepEqual(
+    [body.searchPerformance.totalClicks, body.searchPerformance.totalImpressions, body.searchPerformance.averageCTR, body.searchPerformance.averagePosition],
+    [4, 40, 10, 3],
+  );
+});
+
+// --- company_integrations -----------------------------------------------------------------
+
+test('company_integrations: secrets seal as one document; empty credentials are not a secret', async () => {
+  const secrets = { credentials: { api_key: 'ci-key' }, oauth_access_token: 'at', oauth_refresh_token: 'rt' };
+  const sealed = await sealCompanyIntegrationSecrets(secrets, KEY);
+  assert.match(sealed, /^v1:/);
+  assert.doesNotMatch(sealed, /ci-key/);
+  assert.deepEqual(await openCompanyIntegrationSecrets(sealed, KEY), secrets);
+  await assert.rejects(openSecret(sealed, 'bing-api-key', KEY));
+  assert.equal(hasLegacySecrets({ credentials: {}, oauth_access_token: null, oauth_refresh_token: null }), false);
+  assert.equal(hasLegacySecrets({ credentials: null, oauth_access_token: null, oauth_refresh_token: 'rt' }), true);
+  assert.equal(hasLegacySecrets({ credentials: { a: 1 } }), true);
+});
+
 // --- sweep --------------------------------------------------------------------------------
 
 test('seal-legacy sweep seals plaintext, only clears where a sealed value exists, returns counts', async () => {
@@ -216,6 +348,13 @@ test('seal-legacy sweep seals plaintext, only clears where a sealed value exists
         return { data: [{ company_id: 'c1', anthropic_api_key: 'sk-ant-1234', anthropic_api_key_sealed: null }], error: null };
       case 'companies':
         return { data: [{ id: 'c1' }], error: null };
+      case 'site_integrations':
+        return { data: [{ site_id: 'b1', encrypted_credentials: 'bing-plain' }], error: null };
+      case 'company_integrations':
+        return { data: [
+          { id: 'ci1', credentials: { api_key: 'ci-secret' }, oauth_access_token: 'oat-1', oauth_refresh_token: null, secrets_sealed: null },
+          { id: 'ci2', credentials: {}, oauth_access_token: null, oauth_refresh_token: null, secrets_sealed: null },
+        ], error: null };
     }
     return null;
   });
@@ -225,11 +364,22 @@ test('seal-legacy sweep seals plaintext, only clears where a sealed value exists
     hubspot: { sealed: 1, cleared: 1, failed: 0 },
     anthropic: { sealed: 1, cleared: 0, failed: 0 },
     account_keys: { sealed: 0, cleared: 1, failed: 0 },
+    bing: { sealed: 1, cleared: 0, failed: 0 },
+    company_integrations: { sealed: 1, cleared: 1, failed: 0 },
   });
   const writes = JSON.stringify(calls.filter((c) => c.type !== 'select').map((c) => c.payload));
-  for (const plain of ['rt-1', 'hs-1', 'hs-2', 'sk-ant-1234']) assert.ok(!writes.includes(plain), `${plain} never written`);
+  for (const plain of ['rt-1', 'hs-1', 'hs-2', 'sk-ant-1234', 'bing-plain', 'ci-secret', 'oat-1']) assert.ok(!writes.includes(plain), `${plain} never written`);
   const s2 = calls.filter((c) => c.table === 'site_secrets' && c.type === 'upsert');
-  assert.equal(s2.length, 1, 'an existing sealed HubSpot secret is not overwritten');
+  assert.equal(s2.filter((c) => 'hubspot_webhook_secret_sealed' in c.payload).length, 1, 'an existing sealed HubSpot secret is not overwritten');
+  const bingSeal = s2.find((c) => 'bing_api_key_sealed' in c.payload);
+  assert.equal(await openSecret(bingSeal.payload.bing_api_key_sealed, 'bing-api-key', KEY), 'bing-plain');
+  const ci = calls.filter((c) => c.table === 'company_integrations' && c.type === 'update');
+  assert.deepEqual(ci.map((c) => Object.keys(c.payload).sort()), [
+    ['credentials', 'oauth_access_token', 'oauth_refresh_token', 'secrets_sealed'],
+    ['credentials', 'oauth_access_token', 'oauth_refresh_token'],
+  ]);
+  assert.deepEqual(await openCompanyIntegrationSecrets(ci[0].payload.secrets_sealed, KEY),
+    { credentials: { api_key: 'ci-secret' }, oauth_access_token: 'oat-1', oauth_refresh_token: null });
   await assert.rejects(sealLegacySecrets(mockDb(() => null).client, ''), /32 bytes/);
 });
 
@@ -313,6 +463,8 @@ const LEGACY_MODULES = new Set([
   '_shared/anthropic-key-store.ts',
   '_shared/seal-legacy.ts',
   '_shared/account-key.ts',
+  '_shared/bing-key.ts',
+  '_shared/company-integration-secrets.ts',
 ]);
 
 function functionSources() {
@@ -346,6 +498,11 @@ test('only the legacy modules name a plaintext secret column', () => {
       if (dbUse) offenders.push(`${path}: GSC token column`);
     }
     if (/google_ads_access_token/.test(code)) offenders.push(`${path}: google_ads_access_token`);
+    if (/\bencrypted_credentials\b/.test(code)) offenders.push(`${path}: encrypted_credentials`);
+    if (/\boauth_(access|refresh)_token\b/.test(code)) offenders.push(`${path}: company_integrations OAuth token`);
+    if (/\bmeta_access_token\b/.test(code)) offenders.push(`${path}: meta_access_token`);
+    if (/\bshare_token\b(?!_)/.test(code)) offenders.push(`${path}: share_token (store share_token_hash)`);
+    if (/from\('canary_hits'\)[\s\S]{0,300}?\btoken\s*:/.test(code)) offenders.push(`${path}: canary_hits.token (store token_hash)`);
   }
   assert.deepEqual(offenders, []);
 });
@@ -370,7 +527,7 @@ test('the browser never reads or writes a secret column', () => {
       if (e.isDirectory()) walk(path + '/');
       else if (/\.(ts|tsx)$/.test(e.name) && path !== 'src/integrations/supabase/types.ts') {
         const src = read(path);
-        if (/hubspot_webhook_secret|anthropic_api_key(?!_last4)|refresh_token_sealed|site_secrets|google_ads_access_token/.test(src)) offenders.push(path);
+        if (/hubspot_webhook_secret|anthropic_api_key(?!_last4)|refresh_token_sealed|site_secrets|google_ads_access_token|encrypted_credentials|bing_api_key_sealed|secrets_sealed|oauth_(access|refresh)_token|meta_access_token|share_token\b(?!_)|share_token_hash/.test(src)) offenders.push(path);
       }
     }
   };
@@ -380,7 +537,10 @@ test('the browser never reads or writes a secret column', () => {
 
 test('the secret-handling code never passes a secret value to console', () => {
   const files = [...LEGACY_MODULES, '_shared/sealed-secret.ts', 'seal-legacy-secrets/index.ts', 'hubspot-lead-webhook/index.ts',
-    'anthropic-key/index.ts', 'gsc-sync/index.ts', 'gsc-link-property/index.ts', 'gsc-oauth-callback/index.ts'];
+    'anthropic-key/index.ts', 'gsc-sync/index.ts', 'gsc-link-property/index.ts', 'gsc-oauth-callback/index.ts',
+    '_shared/company-integration-secrets.ts', 'bing-webmaster-data/index.ts', 'tracking-check-start/index.ts',
+    'tracking-check-report/index.ts', 'canary-tracker/index.ts', 'agent-telemetry/index.ts', '_shared/token-hash.ts',
+    '_shared/redact-attributes.ts'];
   const offenders = [];
   for (const path of files) {
     const src = read(`supabase/functions/${path}`);
