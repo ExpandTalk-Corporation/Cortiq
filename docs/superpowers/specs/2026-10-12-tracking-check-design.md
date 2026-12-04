@@ -19,8 +19,8 @@ Tracking Check automates the verification that consultants and martech teams tod
 
 ## 2. Success criteria
 
-1. A Comparison run on Customer A (live vs staging) reproduces the conclusions of the manual 2026-10-12 report: HubSpot tag missing on new site, CSP blocks HubSpot domains, UTM/gclid survive all tested pages and 301/307 redirects.
-2. A Policy run on Customer B reproduces: no Google requests after "Reject all"; Extellio requests after rejection flagged as a warning.
+1. A Comparison run on customer A (live vs staging) reproduces the conclusions of the manual 2026-10-12 report: HubSpot tag missing on new site, CSP blocks HubSpot domains, UTM/gclid survive all tested pages and 301/307 redirects.
+2. A Policy run on customer B reproduces: no Google requests after "Reject all"; Extellio requests after rejection flagged as a warning.
 3. A non-technical recipient understands the top of the report without reading the table.
 4. No check reports "pass" when it could not actually be verified.
 
@@ -239,7 +239,7 @@ Wording rules: plain language ("HubSpot cannot link leads to their source"), fac
 
 ### 7.4 CSV export
 
-Columns match the Customer A migration tracker so rows paste straight in: `Scope, Details, Deliverable, Owner, Status, Priority, Double Check / Blocker, Notes`. Mapping: Scope = scope; Details = finding title; Deliverable = first sentence of the fix ("No action needed" for pass); Owner = empty (client fills in); Status = `Completed` for pass, `Pending Review` for warning, `Not Started` for fail/manual/untestable; Priority = High/Medium/Low; Double Check / Blocker = `Yes` for high-priority fails; Notes = explanation + affected pages. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'` (spreadsheet formula injection), and the file starts with a UTF-8 BOM so Excel reads it correctly.
+Columns match customer A's migration tracker so rows paste straight in: `Scope, Details, Deliverable, Owner, Status, Priority, Double Check / Blocker, Notes`. Mapping: Scope = scope; Details = finding title; Deliverable = first sentence of the fix ("No action needed" for pass); Owner = empty (client fills in); Status = `Completed` for pass, `Pending Review` for warning, `Not Started` for fail/manual/untestable; Priority = High/Medium/Low; Double Check / Blocker = `Yes` for high-priority fails; Notes = explanation + affected pages. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'` (spreadsheet formula injection), and the file starts with a UTF-8 BOM so Excel reads it correctly.
 
 ### 7.5 UI location
 

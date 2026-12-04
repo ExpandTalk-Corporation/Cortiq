@@ -147,7 +147,7 @@ Applies **one** recommendation via the Google Ads API mutate endpoints:
 
 ## Testing
 No local Supabase emulator (per CLAUDE.md). Verify against the cloud project + a
-low-budget live Customer B test campaign:
+low-budget live design partner test campaign:
 1. Configure `site_integrations` for the design partner site; run `google-ads-sync`; confirm
    `google_ads_metrics_daily` fills for all four levels.
 2. Run `google-ads-recommend`; confirm recommendation rows with populated `evidence`.
@@ -169,7 +169,7 @@ low-budget live Customer B test campaign:
 ## Rollout
 DB: `supabase db push`. Functions: `supabase functions deploy google-ads-sync
 google-ads-recommend google-ads-mutate`. Feature-flag `OptimizationTab` per site;
-enable for Customer B first. Schedule the daily sync via `pg_cron`. Document the required
+enable for the design partner first. Schedule the daily sync via `pg_cron`. Document the required
 `adwords` write scope in the Ads setup wizard before enabling mutate.
 
 ## Relation to the product vision
