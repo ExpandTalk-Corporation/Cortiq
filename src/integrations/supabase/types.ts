@@ -2172,7 +2172,8 @@ export type Database = {
           ip_anon: string | null
           referrer: string | null
           site_id: string
-          token: string
+          token: string | null
+          token_hash: string | null
           ua_category: string | null
         }
         Insert: {
@@ -2183,7 +2184,8 @@ export type Database = {
           ip_anon?: string | null
           referrer?: string | null
           site_id: string
-          token: string
+          token?: string | null
+          token_hash?: string | null
           ua_category?: string | null
         }
         Update: {
@@ -2194,7 +2196,8 @@ export type Database = {
           ip_anon?: string | null
           referrer?: string | null
           site_id?: string
-          token?: string
+          token?: string | null
+          token_hash?: string | null
           ua_category?: string | null
         }
         Relationships: [
@@ -2709,7 +2712,7 @@ export type Database = {
           company_id: string
           created_at: string
           created_by: string | null
-          credentials: Json
+          credentials: Json | null
           error_message: string | null
           id: string
           integration_type: string
@@ -2717,6 +2720,7 @@ export type Database = {
           oauth_access_token: string | null
           oauth_refresh_token: string | null
           oauth_scopes: string[] | null
+          secrets_sealed: string | null
           status: string
           token_expires_at: string | null
           updated_at: string
@@ -2726,7 +2730,7 @@ export type Database = {
           company_id: string
           created_at?: string
           created_by?: string | null
-          credentials?: Json
+          credentials?: Json | null
           error_message?: string | null
           id?: string
           integration_type: string
@@ -2734,6 +2738,7 @@ export type Database = {
           oauth_access_token?: string | null
           oauth_refresh_token?: string | null
           oauth_scopes?: string[] | null
+          secrets_sealed?: string | null
           status?: string
           token_expires_at?: string | null
           updated_at?: string
@@ -2743,7 +2748,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string | null
-          credentials?: Json
+          credentials?: Json | null
           error_message?: string | null
           id?: string
           integration_type?: string
@@ -2751,6 +2756,7 @@ export type Database = {
           oauth_access_token?: string | null
           oauth_refresh_token?: string | null
           oauth_scopes?: string[] | null
+          secrets_sealed?: string | null
           status?: string
           token_expires_at?: string | null
           updated_at?: string
@@ -6575,7 +6581,6 @@ export type Database = {
           google_ads_customer_id: string | null
           google_ads_enabled: boolean | null
           id: string
-          meta_access_token: string | null
           meta_enabled: boolean | null
           meta_pixel_id: string | null
           require_marketing_consent: boolean | null
@@ -6588,7 +6593,6 @@ export type Database = {
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
           id?: string
-          meta_access_token?: string | null
           meta_enabled?: boolean | null
           meta_pixel_id?: string | null
           require_marketing_consent?: boolean | null
@@ -6601,7 +6605,6 @@ export type Database = {
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
           id?: string
-          meta_access_token?: string | null
           meta_enabled?: boolean | null
           meta_pixel_id?: string | null
           require_marketing_consent?: boolean | null
@@ -7351,7 +7354,7 @@ export type Database = {
       site_integrations: {
         Row: {
           created_at: string
-          encrypted_credentials: string
+          encrypted_credentials: string | null
           id: string
           integration_type: string
           is_active: boolean | null
@@ -7360,7 +7363,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
-          encrypted_credentials: string
+          encrypted_credentials?: string | null
           id?: string
           integration_type: string
           is_active?: boolean | null
@@ -7369,7 +7372,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          encrypted_credentials?: string
+          encrypted_credentials?: string | null
           id?: string
           integration_type?: string
           is_active?: boolean | null
@@ -7496,16 +7499,19 @@ export type Database = {
       }
       site_secrets: {
         Row: {
+          bing_api_key_sealed: string | null
           hubspot_webhook_secret_sealed: string | null
           site_id: string
           updated_at: string
         }
         Insert: {
+          bing_api_key_sealed?: string | null
           hubspot_webhook_secret_sealed?: string | null
           site_id: string
           updated_at?: string
         }
         Update: {
+          bing_api_key_sealed?: string | null
           hubspot_webhook_secret_sealed?: string | null
           site_id?: string
           updated_at?: string
@@ -8350,6 +8356,7 @@ export type Database = {
           policy: Json | null
           share_expires_at: string | null
           share_token: string | null
+          share_token_hash: string | null
           status: string
           summary: Json | null
           target_url: string
@@ -8369,6 +8376,7 @@ export type Database = {
           policy?: Json | null
           share_expires_at?: string | null
           share_token?: string | null
+          share_token_hash?: string | null
           status?: string
           summary?: Json | null
           target_url: string
@@ -8388,6 +8396,7 @@ export type Database = {
           policy?: Json | null
           share_expires_at?: string | null
           share_token?: string | null
+          share_token_hash?: string | null
           status?: string
           summary?: Json | null
           target_url?: string
