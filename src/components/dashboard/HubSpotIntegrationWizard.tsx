@@ -13,7 +13,6 @@ import type { Site } from '@/types/dashboard';
 
 interface HubSpotIntegrationWizardProps {
   selectedSite: Site;
-  webhookSecret?: string;
   isConfigured?: boolean;
 }
 
@@ -50,7 +49,6 @@ export function HubSpotIntegrationWizard({ selectedSite, isConfigured = false }:
         body: {
           site_id: selectedSite.id,
           _test: true,
-          webhook_secret: webhookSecret,
         },
       });
       setTestStatus(error ? 'fail' : 'ok');
@@ -63,15 +61,16 @@ export function HubSpotIntegrationWizard({ selectedSite, isConfigured = false }:
     if (!webhookSecret) return;
     setIsSaving(true);
     try {
-      const { error } = await supabase
-        .from('sites')
-        .update({
-          hubspot_webhook_secret: webhookSecret,
-          hubspot_quality_property: qualityProperty,
-          hubspot_lead_webhook_enabled: true,
-        } as any)
-        .eq('id', selectedSite.id);
-      if (error) throw error;
+      // The secret goes to the function, which stores it sealed; it is never read back.
+      const { data, error } = await supabase.functions.invoke('hubspot-lead-webhook', {
+        body: {
+          _configure: true,
+          site_id: selectedSite.id,
+          secret: webhookSecret,
+          quality_property: qualityProperty,
+        },
+      });
+      if (error || !data?.ok) throw error ?? new Error('save failed');
       toast({ title: 'HubSpot lead quality loop activated' });
       setStep(5);
     } catch {
