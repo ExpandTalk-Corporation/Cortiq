@@ -118,7 +118,7 @@ export function ConsentImpact({ selectedSite }: { selectedSite: Site }) {
             {edge ? (
               <>
                 <div className="text-2xl font-bold">{fmt(edge.requests)}</div>
-                <p className="text-xs text-muted-foreground">requests · {fmt(edge.uniques)} unique · all traffic</p>
+                <p className="text-xs text-muted-foreground">requests · {fmt(edge.uniques)} daily uniques (sum) · all traffic</p>
               </>
             ) : (
               <>
