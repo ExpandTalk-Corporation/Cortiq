@@ -83,7 +83,8 @@ function useGSCRows(siteId: string | null, dimension: 'query' | 'page', limit = 
         p_limit: limit,
       });
       if (error) throw error;
-      return (data as GSCQuery[]) ?? [];
+      // jsonb RPC: the row shape is defined by get_gsc_aggregated.
+      return (data as unknown as GSCQuery[] | null) ?? [];
     },
     staleTime: 5 * 60_000,
   });

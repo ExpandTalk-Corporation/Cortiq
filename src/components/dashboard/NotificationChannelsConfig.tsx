@@ -55,7 +55,8 @@ export function NotificationChannelsConfig({ selectedSite }: Props) {
         .eq('site_id', selectedSite.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data as Channel[];
+      // config is jsonb; this component only writes { bot_token, chat_id } to it.
+      return data as unknown as Channel[];
     },
   });
 

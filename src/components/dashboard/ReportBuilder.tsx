@@ -40,14 +40,15 @@ export type Dimension = 'page' | 'referrer' | 'device' | 'country' | 'browser' |
 export type Metric = 'visits' | 'pageviews' | 'unique_visitors' | 'bounce_rate' | 'avg_session_duration' | 'conversion_rate' | 'revenue';
 export type VisualizationType = 'table' | 'line' | 'bar' | 'pie';
 
-interface ReportConfig {
+// A type alias (not an interface) so it is assignable to the jsonb custom_reports.config column.
+type ReportConfig = {
   dimensions: Dimension[];
   metrics: Metric[];
   filters?: Record<string, any>;
   visualization: VisualizationType;
   sort?: { field: string; order: 'asc' | 'desc' };
   limit?: number;
-}
+};
 
 interface ReportBuilderProps {
   siteId: string;

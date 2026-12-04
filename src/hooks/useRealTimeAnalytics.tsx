@@ -37,7 +37,8 @@ export function useRealTimeAnalytics(siteId: string | null) {
       const { data, error } = await supabase.rpc('get_realtime_stats', { p_site_id: siteId });
       if (error) throw error;
 
-      const row = (data as RealtimeStatsRow) ?? ({} as RealtimeStatsRow);
+      // jsonb RPC: the shape is defined by get_realtime_stats.
+      const row = (data as unknown as RealtimeStatsRow | null) ?? ({} as RealtimeStatsRow);
 
       // Fold arbitrary device_type values into the desktop/mobile/tablet buckets.
       const deviceBreakdown = Object.entries(row.device_breakdown ?? {}).reduce(
