@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
 import { safeFetch } from '../_shared/safe-fetch.ts';
 import { analyzeCitability as scorePageCitability } from '../_shared/geo/citability.ts';
+import { buildGeoFacts, finalizeGeoNote, geoLiterals, geoNoteErrors, geoPrompt, type GeoPageInput } from '../_shared/geo/citability-review.ts';
+import { checkAiBudget, recordAiUsage } from '../_shared/ai-budget.ts';
 import {
   AI_CRAWLERS, CITATION_CRAWLERS, parseRobots, checkLlmsTxt, checkRendering, checkSecurityHeaders,
   type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders,
@@ -332,56 +334,52 @@ function buildRecommendations(
 }
 
 // ── Claude citability analysis ────────────────────────────────────────────────
+// Grounded: the page's measurements are {{mN}} facts (_shared/geo/citability-review.ts); a note with any
+// other number gets one retry and is then dropped. Errors are thrown, never swallowed: the caller reports
+// them in the response as `ai`.
 
 async function analyzeCitability(
-  url: string,
-  title: string,
-  h1s: string[],
-  h2s: string[],
-  metaDescription: string,
-  wordCount: number,
-  schemaTypes: string[],
+  page: GeoPageInput,
   anthropicKey: string,
   model: string,
-): Promise<{ text: string; inputTokens: number; outputTokens: number }> {
-  const prompt = `You are an expert in Generative Engine Optimization (GEO). Analyze this web page's AI citability.
+  usage: { input: number; output: number },
+): Promise<{ text: string; factIds: string[]; removedUrls: string[] } | { dropped: string[] }> {
+  const facts = buildGeoFacts(page, new Date().toISOString().slice(0, 10));
+  const literals = geoLiterals(page);
+  const prompt = geoPrompt(page, facts);
 
-URL: ${url}
-Title: ${title}
-H1: ${h1s.join(' | ')}
-H2s: ${h2s.slice(0, 5).join(' | ')}
-Meta description: ${metaDescription}
-Word count: ${wordCount}
-Schema types: ${schemaTypes.join(', ') || 'none'}
-
-Write 2-3 concise sentences in English assessing:
-1. How likely AI systems (ChatGPT, Claude, Perplexity) are to cite this page
-2. The main strength and main weakness for citability
-3. The single most impactful improvement
-
-Be specific and actionable. No generic advice.`;
-
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': anthropicKey,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 300,
-      messages: [{ role: 'user', content: prompt }],
-    }),
-  });
-
-  if (!res.ok) return { text: '', inputTokens: 0, outputTokens: 0 };
-  const json = await res.json();
-  return {
-    text: json.content?.[0]?.text?.trim() ?? '',
-    inputTokens: json.usage?.input_tokens ?? 0,
-    outputTokens: json.usage?.output_tokens ?? 0,
+  type Message = { role: 'user' | 'assistant'; content: string };
+  const ask = async (messages: Message[]): Promise<string> => {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': anthropicKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ model, max_tokens: 400, messages }),
+    });
+    if (!res.ok) throw new Error(`AI provider returned ${res.status}`);
+    const json = await res.json();
+    usage.input += json.usage?.input_tokens ?? 0;
+    usage.output += json.usage?.output_tokens ?? 0;
+    if (json.stop_reason === 'refusal') throw new Error('AI provider declined the request');
+    return String((json.content ?? []).find((b: { type: string }) => b.type === 'text')?.text ?? '').trim();
   };
+
+  let text = await ask([{ role: 'user', content: prompt }]);
+  let errors = geoNoteErrors(text, facts, literals);
+  if (errors.length) {
+    const retry = await ask([
+      { role: 'user', content: prompt },
+      { role: 'assistant', content: text || '(empty)' },
+      { role: 'user', content: `Your answer broke the rules:\n${errors.join('\n')}\nWrite it again with every number as a fact token.` },
+    ]);
+    text = retry;
+    errors = geoNoteErrors(text, facts, literals);
+  }
+  if (errors.length) return { dropped: errors };
+  return finalizeGeoNote(text, facts, page.url);
 }
 
 // ── Main handler ──────────────────────────────────────────────────────────────
@@ -532,25 +530,35 @@ serve(async (req) => {
       if (co?.ai_model) aiModel = co.ai_model;
     }
 
-    // Enforce the company's monthly cost cap before spending on the paid call.
-    let underBudget = true;
-    if (anthropicKey && companyId) {
-      const { data: ok } = await supabase.rpc('check_ai_budget', { p_company_id: companyId });
-      underBudget = ok !== false; // fail open on RPC error
-    }
-
+    // Enforce the company's monthly cost cap before spending on the paid call. Fails closed: an RPC
+    // error means no AI call. Every outcome is reported in the response as `ai`, never swallowed.
     let citabilityAnalysis: string | null = null;
-    if (anthropicKey && underBudget) {
-      const ai = await analyzeCitability(targetUrl, title, h1s, h2s, metaDescription, wordCount, schemaTypes, anthropicKey, aiModel);
-      citabilityAnalysis = ai.text || null;
-      if (companyId && (ai.inputTokens || ai.outputTokens)) {
-        await supabase.rpc('record_ai_usage', {
-          p_company_id: companyId,
-          p_site_id: siteId,
-          p_function: 'geo-analyze',
-          p_model: aiModel,
-          p_input_tokens: ai.inputTokens,
-          p_output_tokens: ai.outputTokens,
+    let ai: { status: 'ok' | 'no_key' | 'budget_reached' | 'budget_check_failed' | 'dropped' | 'error'; error?: string; factIds?: string[]; removedUrls?: string[] } =
+      { status: 'no_key' };
+    if (anthropicKey && companyId) {
+      const budget = await checkAiBudget(supabase, companyId);
+      if (!budget.ok) {
+        ai = { status: budget.reason, error: budget.message };
+      } else {
+        const usage = { input: 0, output: 0 };
+        try {
+          const out = await analyzeCitability({
+            url: targetUrl, title, h1s, h2s, metaDescription, wordCount, schemaTypes, citability,
+            scores: { overall, content: contentScore, technical: technicalScore, schema: schemaScore, crawlers: crawlerScore, freshness: freshnessScore },
+          }, anthropicKey, aiModel, usage);
+          if ('dropped' in out) {
+            ai = { status: 'dropped', error: 'The AI note was dropped because it stated figures that are not in the audit.' };
+            console.warn('geo-analyze AI note dropped', out.dropped);
+          } else {
+            citabilityAnalysis = out.text;
+            ai = { status: 'ok', factIds: out.factIds, removedUrls: out.removedUrls };
+          }
+        } catch (e) {
+          ai = { status: 'error', error: e instanceof Error ? e.message : 'AI analysis failed' };
+          console.error('geo-analyze AI error', e);
+        }
+        await recordAiUsage(supabase, {
+          companyId, siteId, fn: 'geo-analyze', model: aiModel, inputTokens: usage.input, outputTokens: usage.output,
         });
       }
     }
@@ -584,7 +592,7 @@ serve(async (req) => {
 
     if (insertError) throw insertError;
 
-    return new Response(JSON.stringify({ success: true, audit }), {
+    return new Response(JSON.stringify({ success: true, audit, ai }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
 
