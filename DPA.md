@@ -123,6 +123,8 @@ The following providers are not sub-processors of CortIQ. The Customer connects 
 | Google Analytics 4 and Google Search Console | CortIQ reads reports from the Customer's property, and can send conversion events to the Customer's GA4 property. The Customer grants CortIQ's service account read access to its own property; Google processes the data under the Customer's own Google terms | The Customer's property, to which the Customer grants access |
 | Google Ads | Upload of conversion adjustments (hashed email, click ID, conversion value) for conversions recorded with marketing consent | The Customer's Google Ads account and credentials |
 | HubSpot | The Customer's HubSpot account sends lead-status changes to CortIQ (Section 2) | The Customer's HubSpot account and webhook secret |
+| Bing Webmaster Tools | CortIQ reads search, indexing and crawl reports for the Customer's site. No visitor data is sent to Microsoft | The Customer's own Bing Webmaster API key |
+| Alert channels (Telegram, webhooks) | Security alerts the Customer sets up are sent to the Telegram chat or webhook URL the Customer names. An alert can include the truncated IP address, country, user-agent category and referrer of a suspicious request. The Customer chooses the destination and is responsible for any transfer outside the EU/EEA | The Customer's own Telegram bot or webhook endpoint |
 | Anthropic (Claude API), with the Customer's own key | AI assistant and GEO analysis send relevant analytics results to Anthropic. (AI insights with CortIQ's key are listed in Section 6.1.) | The Customer's own Anthropic API key |
 | Hosting of server-side adapters (for example Vercel, Netlify, Cloudflare Workers, the Customer's own Node server or WordPress host) | The adapter runs on the Customer's server and sends only bot-like requests to CortIQ | The Customer's own hosting account |
 | Cloudflare, under the Customer's own account (Worker, edge logs) | The CortIQ Cloudflare Worker and any edge logs run in the Customer's Cloudflare account; Cloudflare acts as the Customer's provider. CortIQ receives only the bot-like requests the Worker sends | The Customer's own Cloudflare account |
@@ -191,6 +193,8 @@ For all GDPR and data protection enquiries: [info@expandtalk.se](mailto:info@exp
 ---
 
 *Version: 1.7, dated 20 November 2026 (replaces version 1.6 of 18 November 2026). Changes to this DPA follow the change procedure in section 12 of the Terms of Service.*
+
+*Clarified 4 December 2026 (editorial, version unchanged): Bing Webmaster Tools and alert channels (Telegram, webhooks) added to the list in Section 6.2. Both already existed, run only when the Customer connects them, and change no processing.*
 
 *Changes in 1.7: self-reported source category (from a fixed list) on a conversion added to the data categories for visitor analytics (form field the Customer configures, Full mode, analytics consent) and CRM matching (HubSpot property, marketing consent); purpose (d) becomes lead-quality and self-reported source matching; the category is not passed to advertising platforms, Google Analytics or AI services. This is not a material change under section 12 of the Terms of Service: the processing is off by default and only starts when the Customer switches it on for a site, which is the Customer's own documented instruction; nothing changes for customers who do not switch it on.*
 
