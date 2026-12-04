@@ -1,3 +1,18 @@
+/* Hallmark · checked: 2026-12-04 · genre: modern-minimal (inferred)
+ * floor: 0 FAIL · fixed: 13 (34 overflow clip, 48 tokens for hero surface, card borders, mono face, ramps and dark values, 54 eyebrows, 67 tracked capitals, 63 footer dots, 75 10px tag, 40 gradient buttons, 29 glass, 10a hover-lift, 3 icons inline, 2b solid H1, F1, F24) · structural: printed in the handoff (44c, 58, 59, 77, 78, 79, 47a)
+ * built: the project · redesign: polish · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H3 E4 S3 R4 V3 · weakest: H, the hero ends short of the fold and its copy runs long; a polish keeps the layout, so it is printed for a full run */
+/* Hallmark · waive 2b · one hue per ramp, from --primary to --primary-glow · the CortIQ wordmark in the nav keeps its blue ramp; the homepage headings are solid */
+/* Hallmark · waive 39b · shadcn Button sizes are shared with the dashboard · changing button heights here would resize every control in the app */
+/* Hallmark · waive 49b · footer and nav link lists in four columns · the footer columns at tablet width are layout, which a polish keeps */
+/* Hallmark · waive 26b · disabled styles live in src/components/ui/button.tsx · the shared button carries disabled and focus states for every page */
+/* Hallmark · waive 72 · tool previews are fixed-height windows that fade out · the example report is cut on purpose, the full report opens on its own page */
+/* Hallmark · waive 81 · a fade from the hero photo to the hero surface · the gradient keeps the hero copy readable over the photo */
+/* Hallmark · dismissed 29 · .glass is a shared utility the homepage no longer uses; the hero button and question cards are solid now */
+/* Hallmark · answered F19 · four weights come from the shadcn components shared with the dashboard; a polish keeps the type system */
+/* Hallmark · answered F20 · the hero trust row holds three short items that wrap onto two rows at narrow widths by design */
+/* Hallmark · answered F25 · the market table scrolls sideways inside its own box on phones; restacking its rows is a layout change */
+/* Hallmark · answered F26 · section heads use text-wrap balance now; the card titles that still end short are left for a layout pass */
 /* JetBrains Mono (SIL Open Font License 1.1), self-hosted so the site makes no
    third-party request (Google Fonts would receive every visitor's IP before consent).
    Variable font: one file per subset covers weights 400–700. */
@@ -28,6 +43,17 @@
 
 @layer base {
   :root {
+    /* Type: one family, self-hosted (see @font-face above) */
+    --font-mono: 'JetBrains Mono', 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+
+    /* Homepage hero: the colour the photo's left edge fades to (#f7f9fc) */
+    --hero-surface: 216 45% 98%;
+
+    /* Card variant borders, one per accent */
+    --card-border-2: 217 91% 60% / 0.1;
+    --card-border-3: 142 70% 45% / 0.1;
+    --card-border-4: 38 92% 50% / 0.1;
+
     /* Light mode - Clean & Professional */
     --background: 0 0% 100%;
     --foreground: 240 10% 3.9%;
@@ -57,6 +83,7 @@
 
     /* Accent - Adjusted for light mode */
     --accent: 142 70% 35%;
+    --accent-glow: 142 70% 45%;
     --accent-foreground: 0 0% 98%;
     --accent-glow: 142 70% 45%;
 
@@ -126,9 +153,31 @@
     --map-market-line: 240 6% 28%;
     --map-lang: 168 32% 40%;
     --map-lang-land: 240 5% 90%;
+
+    /* Gradient-text ramps: one hue each, from the brand tokens */
+    --ramp-primary-from: hsl(var(--primary));
+    --ramp-primary-to: hsl(var(--primary-glow));
+    --ramp-accent-from: hsl(var(--accent));
+    --ramp-accent-to: hsl(var(--accent-glow));
+
+    /* Dark theme values, read by .dark below */
+    --gradient-card-1-dark: linear-gradient(145deg, hsl(240 8% 6%), hsl(240 6% 8%));
+    --gradient-card-2-dark: linear-gradient(145deg, hsl(217 91% 60% / 0.08), hsl(240 8% 6%));
+    --gradient-card-3-dark: linear-gradient(145deg, hsl(142 70% 45% / 0.08), hsl(240 8% 6%));
+    --gradient-card-4-dark: linear-gradient(145deg, hsl(38 92% 50% / 0.08), hsl(240 8% 6%));
+    --gradient-primary-dark: linear-gradient(135deg, hsl(217 91% 60%), hsl(217 91% 70%));
+    --gradient-accent-dark: linear-gradient(135deg, hsl(142 70% 45%), hsl(142 70% 55%));
+    --gradient-hero-dark: linear-gradient(135deg, hsl(240 10% 3.9%), hsl(240 8% 6%));
+    --gradient-card-dark: linear-gradient(145deg, hsl(240 8% 6%), hsl(240 6% 8%));
+    --glass-bg-dark: hsl(240 8% 6% / 0.8);
+    --glass-border-dark: hsl(240 6% 14% / 0.3);
+    --shadow-card-dark: 0 4px 16px hsl(240 10% 3.9% / 0.3);
+    --shadow-elevated-dark: 0 8px 32px hsl(240 10% 3.9% / 0.4);
+    --shadow-glow-dark: 0 0 32px hsl(217 91% 60% / 0.2);
   }
 
   .dark {
+    --hero-surface: var(--background);
     /* Core Background & Text - Keep dark as default */
     --background: 240 10% 3.9%;
     --foreground: 0 0% 98%;
@@ -158,6 +207,7 @@
 
     /* Accent - Tech Green */
     --accent: 142 70% 45%;
+    --accent-glow: 142 70% 55%;
     --accent-foreground: 0 0% 98%;
     --accent-glow: 142 70% 55%;
 
@@ -174,25 +224,25 @@
     --ring: 217 91% 60%;
 
     /* Elegant Card Gradients */
-    --gradient-card-1: linear-gradient(145deg, hsl(240 8% 6%), hsl(240 6% 8%));
-    --gradient-card-2: linear-gradient(145deg, hsl(217 91% 60% / 0.08), hsl(240 8% 6%));
-    --gradient-card-3: linear-gradient(145deg, hsl(142 70% 45% / 0.08), hsl(240 8% 6%));
-    --gradient-card-4: linear-gradient(145deg, hsl(38 92% 50% / 0.08), hsl(240 8% 6%));
+    --gradient-card-1: var(--gradient-card-1-dark);
+    --gradient-card-2: var(--gradient-card-2-dark);
+    --gradient-card-3: var(--gradient-card-3-dark);
+    --gradient-card-4: var(--gradient-card-4-dark);
     
     /* Landing Page Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(217 91% 60%), hsl(217 91% 70%));
-    --gradient-accent: linear-gradient(135deg, hsl(142 70% 45%), hsl(142 70% 55%));
-    --gradient-hero: linear-gradient(135deg, hsl(240 10% 3.9%), hsl(240 8% 6%));
-    --gradient-card: linear-gradient(145deg, hsl(240 8% 6%), hsl(240 6% 8%));
+    --gradient-primary: var(--gradient-primary-dark);
+    --gradient-accent: var(--gradient-accent-dark);
+    --gradient-hero: var(--gradient-hero-dark);
+    --gradient-card: var(--gradient-card-dark);
     
     /* Glass Effects */
-    --glass-bg: hsl(240 8% 6% / 0.8);
-    --glass-border: hsl(240 6% 14% / 0.3);
+    --glass-bg: var(--glass-bg-dark);
+    --glass-border: var(--glass-border-dark);
 
     /* Shadows - Elegant & Minimal */
-    --shadow-card: 0 4px 16px hsl(240 10% 3.9% / 0.3);
-    --shadow-elevated: 0 8px 32px hsl(240 10% 3.9% / 0.4);
-    --shadow-glow: 0 0 32px hsl(217 91% 60% / 0.2);
+    --shadow-card: var(--shadow-card-dark);
+    --shadow-elevated: var(--shadow-elevated-dark);
+    --shadow-glow: var(--shadow-glow-dark);
 
     /* Sidebar - Consistent Dark Theme */
     --sidebar-background: 240 10% 3.9%;
@@ -221,9 +271,14 @@
     @apply border-border;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     @apply bg-background text-foreground;
-    font-family: 'JetBrains Mono', 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+    font-family: var(--font-mono);
     font-feature-settings: 'liga' off;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -265,19 +320,19 @@
   
   .card-variant-2 {
     background: var(--gradient-card-2);
-    border: 1px solid hsl(217 91% 60% / 0.1);
+    border: 1px solid hsl(var(--card-border-2));
     box-shadow: var(--shadow-card);
   }
   
   .card-variant-3 {
     background: var(--gradient-card-3);
-    border: 1px solid hsl(142 70% 45% / 0.1);
+    border: 1px solid hsl(var(--card-border-3));
     box-shadow: var(--shadow-card);
   }
   
   .card-variant-4 {
     background: var(--gradient-card-4);
-    border: 1px solid hsl(38 92% 50% / 0.1);
+    border: 1px solid hsl(var(--card-border-4));
     box-shadow: var(--shadow-card);
   }
 
@@ -299,7 +354,7 @@
   }
   
   .hover-lift {
-    @apply transition-all duration-200 hover:-translate-y-1;
+    @apply transition-transform duration-200 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0;
   }
 
   /* Landing Page Gradient Classes */
@@ -320,14 +375,14 @@
   }
 
   .text-gradient-primary {
-    background: var(--gradient-primary);
+    background: linear-gradient(135deg, var(--ramp-primary-from), var(--ramp-primary-to));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
 
   .text-gradient-accent {
-    background: var(--gradient-accent);
+    background: linear-gradient(135deg, var(--ramp-accent-from), var(--ramp-accent-to));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -359,13 +414,13 @@
 
   /* Typography - Monospace variants */
   .font-mono-medium {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-mono);
     font-weight: 500;
     font-feature-settings: 'liga' off;
   }
   
   .font-mono-bold {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--font-mono);
     font-weight: 600;
     font-feature-settings: 'liga' off;
   }

@@ -4,7 +4,7 @@ export const EXAMPLE_LABEL = "Example data";
 
 export function ExampleTag({ className = "" }: { className?: string }) {
   return (
-    <span className={`rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground ${className}`}>
+    <span className={`rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground ${className}`}>
       {EXAMPLE_LABEL}
     </span>
   );

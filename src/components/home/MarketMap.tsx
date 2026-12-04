@@ -107,12 +107,12 @@ function Legend({ idPrefix }: { idPrefix: string }) {
         <li className="flex items-center gap-2 text-muted-foreground">
           <LayerSwatch kind="fallback" />
           <span>
-            <span className="text-foreground">Lighter, no outline</span>: {MARKET_LABEL[MAP_FALLBACK]}, the engine's fallback for countries no market names
+            <span className="text-foreground">Lighter, no outline</span>: {MARKET_LABEL[MAP_FALLBACK]}, the engine’s fallback for countries no market names
           </span>
         </li>
       </ul>
       <p className="text-xs text-muted-foreground">
-        Colours show the status of CortIQ's own rules for each market, not whether a site meets local law.
+        Colours show the status of CortIQ’s own rules for each market, not whether a site meets local law.
       </p>
     </div>
   );
