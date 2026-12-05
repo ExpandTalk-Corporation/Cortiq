@@ -3,7 +3,7 @@
  * Plugin Name: CortIQ Analytics
  * Plugin URI: https://cortiq.se
  * Description: Analytics for the agentic web. Classifies AI crawlers and agent fetches (GPTBot, ClaudeBot, ChatGPT-User, PerplexityBot…) and measures human visitors after consent — cookieless mode, heatmaps, conversions and a built-in consent banner.
- * Version: 5.5.26
+ * Version: 5.5.27
  * Author: CortIQ
  * Author URI: https://cortiq.se
  * Requires at least: 5.6
@@ -21,7 +21,7 @@ if ( defined( 'CORTIQ_LOADED' ) ) return;
 define( 'CORTIQ_LOADED', true );
 
 // Shared with public/spa-tracking.js (CORTIQ_VERSION) — also the ?ver= cache-bust for it.
-define( 'CORTIQ_VERSION',    '5.5.26' );
+define( 'CORTIQ_VERSION',    '5.5.27' );
 define( 'CORTIQ_OPTION_KEY', 'cortiq_options' );
 // Supabase Edge Functions base — used for the GDPR consent ledger (store-consent).
 define( 'CORTIQ_API',        'https://cxmkdtgfocgbfizawlwa.supabase.co/functions/v1' );
@@ -119,6 +119,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categories',
             'close'          => 'Close',
             'gpc'            => 'Your browser sends Global Privacy Control (GPC), so marketing is turned off here.',
+            'aggregate'      => 'Even without consent, your visit is counted in daily totals, such as page views, where the visit came from and time on the page. Unique visitors are counted using a code derived from your IP address and browser, deleted daily. This counting stores nothing on your device. You have the right to object to this: if you turn off “Statistics”, this counting stops too.',
         ),
         'sv' => array(
             'title'          => '🍪 Cookie-inställningar',
@@ -145,6 +146,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Kategorier',
             'close'          => 'Stäng',
             'gpc'            => 'Din webbläsare skickar Global Privacy Control (GPC). Därför är marknadsföring avstängd här.',
+            'aggregate'      => 'Även utan samtycke räknas ditt besök in i dagliga totaler, till exempel sidvisningar, varifrån besöket kom och tid på sidan. Unika besökare räknas med en kod som tas fram ur din IP-adress och webbläsare och raderas dagligen. Räkningen sparar inget på din enhet. Du har rätt att invända mot det: väljer du bort ”Statistik” stoppas även den räkningen.',
         ),
         'de' => array(
             'title'          => '🍪 Cookie-Einstellungen',
@@ -171,6 +173,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Kategorien',
             'close'          => 'Schließen',
             'gpc'            => 'Ihr Browser sendet Global Privacy Control (GPC). Marketing ist deshalb hier deaktiviert.',
+            'aggregate'      => 'Auch ohne Einwilligung wird Ihr Besuch in Tagessummen gezählt, etwa Seitenaufrufe, woher der Besuch kam und die Verweildauer auf der Seite. Eindeutige Besucher werden mit einem Code gezählt, der aus Ihrer IP-Adresse und Ihrem Browser abgeleitet und täglich gelöscht wird. Diese Zählung speichert nichts auf Ihrem Gerät. Sie haben das Recht, dem zu widersprechen: Wenn Sie „Statistik“ abwählen, endet auch diese Zählung.',
         ),
         'fr' => array(
             'title'          => '🍪 Paramètres des cookies',
@@ -197,6 +200,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Catégories',
             'close'          => 'Fermer',
             'gpc'            => 'Votre navigateur envoie le signal Global Privacy Control (GPC) : le marketing est donc désactivé ici.',
+            'aggregate'      => 'Même sans consentement, votre visite est comptée dans des totaux journaliers, par exemple les pages vues, la provenance de la visite et le temps passé sur la page. Les visiteurs uniques sont comptés à l’aide d’un code dérivé de votre adresse IP et de votre navigateur, supprimé chaque jour. Ce comptage n’enregistre rien sur votre appareil. Vous avez le droit de vous y opposer : si vous désactivez « Statistiques », ce comptage s’arrête aussi.',
         ),
         'pt' => array(
             'title'          => '🍪 Definições de cookies',
@@ -223,6 +227,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categorias',
             'close'          => 'Fechar',
             'gpc'            => 'O seu navegador envia o sinal Global Privacy Control (GPC), por isso o marketing está desativado aqui.',
+            'aggregate'      => 'Mesmo sem consentimento, a sua visita é contabilizada em totais diários, como páginas vistas, a origem da visita e o tempo na página. Os visitantes únicos são contados com um código derivado do seu endereço IP e do seu navegador, apagado diariamente. Esta contagem não guarda nada no seu dispositivo. Tem o direito de se opor: se desativar “Estatísticas”, esta contagem também para.',
         ),
         'nl' => array(
             'title'          => '🍪 Cookie-instellingen',
@@ -249,6 +254,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categorieën',
             'close'          => 'Sluiten',
             'gpc'            => 'Je browser verstuurt Global Privacy Control (GPC). Daarom is marketing hier uitgeschakeld.',
+            'aggregate'      => 'Ook zonder toestemming wordt je bezoek meegeteld in dagtotalen, zoals paginaweergaven, waar het bezoek vandaan kwam en de tijd op de pagina. Unieke bezoekers worden geteld met een code die wordt afgeleid van je IP-adres en browser en dagelijks wordt verwijderd. Deze telling slaat niets op je apparaat op. Je hebt het recht hiertegen bezwaar te maken: zet je ‘Statistieken’ uit, dan stopt ook deze telling.',
         ),
         'nb' => array(
             'title'          => '🍪 Cookie-innstillinger',
@@ -275,6 +281,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Kategorier',
             'close'          => 'Lukk',
             'gpc'            => 'Nettleseren din sender Global Privacy Control (GPC). Markedsføring er derfor slått av her.',
+            'aggregate'      => 'Også uten samtykke telles besøket ditt i daglige totaler, for eksempel sidevisninger, hvor besøket kom fra og tid på siden. Unike besøkende telles med en kode som utledes av IP-adressen og nettleseren din og slettes daglig. Tellingen lagrer ingenting på enheten din. Du har rett til å protestere mot dette: velger du bort «Statistikk», stopper også denne tellingen.',
         ),
         'da' => array(
             'title'          => '🍪 Cookie-indstillinger',
@@ -301,6 +308,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Kategorier',
             'close'          => 'Luk',
             'gpc'            => 'Din browser sender Global Privacy Control (GPC). Markedsføring er derfor slået fra her.',
+            'aggregate'      => 'Også uden samtykke tælles dit besøg med i daglige totaler, for eksempel sidevisninger, hvor besøget kom fra og tid på siden. Unikke besøgende tælles med en kode, der udledes af din IP-adresse og browser og slettes dagligt. Optællingen gemmer intet på din enhed. Du har ret til at gøre indsigelse mod det: fravælger du »Statistik«, stopper denne optælling også.',
         ),
         'fi' => array(
             'title'          => '🍪 Evästeasetukset',
@@ -327,6 +335,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Luokat',
             'close'          => 'Sulje',
             'gpc'            => 'Selaimesi lähettää Global Privacy Control (GPC) -signaalin, joten markkinointi on tässä pois päältä.',
+            'aggregate'      => 'Käyntisi lasketaan myös ilman suostumusta päivittäisiin kokonaismääriin, esimerkiksi sivujen katselut, mistä käynti tuli ja sivulla vietetty aika. Yksilölliset kävijät lasketaan koodilla, joka johdetaan IP-osoitteestasi ja selaimestasi ja poistetaan päivittäin. Tämä laskenta ei tallenna laitteellesi mitään. Sinulla on oikeus vastustaa tätä: jos poistat ”Tilastot” käytöstä, myös tämä laskenta loppuu.',
         ),
         'pl' => array(
             'title'          => '🍪 Ustawienia plików cookie',
@@ -353,6 +362,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Kategorie',
             'close'          => 'Zamknij',
             'gpc'            => 'Twoja przeglądarka wysyła sygnał Global Privacy Control (GPC), dlatego marketing jest tu wyłączony.',
+            'aggregate'      => 'Nawet bez zgody Twoja wizyta jest wliczana do dziennych sum, np. wyświetleń stron, źródła wizyty i czasu na stronie. Unikalni odwiedzający są liczeni za pomocą kodu wyprowadzonego z Twojego adresu IP i przeglądarki, usuwanego codziennie. To liczenie nie zapisuje niczego na Twoim urządzeniu. Masz prawo wnieść sprzeciw: jeśli wyłączysz „Statystyki”, to liczenie również zostanie zatrzymane.',
         ),
         'it' => array(
             'title'          => '🍪 Impostazioni dei cookie',
@@ -379,6 +389,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categorie',
             'close'          => 'Chiudi',
             'gpc'            => 'Il tuo browser invia il segnale Global Privacy Control (GPC), quindi il marketing qui è disattivato.',
+            'aggregate'      => 'Anche senza consenso, la tua visita viene conteggiata in totali giornalieri, ad esempio pagine visualizzate, provenienza della visita e tempo sulla pagina. I visitatori unici vengono contati con un codice derivato dal tuo indirizzo IP e dal tuo browser, cancellato ogni giorno. Questo conteggio non salva nulla sul tuo dispositivo. Hai il diritto di opporti: se disattivi «Statistiche», si interrompe anche questo conteggio.',
         ),
         'es' => array(
             'title'          => '🍪 Configuración de cookies',
@@ -405,6 +416,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categorías',
             'close'          => 'Cerrar',
             'gpc'            => 'Tu navegador envía la señal Global Privacy Control (GPC), por lo que el marketing está desactivado aquí.',
+            'aggregate'      => 'Incluso sin consentimiento, tu visita se cuenta en totales diarios, como páginas vistas, de dónde llegó la visita y el tiempo en la página. Los visitantes únicos se cuentan con un código derivado de tu dirección IP y tu navegador, que se borra a diario. Este recuento no guarda nada en tu dispositivo. Tienes derecho a oponerte: si desactivas «Estadísticas», este recuento también se detiene.',
         ),
         'is' => array(
             'title'          => '🍪 Vafrakökustillingar',
@@ -431,6 +443,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Flokkar',
             'close'          => 'Loka',
             'gpc'            => 'Vafrinn þinn sendir Global Privacy Control (GPC) og því er slökkt á markaðssetningu hér.',
+            'aggregate'      => 'Jafnvel án samþykkis er heimsókn þín talin með í daglegum heildartölum, til dæmis síðuflettingum, hvaðan heimsóknin kom og tíma á síðunni. Einstakir gestir eru taldir með kóða sem er leiddur af IP-tölu þinni og vafra og eytt daglega. Þessi talning vistar ekkert í tækinu þínu. Þú átt rétt á að andmæla þessu: ef þú afþakkar „Tölfræði“ stöðvast þessi talning líka.',
         ),
     );
     return isset( $s[ $lang ] ) ? $s[ $lang ] : $s['en'];
@@ -730,6 +743,7 @@ function cortiq_cookie_banner() {
     <div class="cq-head">
       <h2><?php echo esc_html( $t['title'] ); ?></h2>
       <p><?php echo esc_html( $t['intro'] . ' ' . $t['withdraw'] ); ?></p>
+      <?php if ( ! empty( $opts['aggregate'] ) ) : // Art. 21(4): counted without consent until statistics is turned off ?><p id="cq-aggregate-note"><?php echo esc_html( $t['aggregate'] ); ?></p><?php endif; ?>
       <?php $cq_policy_url = get_privacy_policy_url(); if ( $cq_policy_url ) : ?><p><a href="<?php echo esc_url( $cq_policy_url ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $t['more_info'] ); ?></a></p><?php endif; ?>
     </div>
 
@@ -820,6 +834,8 @@ function cortiq_cookie_banner() {
   if (GPC) {
     chkMark.checked = false; chkMark.disabled = true;
     var gpcNote = document.getElementById('cq-gpc-note'); if (gpcNote) { gpcNote.style.display = 'block'; }
+    // GPC stops the aggregate beacon too, so the note would not be true.
+    var aggNote = document.getElementById('cq-aggregate-note'); if (aggNote) { aggNote.style.display = 'none'; }
   }
 
   function genId(){
