@@ -3,7 +3,7 @@
  * Plugin Name: CortIQ Analytics
  * Plugin URI: https://cortiq.se
  * Description: Analytics for the agentic web. Classifies AI crawlers and agent fetches (GPTBot, ClaudeBot, ChatGPT-User, PerplexityBot…) and measures human visitors after consent — cookieless mode, heatmaps, conversions and a built-in consent banner.
- * Version: 5.5.25
+ * Version: 5.5.26
  * Author: CortIQ
  * Author URI: https://cortiq.se
  * Requires at least: 5.6
@@ -21,7 +21,7 @@ if ( defined( 'CORTIQ_LOADED' ) ) return;
 define( 'CORTIQ_LOADED', true );
 
 // Shared with public/spa-tracking.js (CORTIQ_VERSION) — also the ?ver= cache-bust for it.
-define( 'CORTIQ_VERSION',    '5.5.25' );
+define( 'CORTIQ_VERSION',    '5.5.26' );
 define( 'CORTIQ_OPTION_KEY', 'cortiq_options' );
 // Supabase Edge Functions base — used for the GDPR consent ledger (store-consent).
 define( 'CORTIQ_API',        'https://cxmkdtgfocgbfizawlwa.supabase.co/functions/v1' );
@@ -97,12 +97,15 @@ function cortiq_banner_strings( $lang ) {
         'en' => array(
             'title'          => '🍪 Cookie settings',
             'intro'          => 'We want to understand what readers enjoy, and show you relevant content. Choose what you allow.',
+            'withdraw'       => 'You can change or withdraw your choice at any time via the 🍪 button at the bottom left.',
             'necessary'      => 'Necessary',
             'necessary_desc' => 'Required for the site to work. Always on.',
             'preferences'    => 'Preferences',
             'preferences_desc' => 'Remembers choices like language and layout.',
             'statistics'     => 'Statistics',
             'statistics_desc' => 'Helps us see which pages and content people like.',
+            'statistics_full' => 'Measures how the site is used: pages you visit, clicks and where on the page you click, scrolling, how forms are used (not what you type) and where the visit came from. To recognise returning visits, information about your browser and device is used, such as browser type, screen size, language and time zone. The data does not include your name but is personal data. CortIQ processes it on behalf of the site.',
+            'more_info' => 'Read the privacy policy',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Used to show relevant ads and measure campaigns.',
             'show_details'   => 'Show details',
@@ -120,12 +123,15 @@ function cortiq_banner_strings( $lang ) {
         'sv' => array(
             'title'          => '🍪 Cookie-inställningar',
             'intro'          => 'Vi vill förstå vad läsarna gillar och visa dig relevant innehåll. Välj vad du tillåter.',
+            'withdraw'       => 'Du kan ändra eller återkalla ditt val när som helst via 🍪-knappen nere till vänster.',
             'necessary'      => 'Nödvändiga',
             'necessary_desc' => 'Krävs för att sajten ska fungera. Alltid på.',
             'preferences'    => 'Preferenser',
             'preferences_desc' => 'Kommer ihåg val som språk och layout.',
             'statistics'     => 'Statistik',
             'statistics_desc' => 'Hjälper oss se vilka sidor och innehåll besökarna gillar.',
+            'statistics_full' => 'Mäter hur webbplatsen används: vilka sidor du besöker, klick och var på sidan du klickar, scrollning, hur formulär används (inte vad du skriver) och varifrån besöket kom. För att känna igen återkommande besök används uppgifter om din webbläsare och enhet, till exempel webbläsartyp, skärmstorlek, språk och tidszon. Uppgifterna innehåller inte ditt namn men är personuppgifter. CortIQ behandlar dem på uppdrag av webbplatsen.',
+            'more_info' => 'Läs mer i integritetspolicyn',
             'marketing'      => 'Marknadsföring',
             'marketing_desc' => 'Används för att visa relevanta annonser och mäta kampanjer.',
             'show_details'   => 'Visa detaljer',
@@ -143,12 +149,15 @@ function cortiq_banner_strings( $lang ) {
         'de' => array(
             'title'          => '🍪 Cookie-Einstellungen',
             'intro'          => 'Wir möchten verstehen, was Leser mögen, und Ihnen relevante Inhalte zeigen. Wählen Sie, was Sie erlauben.',
+            'withdraw'       => 'Sie können Ihre Wahl jederzeit über die 🍪-Schaltfläche unten links ändern oder widerrufen.',
             'necessary'      => 'Notwendig',
             'necessary_desc' => 'Für den Betrieb der Website erforderlich. Immer aktiv.',
             'preferences'    => 'Präferenzen',
             'preferences_desc' => 'Merkt sich Einstellungen wie Sprache und Layout.',
             'statistics'     => 'Statistik',
             'statistics_desc' => 'Hilft uns zu sehen, welche Seiten und Inhalte gefallen.',
+            'statistics_full' => 'Misst, wie die Website genutzt wird: welche Seiten Sie besuchen, Klicks und wohin Sie auf der Seite klicken, Scrollen, wie Formulare genutzt werden (nicht, was Sie eingeben) und woher der Besuch kam. Um wiederkehrende Besuche zu erkennen, werden Angaben zu Ihrem Browser und Gerät verwendet, z. B. Browsertyp, Bildschirmgröße, Sprache und Zeitzone. Die Daten enthalten nicht Ihren Namen, sind aber personenbezogene Daten. CortIQ verarbeitet sie im Auftrag der Website.',
+            'more_info' => 'Datenschutzerklärung lesen',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Für relevante Werbung und die Messung von Kampagnen.',
             'show_details'   => 'Details anzeigen',
@@ -166,12 +175,15 @@ function cortiq_banner_strings( $lang ) {
         'fr' => array(
             'title'          => '🍪 Paramètres des cookies',
             'intro'          => 'Nous voulons comprendre ce que les lecteurs apprécient et vous proposer un contenu pertinent. Choisissez ce que vous autorisez.',
+            'withdraw'       => 'Vous pouvez modifier ou retirer votre choix à tout moment via le bouton 🍪 en bas à gauche.',
             'necessary'      => 'Nécessaires',
             'necessary_desc' => 'Requis au fonctionnement du site. Toujours actifs.',
             'preferences'    => 'Préférences',
             'preferences_desc' => 'Mémorise vos choix comme la langue et la mise en page.',
             'statistics'     => 'Statistiques',
             'statistics_desc' => 'Nous aide à voir quelles pages et quels contenus plaisent.',
+            'statistics_full' => 'Mesure l’utilisation du site : pages consultées, clics et endroit où vous cliquez, défilement, utilisation des formulaires (pas ce que vous saisissez) et provenance de la visite. Pour reconnaître les visites répétées, des informations sur votre navigateur et votre appareil sont utilisées, comme le type de navigateur, la taille de l’écran, la langue et le fuseau horaire. Les données ne contiennent pas votre nom mais sont des données personnelles. CortIQ les traite pour le compte du site.',
+            'more_info' => 'Lire la politique de confidentialité',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Utilisé pour afficher des publicités pertinentes et mesurer les campagnes.',
             'show_details'   => 'Afficher les détails',
@@ -189,12 +201,15 @@ function cortiq_banner_strings( $lang ) {
         'pt' => array(
             'title'          => '🍪 Definições de cookies',
             'intro'          => 'Queremos perceber o que os leitores gostam e mostrar-lhe conteúdo relevante. Escolha o que permite.',
+            'withdraw'       => 'Pode alterar ou retirar a sua escolha a qualquer momento através do botão 🍪 no canto inferior esquerdo.',
             'necessary'      => 'Necessários',
             'necessary_desc' => 'Necessários para o funcionamento do site. Sempre ativos.',
             'preferences'    => 'Preferências',
             'preferences_desc' => 'Memoriza escolhas como idioma e esquema.',
             'statistics'     => 'Estatísticas',
             'statistics_desc' => 'Ajuda-nos a ver que páginas e conteúdos as pessoas preferem.',
+            'statistics_full' => 'Mede como o site é usado: páginas que visita, cliques e onde clica na página, deslocamento, como os formulários são usados (não o que escreve) e a origem da visita. Para reconhecer visitas repetidas, são usadas informações sobre o seu navegador e dispositivo, como tipo de navegador, tamanho do ecrã, idioma e fuso horário. Os dados não incluem o seu nome, mas são dados pessoais. A CortIQ trata-os em nome do site.',
+            'more_info' => 'Ler a política de privacidade',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Usado para mostrar anúncios relevantes e medir campanhas.',
             'show_details'   => 'Mostrar detalhes',
@@ -212,12 +227,15 @@ function cortiq_banner_strings( $lang ) {
         'nl' => array(
             'title'          => '🍪 Cookie-instellingen',
             'intro'          => 'We willen begrijpen wat lezers waarderen en je relevante inhoud tonen. Kies wat je toestaat.',
+            'withdraw'       => 'Je kunt je keuze op elk moment wijzigen of intrekken via de 🍪-knop linksonder.',
             'necessary'      => 'Noodzakelijk',
             'necessary_desc' => 'Nodig om de site te laten werken. Altijd aan.',
             'preferences'    => 'Voorkeuren',
             'preferences_desc' => 'Onthoudt keuzes zoals taal en indeling.',
             'statistics'     => 'Statistieken',
             'statistics_desc' => 'Helpt ons te zien welke pagina’s en inhoud bezoekers waarderen.',
+            'statistics_full' => 'Meet hoe de website wordt gebruikt: welke pagina’s je bezoekt, klikken en waar op de pagina je klikt, scrollen, hoe formulieren worden gebruikt (niet wat je invult) en waar het bezoek vandaan kwam. Om terugkerende bezoeken te herkennen worden gegevens over je browser en apparaat gebruikt, zoals browsertype, schermgrootte, taal en tijdzone. De gegevens bevatten je naam niet, maar zijn wel persoonsgegevens. CortIQ verwerkt ze namens de website.',
+            'more_info' => 'Lees de privacyverklaring',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Gebruikt om relevante advertenties te tonen en campagnes te meten.',
             'show_details'   => 'Details tonen',
@@ -235,12 +253,15 @@ function cortiq_banner_strings( $lang ) {
         'nb' => array(
             'title'          => '🍪 Cookie-innstillinger',
             'intro'          => 'Vi vil forstå hva leserne liker og vise deg relevant innhold. Velg hva du tillater.',
+            'withdraw'       => 'Du kan når som helst endre eller trekke tilbake valget ditt via 🍪-knappen nederst til venstre.',
             'necessary'      => 'Nødvendige',
             'necessary_desc' => 'Kreves for at nettstedet skal fungere. Alltid på.',
             'preferences'    => 'Preferanser',
             'preferences_desc' => 'Husker valg som språk og oppsett.',
             'statistics'     => 'Statistikk',
             'statistics_desc' => 'Hjelper oss å se hvilke sider og hvilket innhold besøkende liker.',
+            'statistics_full' => 'Måler hvordan nettstedet brukes: hvilke sider du besøker, klikk og hvor på siden du klikker, rulling, hvordan skjemaer brukes (ikke hva du skriver) og hvor besøket kom fra. For å kjenne igjen gjentatte besøk brukes opplysninger om nettleseren og enheten din, for eksempel nettlesertype, skjermstørrelse, språk og tidssone. Opplysningene inneholder ikke navnet ditt, men er personopplysninger. CortIQ behandler dem på vegne av nettstedet.',
+            'more_info' => 'Les personvernerklæringen',
             'marketing'      => 'Markedsføring',
             'marketing_desc' => 'Brukes til å vise relevante annonser og måle kampanjer.',
             'show_details'   => 'Vis detaljer',
@@ -258,12 +279,15 @@ function cortiq_banner_strings( $lang ) {
         'da' => array(
             'title'          => '🍪 Cookie-indstillinger',
             'intro'          => 'Vi vil gerne forstå, hvad læserne synes om, og vise dig relevant indhold. Vælg, hvad du tillader.',
+            'withdraw'       => 'Du kan til enhver tid ændre eller trække dit valg tilbage via 🍪-knappen nederst til venstre.',
             'necessary'      => 'Nødvendige',
             'necessary_desc' => 'Kræves for at sitet virker. Altid slået til.',
             'preferences'    => 'Præferencer',
             'preferences_desc' => 'Husker valg som sprog og layout.',
             'statistics'     => 'Statistik',
             'statistics_desc' => 'Hjælper os med at se, hvilke sider og hvilket indhold besøgende synes om.',
+            'statistics_full' => 'Måler, hvordan hjemmesiden bruges: hvilke sider du besøger, klik og hvor på siden du klikker, scrolling, hvordan formularer bruges (ikke hvad du skriver), og hvor besøget kom fra. For at genkende gentagne besøg bruges oplysninger om din browser og enhed, fx browsertype, skærmstørrelse, sprog og tidszone. Oplysningerne indeholder ikke dit navn, men er personoplysninger. CortIQ behandler dem på vegne af hjemmesiden.',
+            'more_info' => 'Læs privatlivspolitikken',
             'marketing'      => 'Markedsføring',
             'marketing_desc' => 'Bruges til at vise relevante annoncer og måle kampagner.',
             'show_details'   => 'Vis detaljer',
@@ -281,12 +305,15 @@ function cortiq_banner_strings( $lang ) {
         'fi' => array(
             'title'          => '🍪 Evästeasetukset',
             'intro'          => 'Haluamme ymmärtää, mistä lukijat pitävät, ja näyttää sinulle kiinnostavaa sisältöä. Valitse, mitä sallit.',
+            'withdraw'       => 'Voit muuttaa tai peruuttaa valintasi milloin tahansa vasemman alakulman 🍪-painikkeesta.',
             'necessary'      => 'Välttämättömät',
             'necessary_desc' => 'Tarvitaan sivuston toimintaan. Aina käytössä.',
             'preferences'    => 'Mieltymykset',
             'preferences_desc' => 'Muistaa valinnat, kuten kielen ja asettelun.',
             'statistics'     => 'Tilastot',
             'statistics_desc' => 'Auttaa meitä näkemään, mistä sivuista ja sisällöstä kävijät pitävät.',
+            'statistics_full' => 'Mittaa, miten sivustoa käytetään: millä sivuilla käyt, klikkaukset ja mihin kohtaan sivua klikkaat, vieritys, miten lomakkeita käytetään (ei sitä, mitä kirjoitat) ja mistä käynti tuli. Toistuvien käyntien tunnistamiseen käytetään tietoja selaimestasi ja laitteestasi, kuten selaimen tyyppiä, näytön kokoa, kieltä ja aikavyöhykettä. Tiedot eivät sisällä nimeäsi, mutta ne ovat henkilötietoja. CortIQ käsittelee niitä sivuston puolesta.',
+            'more_info' => 'Lue tietosuojaseloste',
             'marketing'      => 'Markkinointi',
             'marketing_desc' => 'Käytetään kiinnostavien mainosten näyttämiseen ja kampanjoiden mittaamiseen.',
             'show_details'   => 'Näytä tiedot',
@@ -304,12 +331,15 @@ function cortiq_banner_strings( $lang ) {
         'pl' => array(
             'title'          => '🍪 Ustawienia plików cookie',
             'intro'          => 'Chcemy wiedzieć, co podoba się czytelnikom, i pokazywać Ci trafne treści. Wybierz, na co się zgadzasz.',
+            'withdraw'       => 'Możesz w każdej chwili zmienić lub wycofać swój wybór za pomocą przycisku 🍪 w lewym dolnym rogu.',
             'necessary'      => 'Niezbędne',
             'necessary_desc' => 'Wymagane do działania strony. Zawsze włączone.',
             'preferences'    => 'Preferencje',
             'preferences_desc' => 'Zapamiętują wybory, takie jak język i układ.',
             'statistics'     => 'Statystyki',
             'statistics_desc' => 'Pomagają nam zobaczyć, które strony i treści podobają się odwiedzającym.',
+            'statistics_full' => 'Mierzy, jak używana jest witryna: które strony odwiedzasz, kliknięcia i miejsca, w które klikasz, przewijanie, sposób korzystania z formularzy (nie to, co wpisujesz) oraz skąd pochodzi wizyta. Aby rozpoznać powracające wizyty, wykorzystywane są informacje o Twojej przeglądarce i urządzeniu, np. typ przeglądarki, rozmiar ekranu, język i strefa czasowa. Dane nie zawierają Twojego imienia i nazwiska, ale są danymi osobowymi. CortIQ przetwarza je w imieniu witryny.',
+            'more_info' => 'Przeczytaj politykę prywatności',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Służą do wyświetlania trafnych reklam i mierzenia kampanii.',
             'show_details'   => 'Pokaż szczegóły',
@@ -327,12 +357,15 @@ function cortiq_banner_strings( $lang ) {
         'it' => array(
             'title'          => '🍪 Impostazioni dei cookie',
             'intro'          => 'Vogliamo capire cosa apprezzano i lettori e mostrarti contenuti pertinenti. Scegli cosa consentire.',
+            'withdraw'       => 'Puoi modificare o revocare la tua scelta in qualsiasi momento tramite il pulsante 🍪 in basso a sinistra.',
             'necessary'      => 'Necessari',
             'necessary_desc' => 'Indispensabili per il funzionamento del sito. Sempre attivi.',
             'preferences'    => 'Preferenze',
             'preferences_desc' => 'Ricordano scelte come la lingua e il layout.',
             'statistics'     => 'Statistiche',
             'statistics_desc' => 'Ci aiutano a capire quali pagine e contenuti piacciono ai visitatori.',
+            'statistics_full' => 'Misura come viene usato il sito: pagine visitate, clic e punto della pagina in cui fai clic, scorrimento, uso dei moduli (non ciò che scrivi) e provenienza della visita. Per riconoscere le visite ripetute vengono usate informazioni sul tuo browser e dispositivo, come tipo di browser, dimensioni dello schermo, lingua e fuso orario. I dati non contengono il tuo nome, ma sono dati personali. CortIQ li tratta per conto del sito.',
+            'more_info' => 'Leggi l’informativa sulla privacy',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Usati per mostrare annunci pertinenti e misurare le campagne.',
             'show_details'   => 'Mostra dettagli',
@@ -350,12 +383,15 @@ function cortiq_banner_strings( $lang ) {
         'es' => array(
             'title'          => '🍪 Configuración de cookies',
             'intro'          => 'Queremos entender qué les gusta a los lectores y mostrarte contenido relevante. Elige lo que permites.',
+            'withdraw'       => 'Puedes cambiar o retirar tu elección en cualquier momento con el botón 🍪 abajo a la izquierda.',
             'necessary'      => 'Necesarias',
             'necessary_desc' => 'Imprescindibles para que el sitio funcione. Siempre activas.',
             'preferences'    => 'Preferencias',
             'preferences_desc' => 'Recuerdan opciones como el idioma y el diseño.',
             'statistics'     => 'Estadísticas',
             'statistics_desc' => 'Nos ayudan a ver qué páginas y contenidos gustan a los visitantes.',
+            'statistics_full' => 'Mide cómo se usa el sitio: las páginas que visitas, los clics y dónde haces clic en la página, el desplazamiento, cómo se usan los formularios (no lo que escribes) y de dónde vino la visita. Para reconocer las visitas repetidas se usan datos de tu navegador y dispositivo, como el tipo de navegador, el tamaño de pantalla, el idioma y la zona horaria. Los datos no incluyen tu nombre, pero son datos personales. CortIQ los trata por cuenta del sitio.',
+            'more_info' => 'Leer la política de privacidad',
             'marketing'      => 'Marketing',
             'marketing_desc' => 'Se usan para mostrar anuncios relevantes y medir campañas.',
             'show_details'   => 'Mostrar detalles',
@@ -373,12 +409,15 @@ function cortiq_banner_strings( $lang ) {
         'is' => array(
             'title'          => '🍪 Vafrakökustillingar',
             'intro'          => 'Við viljum skilja hvað lesendum líkar og sýna þér viðeigandi efni. Veldu hvað þú leyfir.',
+            'withdraw'       => 'Þú getur breytt eða afturkallað val þitt hvenær sem er með 🍪-hnappnum neðst til vinstri.',
             'necessary'      => 'Nauðsynlegar',
             'necessary_desc' => 'Nauðsynlegar til að vefurinn virki. Alltaf virkar.',
             'preferences'    => 'Kjörstillingar',
             'preferences_desc' => 'Muna val eins og tungumál og útlit.',
             'statistics'     => 'Tölfræði',
             'statistics_desc' => 'Hjálpa okkur að sjá hvaða síður og efni gestum líkar.',
+            'statistics_full' => 'Mælir hvernig vefurinn er notaður: hvaða síður þú heimsækir, smelli og hvar á síðunni þú smellir, skrun, hvernig eyðublöð eru notuð (ekki hvað þú skrifar) og hvaðan heimsóknin kom. Til að þekkja endurteknar heimsóknir eru notaðar upplýsingar um vafrann þinn og tækið, svo sem tegund vafra, skjástærð, tungumál og tímabelti. Gögnin innihalda ekki nafn þitt en eru persónuupplýsingar. CortIQ vinnur þau fyrir hönd vefsins.',
+            'more_info' => 'Lesa persónuverndarstefnuna',
             'marketing'      => 'Markaðssetning',
             'marketing_desc' => 'Notaðar til að sýna viðeigandi auglýsingar og mæla herferðir.',
             'show_details'   => 'Sýna nánar',
@@ -650,6 +689,7 @@ function cortiq_cookie_banner() {
 .cq-close:hover{color:#e2e8f0;background:#2d2d45}
 #cq-box h2{margin:0;font-size:16px;font-weight:700;color:#e2e8f0;padding-right:28px}
 #cq-box p{margin:8px 0 0;font-size:13px;color:#94a3b8;line-height:1.5}
+#cq-box .cq-head a{color:var(--cq-accent);text-decoration:underline}
 .cq-head{padding:20px 20px 12px}
 .cq-cats{padding:0 20px}
 .cq-cat{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid #2d2d45}
@@ -689,7 +729,8 @@ function cortiq_cookie_banner() {
     <button class="cq-close" id="cq-close" type="button" aria-label="<?php echo esc_attr( $t['close'] ); ?>" title="<?php echo esc_attr( $t['close'] ); ?>">&times;</button>
     <div class="cq-head">
       <h2><?php echo esc_html( $t['title'] ); ?></h2>
-      <p><?php echo esc_html( $t['intro'] ); ?></p>
+      <p><?php echo esc_html( $t['intro'] . ' ' . $t['withdraw'] ); ?></p>
+      <?php $cq_policy_url = get_privacy_policy_url(); if ( $cq_policy_url ) : ?><p><a href="<?php echo esc_url( $cq_policy_url ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $t['more_info'] ); ?></a></p><?php endif; ?>
     </div>
 
     <div class="cq-cats">
@@ -710,7 +751,7 @@ function cortiq_cookie_banner() {
       <div class="cq-cat">
         <div class="cq-cat-info">
           <div class="cq-cat-name"><?php echo esc_html( $t['statistics'] ); ?></div>
-          <div class="cq-cat-desc"><?php echo esc_html( $t['statistics_desc'] ); ?></div>
+          <div class="cq-cat-desc"><?php echo esc_html( 'full' === $opts['tracking_mode'] ? $t['statistics_full'] : $t['statistics_desc'] ); ?></div>
         </div>
         <label class="cq-toggle"><input type="checkbox" id="cq-analytics"><span class="cq-slider"></span></label>
       </div>
