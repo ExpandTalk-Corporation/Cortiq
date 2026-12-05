@@ -136,3 +136,8 @@ test('section heads use the display face at ~52 px', () => {
     assert.match(read(HOME + f), /<h2 className="[^"]*md:text-\[3\.25rem\][^"]*font-display/, f);
   }
 });
+
+test('AI traffic figures are set in mono at display size (data is always mono)', () => {
+  const ai = read(HOME + 'AiTrafficSection.tsx');
+  assert.match(ai, /<div className="[^"]*font-mono[^"]*text-5xl[^"]*tabular[^"]*">\{r\.value\}<\/div>/);
+});
