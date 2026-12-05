@@ -227,7 +227,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categorias',
             'close'          => 'Fechar',
             'gpc'            => 'O seu navegador envia o sinal Global Privacy Control (GPC), por isso o marketing está desativado aqui.',
-            'aggregate'      => 'Mesmo sem consentimento, a sua visita é contabilizada em totais diários, como páginas vistas, a origem da visita e o tempo na página. Os visitantes únicos são contados com um código derivado do seu endereço IP e do seu navegador, apagado diariamente. Esta contagem não guarda nada no seu dispositivo. Tem o direito de se opor: se desativar “Estatísticas”, esta contagem também para.',
+            'aggregate'      => 'Mesmo sem consentimento, a sua visita é contabilizada em totais diários, como páginas vistas, a origem da visita e o tempo na página. Os visitantes únicos são contados com um código derivado do seu endereço IP e do seu navegador, apagado diariamente. Esta contagem não guarda nada no seu dispositivo. Tem o direito de se opor a esta contagem: se desativar “Estatísticas”, também ela é interrompida.',
         ),
         'nl' => array(
             'title'          => '🍪 Cookie-instellingen',
@@ -362,7 +362,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Kategorie',
             'close'          => 'Zamknij',
             'gpc'            => 'Twoja przeglądarka wysyła sygnał Global Privacy Control (GPC), dlatego marketing jest tu wyłączony.',
-            'aggregate'      => 'Nawet bez zgody Twoja wizyta jest wliczana do dziennych sum, np. wyświetleń stron, źródła wizyty i czasu na stronie. Unikalni odwiedzający są liczeni za pomocą kodu wyprowadzonego z Twojego adresu IP i przeglądarki, usuwanego codziennie. To liczenie nie zapisuje niczego na Twoim urządzeniu. Masz prawo wnieść sprzeciw: jeśli wyłączysz „Statystyki”, to liczenie również zostanie zatrzymane.',
+            'aggregate'      => 'Nawet bez zgody Twoja wizyta jest wliczana do dziennych sum, np. wyświetleń stron, źródła wizyty i czasu na stronie. Unikalni odwiedzający są liczeni za pomocą kodu utworzonego na podstawie Twojego adresu IP i przeglądarki, usuwanego codziennie. To liczenie nie zapisuje niczego na Twoim urządzeniu. Masz prawo wnieść sprzeciw wobec tego liczenia: jeśli wyłączysz „Statystyki”, ono również zostanie zatrzymane.',
         ),
         'it' => array(
             'title'          => '🍪 Impostazioni dei cookie',
@@ -389,7 +389,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categorie',
             'close'          => 'Chiudi',
             'gpc'            => 'Il tuo browser invia il segnale Global Privacy Control (GPC), quindi il marketing qui è disattivato.',
-            'aggregate'      => 'Anche senza consenso, la tua visita viene conteggiata in totali giornalieri, ad esempio pagine visualizzate, provenienza della visita e tempo sulla pagina. I visitatori unici vengono contati con un codice derivato dal tuo indirizzo IP e dal tuo browser, cancellato ogni giorno. Questo conteggio non salva nulla sul tuo dispositivo. Hai il diritto di opporti: se disattivi «Statistiche», si interrompe anche questo conteggio.',
+            'aggregate'      => 'Anche senza consenso, la tua visita viene conteggiata in totali giornalieri, ad esempio pagine visualizzate, provenienza della visita e tempo sulla pagina. I visitatori unici vengono contati con un codice derivato dal tuo indirizzo IP e dal tuo browser, cancellato ogni giorno. Questo conteggio non salva nulla sul tuo dispositivo. Hai il diritto di opporti a questo conteggio: se disattivi «Statistiche», si interrompe anche questo.',
         ),
         'es' => array(
             'title'          => '🍪 Configuración de cookies',
@@ -416,7 +416,7 @@ function cortiq_banner_strings( $lang ) {
             'categories'     => 'Categorías',
             'close'          => 'Cerrar',
             'gpc'            => 'Tu navegador envía la señal Global Privacy Control (GPC), por lo que el marketing está desactivado aquí.',
-            'aggregate'      => 'Incluso sin consentimiento, tu visita se cuenta en totales diarios, como páginas vistas, de dónde llegó la visita y el tiempo en la página. Los visitantes únicos se cuentan con un código derivado de tu dirección IP y tu navegador, que se borra a diario. Este recuento no guarda nada en tu dispositivo. Tienes derecho a oponerte: si desactivas «Estadísticas», este recuento también se detiene.',
+            'aggregate'      => 'Incluso sin consentimiento, tu visita se cuenta en totales diarios, como páginas vistas, de dónde vino la visita y el tiempo en la página. Los visitantes únicos se cuentan con un código derivado de tu dirección IP y tu navegador, que se borra a diario. Este recuento no guarda nada en tu dispositivo. Tienes derecho a oponerte a este recuento: si desactivas «Estadísticas», también se detiene.',
         ),
         'is' => array(
             'title'          => '🍪 Vafrakökustillingar',
