@@ -2,6 +2,7 @@ import { useState } from "react";
 import { EyeOff, Languages, Puzzle, RotateCcw, Scale, ScrollText, Settings2, type LucideIcon } from "lucide-react";
 import { BANNER_POINTS, CONSENT_ID } from "./copy";
 import { SectionHeader } from "./SectionHeader";
+import { MeasurementModes } from "./ModesSection";
 
 const DEMO_LANGS = [
   { code: "en", label: "English" },
@@ -90,6 +91,7 @@ export function ConsentSection() {
             })}
           </div>
         </div>
+        <MeasurementModes />
       </div>
     </section>
   );

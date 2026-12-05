@@ -64,7 +64,7 @@ export default function PublicNavigation() {
       <div className="container mx-auto px-4 py-3 flex justify-between items-center gap-4">
         <Link to="/" className="flex items-center gap-2 shrink-0" aria-label="CortIQ home">
           <BarChart3 className="h-7 w-7 text-primary" />
-          <span className="text-xl font-bold text-gradient-primary">CortIQ</span>
+          <span className="font-mono text-xl font-bold text-gradient-primary">CortIQ</span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -155,7 +155,7 @@ export default function PublicNavigation() {
               <div className="flex flex-col space-y-6 mt-8">
                 <div className="flex items-center space-x-3 mb-4">
                   <BarChart3 className="h-8 w-8 text-primary" />
-                  <span className="text-xl font-bold text-gradient-primary">CortIQ</span>
+                  <span className="font-mono text-xl font-bold text-gradient-primary">CortIQ</span>
                 </div>
 
                 <nav className="flex flex-col space-y-1">

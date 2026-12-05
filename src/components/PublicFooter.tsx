@@ -76,7 +76,7 @@ function SignedOutFooter() {
         <div className="md:col-span-2">
           <Link to="/" className="flex items-center gap-3 mb-4">
             <BarChart3 className="h-8 w-8 text-primary" />
-            <span className="font-bold text-xl text-gradient-primary">CortIQ</span>
+            <span className="font-mono font-bold text-xl text-gradient-primary">CortIQ</span>
           </Link>
           <p className="text-muted-foreground leading-relaxed max-w-md">
             AI-agent measurement on your own server; visitor analytics that are consent-first and cookieless.

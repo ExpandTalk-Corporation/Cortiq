@@ -6,7 +6,7 @@ export function ClosingCta() {
   return (
     <section className="py-20 px-4 bg-primary text-primary-foreground">
       <div className="container mx-auto max-w-3xl text-center">
-        <h2 className="text-3xl md:text-4xl font-bold mb-4">Know what kind of traffic you have</h2>
+        <h2 className="text-4xl md:text-[3.25rem] font-display font-bold leading-[1.08] mb-4 text-balance">Know what kind of traffic you have</h2>
         <p className="text-lg opacity-95 mb-8">
           CortIQ is free during beta. Create an account and add your site, or ask Expandtalk Corporation AB a question first.
         </p>
