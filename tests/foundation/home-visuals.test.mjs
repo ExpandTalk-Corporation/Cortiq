@@ -141,3 +141,9 @@ test('AI traffic figures are set in mono at display size (data is always mono)',
   const ai = read(HOME + 'AiTrafficSection.tsx');
   assert.match(ai, /<div className="[^"]*font-mono[^"]*text-5xl[^"]*tabular[^"]*">\{r\.value\}<\/div>/);
 });
+
+test('measurement modes live inside the consent section', () => {
+  assert.match(read(HOME + 'ConsentSection.tsx'), /<MeasurementModes \/>/);
+  assert.doesNotMatch(read(HOME + 'ModesSection.tsx'), /<section/);
+  assert.doesNotMatch(read('src/pages/Index.tsx'), /ModesSection/);
+});
