@@ -12,8 +12,11 @@ type Tab = "engine" | "markets" | "legal";
 export function RulesMarketsSection() {
   const [tab, setTab] = useState<Tab>("engine");
   const list = useRef<HTMLDivElement>(null);
+  const engineTab = useRef<HTMLButtonElement>(null);
+  // The link lives in the Legal panel, which hides on the switch: move focus to the engine tab so it does not fall to <body>.
   const showRouting = () => {
     setTab("engine");
+    requestAnimationFrame(() => engineTab.current?.focus({ preventScroll: true }));
     list.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -24,7 +27,7 @@ export function RulesMarketsSection() {
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
           <div ref={list} className="mb-10 flex justify-center scroll-mt-24">
             <TabsList className="h-auto flex-wrap">
-              <TabsTrigger value="engine">How the engine decides</TabsTrigger>
+              <TabsTrigger ref={engineTab} value="engine">How the engine decides</TabsTrigger>
               <TabsTrigger value="markets">Markets</TabsTrigger>
               <TabsTrigger value="legal">How we read the rules</TabsTrigger>
             </TabsList>

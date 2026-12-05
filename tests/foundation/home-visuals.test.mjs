@@ -156,3 +156,9 @@ test('rules, markets and legal share one section; every panel stays in the HTML'
   assert.match(src, /<LegalPanel onShowRouting=/);
   for (const f of ['RoutingSection.tsx', 'LegalSection.tsx']) assert.doesNotMatch(read(HOME + f), /<section/, f);
 });
+
+test('the routing link in Legal moves keyboard focus to the engine tab, not to <body>', () => {
+  const src = read(HOME + 'RulesMarketsSection.tsx');
+  assert.match(src, /<TabsTrigger ref=\{engineTab\} value="engine">/);
+  assert.match(src, /engineTab\.current\?\.focus\(\{ preventScroll: true \}\)/);
+});
