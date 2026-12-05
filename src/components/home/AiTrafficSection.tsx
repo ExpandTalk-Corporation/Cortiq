@@ -97,10 +97,10 @@ export function AiTrafficSection() {
               </div>
             ))}
           </dl>
-          <p id={AI_TRAFFIC_SOURCE_ID} className="mt-4 text-center text-sm text-muted-foreground max-w-3xl mx-auto scroll-mt-24">
+          <p id={AI_TRAFFIC_SOURCE_ID} className="mt-4 text-center text-sm text-muted-foreground max-w-prose mx-auto scroll-mt-24">
             Source: TollBit, State of the Bots H1 2026, median European publisher site on its network (North America: 1 in 93). Self-identified bots only.
           </p>
-          <p className="mt-2 text-center text-sm text-muted-foreground max-w-3xl mx-auto">
+          <p className="mt-2 text-center text-sm text-muted-foreground max-w-prose mx-auto">
             Figures above: TollBit, State of the Bots H1 2026, publisher sites on its network. Counts only bots that identify themselves, so the real
             numbers are likely higher. Daily requests from AI agents grew by more than 1,700% in a year (Cloudflare, The Internet has a second
             audience, September 2026).
