@@ -126,3 +126,9 @@ test('reviewed legal text sits in details, measurement modes keep their full tex
   assert.match(read(HOME + 'LegalSection.tsx'), /<Faq\b/);
   assert.match(read(HOME + 'ModesSection.tsx'), /<details\b[\s\S]*\{m\.text\}/);
 });
+
+test('section heads use the display face at ~52 px', () => {
+  for (const f of ['SectionHeader.tsx', 'ClosingCta.tsx']) {
+    assert.match(read(HOME + f), /<h2 className="[^"]*md:text-\[3\.25rem\][^"]*font-display/, f);
+  }
+});
