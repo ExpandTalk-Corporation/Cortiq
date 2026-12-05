@@ -147,3 +147,12 @@ test('measurement modes live inside the consent section', () => {
   assert.doesNotMatch(read(HOME + 'ModesSection.tsx'), /<section/);
   assert.doesNotMatch(read('src/pages/Index.tsx'), /ModesSection/);
 });
+
+test('rules, markets and legal share one section; every panel stays in the HTML', () => {
+  const src = read(HOME + 'RulesMarketsSection.tsx');
+  assert.match(src, /<section id=\{ROUTING_ID\}/);
+  for (const v of ['engine', 'markets', 'legal']) assert.match(src, new RegExp(`<TabsContent value="${v}" forceMount`));
+  assert.match(src, /data-\[state=inactive\]:hidden/);
+  assert.match(src, /<LegalPanel onShowRouting=/);
+  for (const f of ['RoutingSection.tsx', 'LegalSection.tsx']) assert.doesNotMatch(read(HOME + f), /<section/, f);
+});

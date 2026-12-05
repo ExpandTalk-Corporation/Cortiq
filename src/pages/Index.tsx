@@ -4,10 +4,9 @@ import PublicNavigation from "@/components/PublicNavigation";
 import PublicFooter from "@/components/PublicFooter";
 import { HeroSection } from "@/components/home/HeroSection";
 import { AiTrafficSection } from "@/components/home/AiTrafficSection";
-import { RoutingSection } from "@/components/home/RoutingSection";
+import { RulesMarketsSection } from "@/components/home/RulesMarketsSection";
 import { ToolsSection } from "@/components/home/ToolsSection";
 import { ConsentSection } from "@/components/home/ConsentSection";
-import { LegalSection } from "@/components/home/LegalSection";
 import { AttributionSection } from "@/components/home/AttributionSection";
 import { OperationsSection } from "@/components/home/OperationsSection";
 import { ClosingCta } from "@/components/home/ClosingCta";
@@ -23,8 +22,7 @@ const Index = () => {
       <AttributionSection />
       <ToolsSection />
       <ConsentSection />
-      <LegalSection />
-      <RoutingSection />
+      <RulesMarketsSection />
       <OperationsSection />
       <ClosingCta />
       <PublicFooter />
