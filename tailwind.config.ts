@@ -19,6 +19,8 @@ export default {
 		},
 		extend: {
 			fontFamily: {
+				display: 'var(--font-display)',
+				sans: 'var(--font-body)',
 				mono: 'var(--font-mono)',
 			},
 			colors: {
