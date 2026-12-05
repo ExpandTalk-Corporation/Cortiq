@@ -22,11 +22,11 @@ export const PIPELINES: Record<Pipeline, { label: string; check: string }> = {
   },
   aggregate: {
     label: 'Aggregate measurement',
-    check: 'Check that the aggregate beacon is still in the install snippet or the WordPress plugin.',
+    check: 'Check that the aggregate beacon still runs on the site. It is part of the install snippet and the WordPress plugin; a custom loader that only loads the tracking script sends no aggregate hits.',
   },
   aggregate_never: {
     label: 'Aggregate measurement (no hits yet)',
-    check: 'Aggregate measurement is on, but the install never sent a hit. Copy the install snippet again (it includes the aggregate beacon) or update the WordPress plugin. Custom loaders must include the beacon too.',
+    check: 'Aggregate measurement is on, but the site never sent a hit. The aggregate beacon must run on the site: it is part of the install snippet and the WordPress plugin. A custom loader that only loads the tracking script (spa-tracking.js) sends no aggregate hits; use the install snippet instead.',
   },
 };
 

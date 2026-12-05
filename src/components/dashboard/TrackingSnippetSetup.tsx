@@ -270,8 +270,9 @@ export function TrackingSnippetSetup({
       {showInstall && aggregateOn && installStatus?.missing && (
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
           Aggregate measurement has been on for more than 24 hours, but no aggregate hit has arrived.
-          The snippet installed on the site does not include the aggregate beacon: copy the snippet below
-          again, or update the WordPress plugin. A custom loader must include the beacon too.
+          The aggregate beacon is not running on the site. It is part of the snippet below and of the
+          WordPress plugin; a custom loader that only loads the tracking script sends no aggregate hits.
+          Install the snippet below, or turn on Aggregate measurement in the WordPress plugin.
         </div>
       )}
 
