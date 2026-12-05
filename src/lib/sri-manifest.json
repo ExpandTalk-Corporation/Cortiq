@@ -1,5 +1,5 @@
 {
-  "latest": "5.5.26",
+  "latest": "5.5.27",
   "versions": {
     "5.5.13": {
       "securityFix": false,
@@ -237,6 +237,27 @@
         "consent-banner.it.js": "sha384-8lt2E429RtjwhcaWE61JZaYaW5L6XvrL/Zjxa23phjAvT+Or9OltFDC1/0vXFV0e",
         "consent-banner.es.js": "sha384-x9iuAhtXhVS043+mHtbNT5h76WzRXC/Be8Z/RzkZc/PtjEzgw/qhzbL3xKjldbn2",
         "consent-banner.is.js": "sha384-ZpF1haPVNJZd3M49EJiIG7tQn41mGcMLK0Qj2xJjNpWQDKSVtwHhxSIYVZO0LhH9"
+      }
+    },
+    "5.5.27": {
+      "securityFix": false,
+      "files": {
+        "cortiq.js": "sha384-BxqfS1fqgNQObWgsuJavy5ch2mugPYBStNvyu7CAKEkSixrcaL/PVEvk1UwLBaLH",
+        "consent-banner.js": "sha384-onIzW3SksZujAxhiTz44AoDvnQTEBEG47ry4huNIqvvE3b0GouloOoO1REbcJuQj",
+        "consent-banner.min.js": "sha384-ZT9QHFsHqs1lu6oKt0Bwr86ciWndbV8hO3Gw11pBSCBMyPbl1nLOuo/55pKKfsWm",
+        "consent-banner.sv.js": "sha384-ZOZhj/Zsmr65C0EYpgwT9LnPBofYLhUNo2fXQgdkJGeALFBIOjVV1Gu9zsjIhfWb",
+        "consent-banner.en.js": "sha384-IWvIlugXu+nK65bMKm91bYQQkz9CK1D4t0ZQLRim51R+/CVKjG5aUhUALVUdM6wQ",
+        "consent-banner.de.js": "sha384-AqeedEzBFIDc4dD2u4txvWBhyulkuMXXH7lHC94YxtGjh6JSsibL2fSCyfV3e2Bc",
+        "consent-banner.fr.js": "sha384-xBrxliyZgAbf8jqQY859r+/H68XqTJMWvkyBgGKLa6dNcB2guvHFOC6n+dBrjsBG",
+        "consent-banner.pt.js": "sha384-F+BfcgWzCYEF6MLHgHECJ18skksRSZHrF1wz9ETr3brD94rk4pdoq9kIOX9MCnoC",
+        "consent-banner.nl.js": "sha384-vw+t6rlMkk7Zo4CjlI7rEdCcmvszy//VgosU55kV1zOUjjWIRA4SH8tbhsrZ66kn",
+        "consent-banner.nb.js": "sha384-O7vNOJK/PG1cOMq/01K2lJJy0Mc/Bi/OkvcJLa+VfgiKrbwq6L56fdUauJRIPpra",
+        "consent-banner.da.js": "sha384-S1TS0zKquBCIm92gUjIIN7sWgGL4YweHU4JqxWBBHTsGSFkmgvYww11bul3xTI3b",
+        "consent-banner.fi.js": "sha384-Z6hdZ6ALWy91uzFz9nOJ74ZOuwOhNjAnS6wxZQb+imtKjqpgcBQGfPwfhgfcswZw",
+        "consent-banner.pl.js": "sha384-PH9aLnNkgDIWZ7UHZ2UXVmx7sFoYfUiZPeurkqL/MixV57eXWFaRq4LhBSe0/bXK",
+        "consent-banner.it.js": "sha384-ET2piqY5wmOEbNZXFjXBqpya30spKLa2PA4aEVCWhk9DTb7gPn2LH6MNubBO3xSj",
+        "consent-banner.es.js": "sha384-duTFaPuMN/4Nv5YD+FuJ7zz/1PuNem3IWpgt3szExJd0eeBwEUOwW4kdzK7NR7xA",
+        "consent-banner.is.js": "sha384-02VEuKMxz6dZd3uhSyyHG2lmrKw2HadBjFywCHI1MAYEwIazRetFmff33YBgq+14"
       }
     }
   }
