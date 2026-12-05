@@ -40,6 +40,7 @@ interface Confirmation {
   marketing: boolean;
   policy_url: string | null;
   checklist_version: string;
+  checklist: unknown;
   confirmed_at: string;
 }
 
@@ -121,7 +122,7 @@ export function TrackingSnippetSetup({
     Promise.all([
       supabase.from('sites').select('sri_pinned_version').eq('id', siteId).maybeSingle(),
       supabase.from('policy_confirmations')
-        .select('consent_setup, tracking_mode, marketing, policy_url, checklist_version, confirmed_at')
+        .select('consent_setup, tracking_mode, marketing, policy_url, checklist_version, checklist, confirmed_at')
         .eq('site_id', siteId).order('confirmed_at', { ascending: false }).limit(1).maybeSingle(),
     ]).then(([{ data: site }, { data }]) => {
       if (cancelled) return;
@@ -139,7 +140,7 @@ export function TrackingSnippetSetup({
 
   const withConsent = consentSetup !== 'none';
   const useMarketing = mode === 'full' && marketing;
-  const checklist = policyChecklist({ trackingMode: mode, marketing: useMarketing });
+  const checklist = policyChecklist({ trackingMode: mode, marketing: useMarketing, aggregate: aggregateOn, consentSetup });
   const trimmedPolicyUrl = policyUrl.trim();
   // A confirmation counts only for the exact install it was given for.
   const confirmed = !!confirmation
@@ -147,6 +148,8 @@ export function TrackingSnippetSetup({
     && confirmation.tracking_mode === mode
     && confirmation.marketing === useMarketing
     && confirmation.checklist_version === POLICY_CHECKLIST_VERSION
+    // The stored items also cover what the columns do not, e.g. aggregate measurement turned on later.
+    && JSON.stringify(confirmation.checklist) === JSON.stringify(checklist)
     && (consentSetup !== 'cortiq-banner' || confirmation.policy_url === trimmedPolicyUrl);
 
   // The banner names the controller and links the policy, so no snippet until both are real.
@@ -221,7 +224,7 @@ export function TrackingSnippetSetup({
       policy_url: trimmedPolicyUrl || null,
       checklist_version: POLICY_CHECKLIST_VERSION,
       checklist,
-    }).select('consent_setup, tracking_mode, marketing, policy_url, checklist_version, confirmed_at').single();
+    }).select('consent_setup, tracking_mode, marketing, policy_url, checklist_version, checklist, confirmed_at').single();
     if (error || !data) {
       setConfirming(false);
       console.error('Error logging policy confirmation:', error);
@@ -264,6 +267,15 @@ export function TrackingSnippetSetup({
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm space-y-2">
           <p>Aggregate measurement is off for this site, so this snippet would count nothing.</p>
           <Button size="sm" onClick={enableAggregate} disabled={saving}>Turn on aggregate measurement</Button>
+        </div>
+      )}
+
+      {showConsent && consentSetup === 'none' && aggregateOn && (
+        <div className="rounded-md border p-3 text-sm text-muted-foreground">
+          Without a banner nothing on the site tells visitors about aggregate measurement. Your privacy policy must
+          state its purpose, the legal basis (legitimate interest, GDPR art. 6(1)(f)) and the right to object, and
+          visitors must be told about that right clearly and at the latest on their first visit (art. 21(4)).
+          Without a banner the only way to object that stops the counting is a browser Global Privacy Control signal.
         </div>
       )}
 

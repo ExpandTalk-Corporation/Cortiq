@@ -39,3 +39,25 @@ test('policy checklist follows the tracking mode and marketing choice', () => {
   // Marketing is impossible in cookieless mode, so it never reaches the checklist.
   assert.equal(policyChecklist({ trackingMode: 'cookieless', marketing: true }).join('\n'), cookieless);
 });
+
+test('policy checklist covers aggregate measurement and the art. 21(4) duty an own consent tool leaves to the owner', () => {
+  const base = policyChecklist({ trackingMode: 'cookieless', marketing: false }).join('\n');
+  assert.equal(/Aggregate measurement|legitimate interest/.test(base), false);
+
+  const banner = policyChecklist({ trackingMode: 'cookieless', marketing: false, aggregate: true, consentSetup: 'cortiq-banner' }).join('\n');
+  assert.match(banner, /legitimate interest \(GDPR art\. 6\(1\)\(f\)\)/);
+  assert.match(banner, /derived from the IP address and browser, deleted daily/);
+  assert.match(banner, /turning off "Statistics" in the banner/);
+  assert.equal(/art\. 21\(4\)/.test(banner), false, 'the CortIQ banner shows the objection line itself');
+  assert.equal(/anonym|encrypt/i.test(banner), false);
+
+  const ownCmp = policyChecklist({ trackingMode: 'cookieless', marketing: false, aggregate: true, consentSetup: 'own-cmp' }).join('\n');
+  assert.match(ownCmp, /refusing statistics in your consent tool/);
+  assert.match(ownCmp, /art\. 21\(4\)/);
+});
+
+test('a policy confirmation counts only for the exact checklist it was given for', () => {
+  const src = readFileSync(new URL('../../src/components/dashboard/TrackingSnippetSetup.tsx', import.meta.url), 'utf8');
+  assert.match(src, /policyChecklist\(\{[^}]*aggregate: aggregateOn, consentSetup \}\)/);
+  assert.match(src, /JSON\.stringify\(confirmation\.checklist\) === JSON\.stringify\(checklist\)/);
+});
