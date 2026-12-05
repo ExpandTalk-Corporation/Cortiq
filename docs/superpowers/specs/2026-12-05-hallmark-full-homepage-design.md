@@ -14,7 +14,7 @@ Content, wiring, files and brand colours stay; type system and composition chang
 - Hero ends at 702 px of a 900 px viewport (44c), 198 px empty below it (79).
 - 1153 words on one screen from y≈4400 (58): routing + markets + legal.
 - 11 sections (59); h2 36 px under a 48 px hero head (78); four font weights (F19).
-- Market table: 6 columns off-screen at 375 px (F25).
+- Tracking Check preview table: 6 columns off-screen at 375 px (F25).
 - Whole site set in JetBrains Mono, body copy included: long paragraphs read heavy.
 
 ## Keeps
@@ -23,7 +23,7 @@ Content, wiring, files and brand colours stay; type system and composition chang
 - Muted palette and blue accent tokens, unchanged.
 - All copy in `src/components/home/copy.ts` and section components. Legal texts, disclaimers, consent and banner text
   are never reworded. Bot names still come from the registry (`marketing-bot-claims` test).
-- All 32 links. No new third-party requests: fonts self-hosted (no visitor IP to a font CDN before consent).
+- All route and external links (the three hero-card in-page anchors go with the cards). No new third-party requests: fonts self-hosted (no visitor IP to a font CDN before consent).
 - Section components stay files in `src/components/home/`; `src/pages/Index.tsx` stays the composer.
 
 ## 1. Type system (site-wide: public pages + dashboard)
@@ -59,11 +59,13 @@ Content, wiring, files and brand colours stay; type system and composition chang
 1. **AI traffic** — chart + three classes kept; stat row in mono at display size.
 2. **Conversions** — lead pipeline kept.
 3. **Tools** — Tracking Check + GTM Audit, same content, tighter layout.
-4. **Consent & modes** — `ConsentSection` + `ModesSection` merged: banner demo + language map left, three modes right.
+4. **Consent & modes** — `ConsentSection` + `ModesSection` merged into one `<section>`: banner demo + banner points as
+   today, the three measurement modes as a row under them (the language map stays on /markets/ only).
 5. **Rules & markets** — `RoutingSection` + markets + "What works in every market" + `LegalSection` in one section with
    three tabs: *How the engine decides*, *Markets*, *Legal*. Tabs are real buttons (roving focus, `aria-selected`);
    all panels are in the prerendered HTML (hidden, not unmounted) so SEO and the bot-claims test still see the text.
-   Market table becomes stacked cards below `md`.
+   (The homepage market grid already stacks on phones; F25's off-screen table is the Tracking Check preview in
+   Tools: its frame already clips with `overflow-hidden` inside an inert preview; the sweep confirms no page-level overflow.)
 6. **Operations** — unchanged content.
 7. **Closing CTA** — kept.
 
@@ -75,7 +77,7 @@ dark-mode redesign (tokens must still work in dark).
 ## Verification
 
 - Hallmark: hero review at 1280×800 / 1440×900 / 375; `sloplint --render --kept` against the before record
-  (links ≥ 32 kept), `.hallmark/compare.html`; stamp + critique updated in `src/index.css`.
+  (links ≥ 29: the three hero-card anchors pointed at sections on the same page and go with the cards), `.hallmark/compare.html`; stamp + critique updated in `src/index.css`.
 - `npm run build` (ontology check, CSP hashes, SRI pin unaffected — tracker files untouched), `npm test`.
 - Hydration check at trailing-slash URLs (`vite preview`), no React #418/#423.
 - Manual dashboard pass: Overview, Analytics, AI traffic, Settings at 1440 and 375 for broken alignment.
