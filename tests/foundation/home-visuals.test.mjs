@@ -113,13 +113,17 @@ test('the TollBit figure links to its full source in the AI traffic section', ()
   assert.match(ai, /<p id=\{AI_TRAFFIC_SOURCE_ID\}[^>]*>\s*Source: TollBit, State of the Bots H1 2026, median European publisher site on its network \(North America: 1 in 93\)\. Self-identified bots only\./);
 });
 
-test('each hero card links to a section that carries its anchor', () => {
-  assert.match(read(HOME + 'HeroSection.tsx'), /HERO_QUESTIONS\.map/);
+test('the hero has no card row; beta sits in the trust row; it fills the first screen', () => {
+  const hero = read(HOME + 'HeroSection.tsx');
+  assert.doesNotMatch(hero, /HERO_QUESTIONS|<Badge/);
+  assert.doesNotMatch(read(HOME + 'copy.ts'), /HERO_QUESTIONS/);
+  assert.match(hero, /<li[^>]*>[\s\S]{0,200}Free during beta<\/li>/);
+  assert.match(hero, /min-h-\[calc\(100svh-4rem\)\]/);
+  assert.match(hero, /<h1 className="[^"]*font-display[^"]*xl:text-\[4rem\]/);
+  // anchors stay on the sections for nav and external links
   assert.match(read(HOME + 'AiTrafficSection.tsx'), /<section id=\{AI_TRAFFIC_ID\}/);
   assert.match(read(HOME + 'AttributionSection.tsx'), /<section id=\{CONVERSIONS_ID\}/);
   assert.match(read(HOME + 'ConsentSection.tsx'), /<section id=\{CONSENT_ID\}/);
-  const copy = read(HOME + 'copy.ts');
-  for (const id of ['AI_TRAFFIC_ID', 'CONVERSIONS_ID', 'CONSENT_ID']) assert.match(copy, new RegExp(`href: \`#\\$\\{${id}\\}\``));
 });
 
 test('reviewed legal text sits in details, measurement modes keep their full text', () => {
