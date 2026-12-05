@@ -48,6 +48,10 @@ test('tokens on :root and body uses the body face', () => {
   assert.match(tw, /mono: 'var\(--font-mono\)'/);
 });
 
+test('tables and data figures use tabular numbers', () => {
+  assert.match(css, /table,\s*\.tabular \{[^}]*font-variant-numeric: tabular-nums;/);
+});
+
 test('no font CDN anywhere in the shell', () => {
   for (const f of ['index.html', 'src/index.css']) {
     assert.doesNotMatch(read(f), /fonts\.googleapis|fonts\.gstatic|api\.fontshare|use\.typekit/);

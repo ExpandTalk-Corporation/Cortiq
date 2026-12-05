@@ -310,6 +310,12 @@
     letter-spacing: -0.015em;
   }
 
+  /* Plex Sans has tabular figures; columns of numbers line up without falling back to mono. */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Force dark theme for professional SaaS look */
 }
 
