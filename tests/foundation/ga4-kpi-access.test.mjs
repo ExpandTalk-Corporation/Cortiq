@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
-// Executes the real ga4-kpi-dashboard(-debug) handlers. Supabase, Google OAuth and
+// Executes the real GA4 handlers that read a site's property with the service role. Supabase, Google OAuth and
 // GA4 are mocked; the user-scoped client stands in for RLS on `sites`.
 const siteId = '11111111-1111-4111-8111-111111111111';
 
@@ -74,7 +74,8 @@ function request(body = { siteId, startDate: '2026-01-01', endDate: '2026-12-31'
   });
 }
 
-const FUNCTIONS = ['ga4-kpi-dashboard', 'ga4-kpi-dashboard-debug', 'ga4-search-terms', 'ga4-search-terms-debug'];
+const FUNCTIONS = ['ga4-kpi-dashboard', 'ga4-kpi-dashboard-debug', 'ga4-search-terms', 'ga4-search-terms-debug',
+  'ga4-ai-traffic', 'ga4-import'];
 
 for (const name of FUNCTIONS) {
   for (const scenario of [

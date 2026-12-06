@@ -27,6 +27,12 @@ verify_jwt = true
 [functions.ga4-search-terms-debug]
 verify_jwt = true
 
+[functions.ga4-ai-traffic]
+verify_jwt = true
+
+[functions.ga4-import]
+verify_jwt = true
+
 [functions.ga4-segment-data]
 verify_jwt = false
 

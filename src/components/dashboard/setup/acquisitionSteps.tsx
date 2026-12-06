@@ -123,7 +123,7 @@ export function ga4Steps(r: AcquisitionReadiness): ChecklistStep[] {
       id: 'ga4-property',
       title: 'GA4 property is connected',
       status: r.ga4Connected ? 'done' : 'todo',
-      detail: <p>Enter the numeric GA4 property ID under Settings → Integrations → Google Analytics Integration.</p>,
+      detail: <p>The GA4 property ID is set by CortIQ support until Google sign-in is available. Email info@expandtalk.se with the numeric property ID.</p>,
       action: { label: 'Open integrations', tab: 'integrations' },
     },
     {
