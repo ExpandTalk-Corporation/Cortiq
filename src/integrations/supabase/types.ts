@@ -10318,10 +10318,14 @@ export type Database = {
         Returns: {
           challenge_count: number
           failed: number
+          graded_in_period: number
           last_upload_at: string
+          median_hours_to_grade: number
+          p90_hours_to_grade: number
           pending: number
           priority_count: number
           qualified_count: number
+          skipped_click_expired: number
           skipped_no_consent: number
           skipped_no_gclid: number
           total_classified: number

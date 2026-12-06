@@ -25,6 +25,11 @@ const STEPS = [
   { id: 5, title: 'Confirm' },
 ];
 
+/** Hours as "5 h" under two days, else "3 d". */
+function formatHours(hours: number): string {
+  return hours < 48 ? `${Math.round(hours)} h` : `${Math.round(hours / 24)} d`;
+}
+
 const QUALITY_ENDPOINT = `${window.location.origin.replace('localhost:8080', 'cxmkdtgfocgbfizawlwa.supabase.co')}/functions/v1/hubspot-lead-webhook`;
 
 export function HubSpotIntegrationWizard({ selectedSite, isConfigured = false }: HubSpotIntegrationWizardProps) {
@@ -97,6 +102,23 @@ export function HubSpotIntegrationWizard({ selectedSite, isConfigured = false }:
             <div className="text-xs text-muted-foreground">Skipped (no consent)</div>
           </div>
         </div>
+        {pipelineStats.medianHoursToGrade != null && (
+          <div className="text-xs text-muted-foreground">
+            Time to grade (conversion → HubSpot grade): median {formatHours(pipelineStats.medianHoursToGrade)}
+            {pipelineStats.p90HoursToGrade != null && <>, 90% within {formatHours(pipelineStats.p90HoursToGrade)}</>}
+            {' '}· {pipelineStats.gradedInPeriod} graded (30d)
+          </div>
+        )}
+        {pipelineStats.skippedClickExpired > 0 && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="text-xs">
+              {pipelineStats.skippedClickExpired} {pipelineStats.skippedClickExpired === 1 ? 'lead was' : 'leads were'} graded
+              more than 89 days after the ad click (30d). Google Ads accepts uploads only up to 90 days after the click,
+              so these were not sent. Grade leads sooner in HubSpot.
+            </AlertDescription>
+          </Alert>
+        )}
         <Alert>
           <Shield className="h-4 w-4" />
           <AlertDescription className="text-xs">

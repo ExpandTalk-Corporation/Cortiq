@@ -15,12 +15,25 @@
 // a session with the same gclid or a session of the same hashed email ever sent GPC
 // (_shared/gpc-stop.ts). Status 'skipped_gpc', counted per site as `skipped.gpc`. A failed lookup
 // fails closed: the row goes back to pending and is counted as `skipped.gpc_unverified`.
+// Click window: Google Ads rejects a click conversion uploaded more than 90 days after the click. A
+// grade that arrives later is marked 'skipped_click_expired' and counted as `skipped.click_expired`.
+// The conversion time bounds the click time (the gclid lives in the tab's sessionStorage, so the
+// form is sent in the click's session); a one-day margin covers a session that began the day before.
 
 import { createClient } from '../_shared/supabase.ts';
 import { getSessionConsent } from '../_shared/session-consent.ts';
 import { type AdsAuth, isAdsAuth, loadSiteAdsAuth, toAdsDateTime, uploadClickConversions } from '../_shared/google-ads.ts';
 import { loadSitePolicy, gateAdsUpload } from '../_shared/jurisdiction-edge.ts';
 import { gpcStop } from '../_shared/gpc-stop.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Google Ads: click conversions can be uploaded up to 90 days after the click; one day of margin. */
+const CLICK_UPLOAD_WINDOW_MS = 89 * DAY_MS;
+
+function clickWindowExpired(conversionCreatedAt: string, nowMs: number): boolean {
+  const t = Date.parse(conversionCreatedAt);
+  return Number.isFinite(t) && nowMs - t > CLICK_UPLOAD_WINDOW_MS;
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -159,13 +172,20 @@ Deno.serve(async (req) => {
       const policy = await loadSitePolicy(supabase, site.id);
       const flag = Deno.env.get('JURISDICTION_ENFORCE');
       const pending = [];
-      const skipped = { gpc: 0, gpc_unverified: 0 };
+      const skipped = { gpc: 0, gpc_unverified: 0, click_expired: 0 };
       const now = new Date().toISOString();
       for (const conversion of claimed) {
         // Challenge leads (value 0) are not uploaded: a click conversion always counts as one.
         if (!(Number(conversion.quality_value) > 0)) {
           await supabase.from('conversion_events')
             .update({ upload_status: 'not_applicable', upload_claimed_at: null })
+            .eq('id', conversion.id).eq('upload_status', 'uploading');
+          continue;
+        }
+        if (clickWindowExpired(conversion.created_at, Date.now())) {
+          skipped.click_expired++;
+          await supabase.from('conversion_events')
+            .update({ upload_status: 'skipped_click_expired', upload_claimed_at: null })
             .eq('id', conversion.id).eq('upload_status', 'uploading');
           continue;
         }
@@ -197,7 +217,7 @@ Deno.serve(async (req) => {
         pending.push(conversion);
       }
       if (pending.length === 0) {
-        if (skipped.gpc || skipped.gpc_unverified) results.push({ site_id: site.id, uploaded: 0, success: true, skipped });
+        if (skipped.gpc || skipped.gpc_unverified || skipped.click_expired) results.push({ site_id: site.id, uploaded: 0, success: true, skipped });
         continue;
       }
 
