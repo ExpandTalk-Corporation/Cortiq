@@ -42,6 +42,7 @@ Raw exports contain IP addresses and are kept outside the repo.
 - Anything before ~2026-11-29: edge logs are not retained longer.
 - Past changes to `ga_property_id`: there was no change log before 2026-12-06. Only the current values can be
   checked (see above).
-- Whether `ga4-conversion-sync` ever inserted rows for a foreign site: inserted `conversion_events` carry no marker
-  of which function wrote them.
+- Who wrote each `conversion_events` row: rows carry no marker of the writing function. The table holds only 2 rows
+  (both 2026-11-23, both with a session, none with `form_data`, all on sites of one owner), so no foreign-site rows exist
+  today; rows deleted earlier cannot be checked.
 - Whether data in a 500 response reached the caller: response bodies are not logged.
