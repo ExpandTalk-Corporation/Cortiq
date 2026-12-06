@@ -13,7 +13,6 @@ import { GoogleSearchConsoleSetup } from '@/components/dashboard/GoogleSearchCon
 import { GoogleAdsConnectCard } from '@/components/dashboard/GoogleAdsConnectCard';
 import { BrandKeywordsSettings } from '@/components/dashboard/BrandKeywordsSettings';
 import { BingWebmasterSetup } from '@/components/dashboard/BingWebmasterSetup';
-import { GoogleSiteKitIntegration } from '@/components/dashboard/GoogleSiteKitIntegration';
 import { TikTokIntegration } from '@/components/dashboard/integrations/TikTokIntegration';
 import { HubSpotIntegrationWizard } from '@/components/dashboard/HubSpotIntegrationWizard';
 import { ReportedChannelSettings } from '@/components/dashboard/ReportedChannelSettings';
@@ -39,9 +38,6 @@ const CONSENT_CATEGORY: Record<string, string> = {
 };
 
 const integrationItems: IntegrationItem[] = [
-  // WordPress & CMS
-  { key: 'sitekit', name: 'Google Site Kit', category: 'wordpress', enabledField: 'sitekit_integration_enabled', description: 'Auto-detects and synchronizes Site Kit data', isWordPress: true, riskLevel: 'low' },
-
   // Analytics
   { key: 'heatmap', name: 'CortIQ Visual Analytics', category: 'analytics', enabledField: 'heatmap_tracking_enabled', description: 'Internal heatmap tracking', riskLevel: 'low' },
   { key: 'cloudflare', name: 'Cloudflare Web Analytics', category: 'analytics', enabledField: 'cloudflare_enabled', configField: 'cloudflare_zone_id', placeholder: 'Zone ID', description: 'Edge, cookie-free — sees ALL traffic incl. AI crawlers. Needs the CLOUDFLARE_API_TOKEN project secret.', riskLevel: 'low' },
@@ -112,19 +108,6 @@ function IntegrationSection({ title, icon: Icon, items, siteData, onUpdate, sele
         {items.map((item) => {
           const isEnabled = pendingUpdates[item.enabledField] ?? siteData?.[item.enabledField] ?? false;
           const configValue = pendingUpdates[item.configField as string] ?? siteData?.[item.configField as string] ?? '';
-          
-          // Special handling for Site Kit
-          if (item.key === 'sitekit' && selectedSite) {
-            return (
-              <div key={item.key} className="border rounded-lg">
-                <GoogleSiteKitIntegration
-                  selectedSite={selectedSite}
-                  isEnabled={isEnabled}
-                  onToggle={(enabled) => handleToggle(item, enabled)}
-                />
-              </div>
-            );
-          }
 
           // Special handling for HubSpot — shows lead quality wizard when enabled
           if (item.key === 'hubspot' && selectedSite) {

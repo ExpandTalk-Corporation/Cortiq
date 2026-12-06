@@ -30,7 +30,6 @@ test('no Edge Function outside the capture paths reads or forwards reported_chan
   assert.deepEqual(offenders, []);
   for (const f of [
     'supabase/functions/google-ads-quality-upload/index.ts',
-    'supabase/functions/ga4-conversion-sync/index.ts',
     'supabase/functions/generate-dashboard-insights/index.ts',
     'supabase/functions/_shared/insight-facts.ts',
     'supabase/functions/public-api/index.ts',
