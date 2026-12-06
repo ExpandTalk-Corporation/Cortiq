@@ -98,9 +98,13 @@ export function GoogleAnalyticsIntegration({ selectedSite }: GoogleAnalyticsInte
         description: `Measurement ID ${measurementId} saved. Heatmap data will now be sent to Google Analytics when the tracking script loads on your website.`
       });
     } catch (error) {
+      const locked = String((error as { message?: string })?.message ?? '').includes('ga_property_id_locked');
       toast({
-        title: "❌ Error",
-        description: "Could not save GA configuration. Please try again."
+        variant: locked ? "destructive" : undefined,
+        title: locked ? "GA4 property is set by CortIQ support" : "❌ Error",
+        description: locked
+          ? "For now the GA4 property ID can only be set or changed by CortIQ support, so no site can read a property it does not own. Email info@expandtalk.se with the property ID."
+          : "Could not save GA configuration. Please try again."
       });
     } finally {
       setIsSaving(false);
@@ -233,6 +237,9 @@ This is why the same data appears for both sites.`;
                   value={propertyId}
                   onChange={(e) => setPropertyId(e.target.value)}
                 />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Set or changed by CortIQ support until Google sign-in is available. Email info@expandtalk.se with the property ID.
+                </p>
               </div>
 
               <Button 

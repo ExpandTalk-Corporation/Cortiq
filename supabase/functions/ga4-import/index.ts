@@ -1,6 +1,6 @@
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { requireSiteAccess } from '../_shared/site-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,13 +14,27 @@ serve(async (req) => {
   }
 
   try {
+    const { siteId, startDate, endDate } = await req.json();
+
+    // Caller must be signed in and have access to the site (RLS on sites): the import
+    // reads that site's GA4 property and writes rows under its site_id.
+    const authorization = req.headers.get('Authorization');
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authorization ?? '' } } },
+    );
+    const access = await requireSiteAccess(userClient, authorization, siteId);
+    if (!access.ok) {
+      return new Response(JSON.stringify({ error: access.error, success: false }), {
+        status: access.status,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
-
-    const serviceAccountKey = Deno.env.get('GA4_SERVICE_ACCOUNT_KEY');
-
-    const { siteId, startDate, endDate } = await req.json();
 
     console.log('Fetching GA4 data for site:', { siteId, startDate, endDate });
 
@@ -167,8 +181,6 @@ async function getGA4AccessToken(): Promise<string> {
   }
 
   try {
-    console.log('Service account key first 50 chars:', serviceAccountKey.substring(0, 50));
-    console.log('Service account key length:', serviceAccountKey.length);
     
     const serviceAccount = JSON.parse(serviceAccountKey);
     console.log('Service account parsed successfully:', {

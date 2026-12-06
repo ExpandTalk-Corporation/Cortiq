@@ -1,5 +1,6 @@
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from '../_shared/supabase.ts';
+import { requireSiteAccess } from '../_shared/site-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -15,27 +16,36 @@ serve(async (req) => {
 
   try {
     const { siteId, startDate, endDate } = await req.json();
-    
-    console.log(`Fetching AI traffic for site: ${siteId} from ${startDate} to ${endDate}`);
 
-    // Get site information using direct fetch
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    
-    const siteResponse = await fetch(`${supabaseUrl}/rest/v1/sites?id=eq.${siteId}&select=site_name,ga_property_id,ga_integration_enabled`, {
-      headers: {
-        'apikey': supabaseKey!,
-        'Authorization': `Bearer ${supabaseKey}`,
-        'Content-Type': 'application/json'
-      }
-    });
-
-    const sites = await siteResponse.json();
-    if (!sites || sites.length === 0) {
-      throw new Error('Site not found');
+    // Caller must be signed in and have access to the site (RLS on sites).
+    const authorization = req.headers.get('Authorization');
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authorization ?? '' } } },
+    );
+    const access = await requireSiteAccess(userClient, authorization, siteId);
+    if (!access.ok) {
+      return new Response(JSON.stringify({ error: access.error }), {
+        status: access.status,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
 
-    const site = sites[0];
+    console.log(`Fetching AI traffic for site: ${siteId} from ${startDate} to ${endDate}`);
+
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    );
+    const { data: site } = await supabase
+      .from('sites')
+      .select('site_name, ga_property_id, ga_integration_enabled')
+      .eq('id', siteId)
+      .maybeSingle();
+    if (!site) {
+      throw new Error('Site not found');
+    }
 
     console.log(`Found site: ${site.site_name} GA Property ID: ${site.ga_property_id}`);
 
