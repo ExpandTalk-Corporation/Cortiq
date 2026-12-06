@@ -307,7 +307,6 @@ user-lifetime-value     -- LTV calculation
 ```
 geolocation-lookup     -- IP to location
 send-export-email      -- Email exports
-sitekit-sync           -- Google SiteKit sync
 ...
 ```
 
