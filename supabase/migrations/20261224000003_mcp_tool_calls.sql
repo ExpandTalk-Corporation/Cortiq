@@ -75,7 +75,7 @@ BEGIN
   -- first, then grant back exactly what it needs to write and read the audit trail. No DELETE: mcp_retention() is
   -- SECURITY DEFINER owned by postgres and does the deleting itself, so service_role never needs it directly.
   REVOKE ALL ON TABLE public.mcp_tool_calls FROM service_role;
-  GRANT SELECT, INSERT, DELETE ON TABLE public.mcp_tool_calls TO service_role;
+  GRANT SELECT, INSERT ON TABLE public.mcp_tool_calls TO service_role;
 
   FOREACH f IN ARRAY ARRAY['public.get_mcp_recent_calls(uuid,integer)'::regprocedure,
                            'public.mcp_retention()'::regprocedure] LOOP

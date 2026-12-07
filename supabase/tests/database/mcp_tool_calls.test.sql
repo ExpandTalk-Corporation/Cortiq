@@ -1,9 +1,15 @@
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 BEGIN;
-SELECT plan(14);
+SELECT plan(17);
 SELECT ok(NOT has_table_privilege('ext_app_reader', 'public.mcp_tool_calls', 'select'), 'other-app default SELECT revoked');
 SELECT ok(NOT has_table_privilege('authenticated', 'public.mcp_tool_calls', 'select'), 'authenticated cannot read table');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.mcp_tool_calls'::regclass), 'RLS on');
+-- M1 (final-fixes.md): append-only for the API role. mcp_retention() (SECURITY DEFINER) does the deleting.
+SELECT ok(NOT has_table_privilege('service_role', 'public.mcp_tool_calls', 'delete'), 'service_role has no DELETE on mcp_tool_calls');
+SELECT ok(NOT has_table_privilege('service_role', 'public.mcp_tool_calls', 'update')
+          AND NOT has_table_privilege('service_role', 'public.mcp_tool_calls', 'truncate'), 'service_role has no UPDATE/TRUNCATE on mcp_tool_calls');
+SELECT ok(has_table_privilege('service_role', 'public.mcp_tool_calls', 'select')
+          AND has_table_privilege('service_role', 'public.mcp_tool_calls', 'insert'), 'service_role keeps SELECT + INSERT on mcp_tool_calls');
 -- Same effective-grant inventory as Task 4 (G2): PUBLIC must not appear in the ACL at all.
 SELECT ok((SELECT relacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(relacl) a WHERE a.grantee = 0)
            FROM pg_class WHERE oid = 'public.mcp_tool_calls'::regclass), 'no PUBLIC table privilege');

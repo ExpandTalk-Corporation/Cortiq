@@ -84,3 +84,13 @@ test('retention deletes audit rows past 400 days and buckets past 2 hours; retur
   const buckets = (await db.query(`SELECT used FROM public.mcp_rate_buckets`)).rows;
   assert.deepEqual(buckets, [{ used: 2 }], 'only the current-hour bucket is kept');
 });
+
+// M1 (final-fixes.md): the audit trail is append-only for the API role; mcp_retention() (SECURITY DEFINER) deletes.
+test('service_role has exactly SELECT + INSERT on mcp_tool_calls (no DELETE/UPDATE/TRUNCATE)', async () => {
+  const db = await setup();
+  const { rows } = await db.query(`
+    SELECT p, has_table_privilege('service_role', 'public.mcp_tool_calls', p) AS has
+    FROM unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p`);
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.p, r.has])),
+    { SELECT: true, INSERT: true, UPDATE: false, DELETE: false, TRUNCATE: false, REFERENCES: false, TRIGGER: false });
+});
