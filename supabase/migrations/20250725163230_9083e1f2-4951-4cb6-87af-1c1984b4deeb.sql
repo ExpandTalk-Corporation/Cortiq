@@ -107,3 +107,13 @@ INSERT INTO cookie_definitions (
 (104, '_pk_hsts', 'Matomo (Piwik)', 'analys', 'exact', 'high', 'Matomo HTTPS enforcement tracking', 'Used to remember that the visitor came to the website using HTTPS.', '1 year', 'HTTPS preference', 'Low', 5, '/', true, '2025-06-23 08:49:06.432992+00', '2025-06-23 08:49:06.432992+00'),
 (107, '__cfruid', 'Cloudflare', 'nödvändig', 'exact', 'high', 'Cloudflare rate limiting identifier', 'Cloudflare sets this cookie to identify individual clients behind a shared IP address and apply security settings on a per-client basis.', 'Session', 'Client identifier', 'High', 32, '/', true, '2025-06-23 08:49:06.432992+00', '2025-06-23 08:49:06.432992+00'),
 (108, '__cfwaitingroom', 'Cloudflare', 'funktionell', 'exact', 'high', 'Cloudflare Waiting Room tracking', 'Used by Cloudflare Waiting Room to track visitors position and estimated wait time.', '24 hours', 'Queue position and timestamp', 'Medium', 50, '/', true, '2025-06-23 08:49:06.432992+00', '2025-06-23 08:49:06.432992+00');
+
+-- Local-replay idempotency fix (MCP foundation task 1, same category as previously-accepted
+-- fixes 6106f32c/4bb749d8): this migration bulk-inserts cookie_definitions with explicit id
+-- values (1..108) but never advances the id SERIAL sequence. On a from-zero replay, the next
+-- bare INSERT that omits id (20250726050435) calls nextval() -> 1, colliding with the id=1 row
+-- seeded above ("duplicate key value violates unique constraint cookie_definitions_pkey").
+-- Syncing the sequence here changes no schema and no row data -- it only makes nextval() resume
+-- after the highest explicitly-seeded id, which is what already happened by accident on the
+-- production DB (there the sequence was advanced incrementally by real inserts over time).
+SELECT setval('public.cookie_definitions_id_seq', (SELECT MAX(id) FROM public.cookie_definitions));
