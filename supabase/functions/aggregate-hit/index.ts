@@ -30,6 +30,7 @@ import { normHost, ownsHost } from '../_shared/site-host.ts';
 import { cleanPath, referrerSource, utmFrom, fallbackGoal, deviceFromUA, visitorHash } from '../_shared/aggregate.js';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { jurisdictionGate, runShadow, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
+import { skipTrackingCheck } from '../_shared/tracking-check-ua.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -72,6 +73,9 @@ async function resolveAggregateSite(supabase: any, key: string, siteId: string, 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  // Our own Tracking Check runs are acknowledged and never counted as visits.
+  const tc = skipTrackingCheck(req, corsHeaders);
+  if (tc) return tc;
 
   const auth = req.headers.get('authorization') ?? '';
   const key = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';

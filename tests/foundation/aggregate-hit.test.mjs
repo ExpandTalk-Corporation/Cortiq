@@ -141,6 +141,14 @@ test('skips: disabled site, GPC, bots and audit tools (Review Focus 4), rate lim
   }
 });
 
+test('Tracking Check runs are acknowledged without a lookup or an ingest', async () => {
+  const { handler, rpcCalls } = setup();
+  const res = await handler(post({ siteId: SITE, kind: 'pageview', url: 'https://shop.test/' }, { ua: `${CHROME} CortIQ-TrackingCheck` }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).skipped, 'tracking_check');
+  assert.equal(rpcCalls.length, 0);
+});
+
 test('auth and validation: bad key 401, wrong siteId 401, foreign host 400, bad kind 400, big body 413', async () => {
   assert.equal((await setup().handler(post({ siteId: SITE, kind: 'pageview', url: 'https://shop.test/' }, { key: null }))).status, 401);
   assert.equal((await setup().handler(post({ siteId: 'other', kind: 'pageview', url: 'https://shop.test/' }))).status, 401);
