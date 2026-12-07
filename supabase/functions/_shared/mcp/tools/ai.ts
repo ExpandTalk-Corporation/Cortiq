@@ -1,7 +1,7 @@
 import { readAll } from '../../read-all.ts';
 import { urlPath } from '../privacy.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, limitOf, pct, windowOf } from './common.ts';
+import { avg, isMissingTableError, limitOf, pct, windowOf } from './common.ts';
 
 export const cortiq_ai_agent_traffic: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
@@ -69,6 +69,8 @@ export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('ai_agent_journey_steps', 'url, time_on_page_ms').gte('created_at', since).lt('created_at', until));
+  // M5 (final-fixes.md): fall back only when the journey table itself is missing (F4); any other error throws.
+  if (error && !isMissingTableError(error)) throw new Error('ai_agent_journey_steps read failed');
   if (error) {
     const { data: fallback, error: fallbackError } = await ctx.db.select('ai_agent_sessions', 'bot_name, bot_type, conversion_page, total_pages_viewed').gte('created_at', since).lt('created_at', until).limit(1000);
     if (fallbackError) throw new Error('ai_agent_sessions read failed');
