@@ -166,7 +166,18 @@ test('an actual body over 64 KB is rejected even without a Content-Length header
   assert.equal((await res.json()).error.data.code, 'payload_too_large');
 });
 
-// F7 (task-10-fixes-r1.md): MCP_SITE_ALLOWLIST unset must fail closed (deny), '' must deny, '*' must allow.
+// M3 (final-fixes.md): the backstop counts UTF-8 bytes, not UTF-16 code units.
+test('a multibyte body over 64 KB of UTF-8 is rejected even when under 64 K code units', async () => {
+  const d = db(); const h = await serve(d);
+  const body = rpc('tools/list', { huge: 'é'.repeat(40_000) });   // ~40 K code units, ~80 KB UTF-8
+  assert.ok(body.length < 64 * 1024);
+  const res = await h(req(body));
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).error.data.code, 'payload_too_large');
+});
+
+// F7 (task-10-fixes-r1.md): MCP_SITE_ALLOWLIST unset must fail closed (deny), '' must deny.
+// I3 (final-fixes.md): '*' is not a wildcard — only explicit site ids allow.
 test('MCP_SITE_ALLOWLIST unset denies every site', async () => {
   const d = db(); const h = await serve(d, {});
   const res = await h(req(rpc('tools/list')));
@@ -181,10 +192,18 @@ test('MCP_SITE_ALLOWLIST of "" denies every site', async () => {
   assert.equal((await res.json()).error.data.code, 'not_enabled');
 });
 
-test('MCP_SITE_ALLOWLIST of "*" allows any site', async () => {
-  const d = db(); const h = await serve(d, { MCP_SITE_ALLOWLIST: '*' });
-  const res = await h(req(rpc('tools/list')));
-  assert.equal(res.status, 200);
+test('MCP_SITE_ALLOWLIST of "*" denies every site (no wildcard)', async () => {
+  for (const raw of ['*', ' * ', 'other,*']) {
+    const d = db(); const h = await serve(d, { MCP_SITE_ALLOWLIST: raw });
+    const res = await h(req(rpc('tools/list')));
+    assert.equal(res.status, 403, raw);
+    assert.equal((await res.json()).error.data.code, 'not_enabled');
+  }
+});
+
+test('MCP_SITE_ALLOWLIST with the explicit site id allows it', async () => {
+  const d = db(); const h = await serve(d, { MCP_SITE_ALLOWLIST: 'other, s1' });
+  assert.equal((await h(req(rpc('tools/list')))).status, 200);
 });
 
 // F7 (task-10-fixes-r1.md): a batch (array) JSON-RPC body and a non-POST method must both be invalid_request.

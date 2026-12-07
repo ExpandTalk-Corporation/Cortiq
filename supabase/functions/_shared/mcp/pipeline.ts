@@ -52,7 +52,8 @@ export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Pro
     };
     const result = await handler(ctx, checked.value);
     const text = JSON.stringify(result);
-    await audit('ok', { rows: countRows(result), bytes: text.length });
+    // M3 (final-fixes.md): UTF-8 bytes, not UTF-16 code units.
+    await audit('ok', { rows: countRows(result), bytes: new TextEncoder().encode(text).length });
     return { ok: true, result };
   } catch (err) {
     if (err instanceof ToolError) { await audit(err.code); return { ok: false, code: err.code, message: err.message }; }

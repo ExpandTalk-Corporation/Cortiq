@@ -145,3 +145,15 @@ for (const [label, limit] of [['negative', -1], ['fractional', 1.5], ['over max'
     assert.equal(audits(s.calls)[0].outcome, 'invalid_input');
   });
 }
+
+// M3 (final-fixes.md): bytes_returned is the UTF-8 byte length of the JSON result, not UTF-16 code units.
+test('bytes_returned counts UTF-8 bytes of the result', async () => {
+  const s = setup();
+  const result = { rows: ['éé', '\u{1F600}'] };              // 2-byte chars and a 4-byte (surrogate pair) char
+  const r = await callTool({ ...s, lookup: fakeTool(async () => result) }, 'cortiq_fake', {});
+  assert.equal(r.ok, true);
+  const text = JSON.stringify(result);
+  const utf8 = Buffer.byteLength(text, 'utf8');
+  assert.notEqual(utf8, text.length);
+  assert.equal(audits(s.calls)[0].bytes_returned, utf8);
+});

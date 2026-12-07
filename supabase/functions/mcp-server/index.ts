@@ -36,8 +36,9 @@ function error(id: unknown, code: ErrorCode, message?: string) {
 function allowlisted(siteId: string): boolean {
   const raw = Deno.env.get('MCP_SITE_ALLOWLIST');
   if (raw === undefined) return false;                     // fail closed: unset = nobody (spec §11 item 2)
-  if (raw.trim() === '*') return true;
-  return raw.split(',').map((s) => s.trim()).includes(siteId);
+  // I3 (final-fixes.md): no wildcard — only explicit site ids allow. Opening MCP to a customer means adding
+  // that customer's site ids (runbook step 10), never a one-character switch.
+  return raw.split(',').map((s) => s.trim()).filter((s) => s !== '' && s !== '*').includes(siteId);
 }
 
 Deno.serve(async (req) => {
@@ -57,7 +58,8 @@ Deno.serve(async (req) => {
 
     let bodyText: string;
     try { bodyText = await req.text(); } catch { return error(null, 'invalid_json'); }
-    if (bodyText.length > MAX_BODY_BYTES) return error(null, 'payload_too_large');
+    // M3 (final-fixes.md): count UTF-8 bytes, not UTF-16 code units.
+    if (new TextEncoder().encode(bodyText).length > MAX_BODY_BYTES) return error(null, 'payload_too_large');
     let msg: { id?: unknown; method?: unknown; params?: Record<string, unknown> };
     try { msg = JSON.parse(bodyText); } catch { return error(null, 'invalid_json'); }
     if (!msg || typeof msg !== 'object' || typeof msg.method !== 'string') return error(null, 'invalid_request');
