@@ -1,7 +1,7 @@
 import { readAll } from '../../read-all.ts';
 import { likePrefix, linkTarget, urlPath } from '../privacy.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, limitOf, windowOf } from './common.ts';
+import { avg, isMissingTableError, limitOf, windowOf } from './common.ts';
 
 export const cortiq_avg_engagement_time: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
@@ -124,7 +124,12 @@ export const cortiq_web_vitals: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('page_views', 'url, lcp, cls').not('lcp', 'is', null).gte('viewed_at', since).lt('viewed_at', until));
-  if (error) return { vitals: [], note: 'Web Vitals not available for this period', window: { since, until } };
+  if (error) {
+    // "Not available" is only true when the table itself is missing — any other error (permission,
+    // timeout, ...) must surface, not be mistaken for a feature that was never enabled (F4).
+    if (isMissingTableError(error)) return { vitals: [], note: 'Web Vitals not available for this period', window: { since, until } };
+    throw new Error('page_views read failed');
+  }
   const urlMap = new Map<string, { lcps: number[]; clss: number[] }>();
   for (const pv of data ?? []) {
     const p = urlPath(pv.url);

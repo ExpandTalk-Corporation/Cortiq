@@ -63,7 +63,8 @@ export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('ai_agent_journey_steps', 'url, ai_platform, time_on_page_ms').gte('created_at', since).lt('created_at', until));
   if (error) {
-    const { data: fallback } = await ctx.db.select('ai_agent_sessions', 'pages_viewed, conversion_page, ai_platform').gte('created_at', since).lt('created_at', until).limit(1000);
+    const { data: fallback, error: fallbackError } = await ctx.db.select('ai_agent_sessions', 'pages_viewed, conversion_page, ai_platform').gte('created_at', since).lt('created_at', until).limit(1000);
+    if (fallbackError) throw new Error('ai_agent_sessions read failed');
     return {
       ai_journey: (fallback ?? []).map((r: Record<string, unknown>) => ({
         ai_platform: r.ai_platform,
@@ -103,6 +104,8 @@ export const cortiq_ai_vs_human: ToolHandler = async (ctx, input) => {
     readAll(() => ctx.db.select('ai_search_traffic', 'ai_platform, session_id').gte('created_at', since).lt('created_at', until)),
     readAll(() => ctx.db.select('tracking_sessions', 'duration_seconds, page_views').gte('started_at', since).lt('started_at', until)),
   ]);
+  if (aiRes.error) throw new Error('ai_search_traffic read failed');
+  if (sessRes.error) throw new Error('tracking_sessions read failed');
   const ai = aiRes.data ?? [];
   const all = sessRes.data ?? [];
   const aiCount = ai.length;

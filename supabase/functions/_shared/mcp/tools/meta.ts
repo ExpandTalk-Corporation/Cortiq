@@ -11,7 +11,8 @@ export const cortiq_list_sites: ToolHandler = async (ctx) => {
 
 export const cortiq_describe_schema: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
-  const { data } = await ctx.db.select('ai_search_traffic', 'ai_platform').gte('created_at', since).lt('created_at', until).limit(200);
+  const { data, error } = await ctx.db.select('ai_search_traffic', 'ai_platform').gte('created_at', since).lt('created_at', until).limit(200);
+  if (error) throw new Error('ai_search_traffic read failed');
   const aiPlatforms = [...new Set((data ?? []).map((r: Record<string, string>) => r.ai_platform).filter(Boolean))];
   return {
     site_id: ctx.siteId,

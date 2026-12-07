@@ -14,6 +14,10 @@ export function scopedDb(client: DbClient, siteId: string, tables: readonly stri
     select(table: string, columns: string, options?: { count?: 'exact'; head?: boolean }): QueryBuilder {
       need(table);
       if (NOT_SITE_SCOPED.has(table)) throw new Error(`table ${table} is not site-scoped`);
+      // Reject embedded/nested PostgREST selects and '*' — a handler must name every column it reads
+      // so it can never silently traverse beyond its declared table. Aliases ('alias:column') stay
+      // allowed: site() relies on 'name:site_name'.
+      if (/[()*]/.test(columns)) throw new Error('embedded select not allowed');
       return client.from(table).select(columns, options).eq('site_id', siteId);
     },
 
@@ -27,10 +31,13 @@ export function scopedDb(client: DbClient, siteId: string, tables: readonly stri
 
     async siteSessionIds(since: string, until: string, max = 5000): Promise<readonly string[]> {
       need('tracking_sessions');
-      const { data, error } = await readAll(() => client.from('tracking_sessions').select('session_id')
+      // tracking_sessions.id is the UUID primary key that page_views.session_id and
+      // user_interactions.session_id actually reference (tracking_sessions.session_id is a separate,
+      // client-generated TEXT value — never usable in a uuid filter, and never a safe capability token).
+      const { data, error } = await readAll(() => client.from('tracking_sessions').select('id')
         .eq('site_id', siteId).gte('started_at', since).lt('started_at', until), max);
       if (error) throw new Error('tracking_sessions read failed');
-      const ids = Object.freeze((data ?? []).map((r) => r.session_id).filter((v): v is string => typeof v === 'string' && v !== ''));
+      const ids = Object.freeze((data ?? []).map((r) => r.id).filter((v): v is string => typeof v === 'string' && v !== ''));
       issued.add(ids);
       return ids;
     },

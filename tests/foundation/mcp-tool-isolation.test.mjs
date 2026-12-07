@@ -26,7 +26,10 @@ test('tool files never touch the client directly and import only allowed modules
     for (const bad of [/createClient/, /\bsupabase\b/, /\.rpc\(/, /\.from\(/, /Deno\.env/, /fetch\(/]) {
       assert.ok(!bad.test(s), `${f} matches ${bad}`);
     }
-    for (const [, spec] of s.matchAll(/from\s+'([^']+)'/g)) assert.ok(ALLOWED_IMPORTS.has(spec), `${f} imports ${spec}`);
+    // F5: catch single- AND double-quoted static imports, and reject dynamic import() outright — a
+    // dynamic import would bypass this whole static check, so no "allowed" form of it exists.
+    assert.ok(!/\bimport\s*\(/.test(s), `${f} uses dynamic import()`);
+    for (const [, spec] of s.matchAll(/from\s+['"]([^'"]+)['"]/g)) assert.ok(ALLOWED_IMPORTS.has(spec), `${f} imports ${spec}`);
   }
 });
 

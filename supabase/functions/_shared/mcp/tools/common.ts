@@ -33,3 +33,12 @@ export const limitOf = (input: Record<string, unknown>, fallback = 15): number =
   typeof input.limit === 'number' ? input.limit : fallback;
 export function windowOf(input: Record<string, unknown>) { return parseWindow(input as { since?: string; until?: string }); }
 export type { ToolContext };
+
+// F4: a handler may treat a read as "feature not available" only when the table itself is missing —
+// never for any other DB error (permission, timeout, bad filter, ...), which must always throw.
+// 42P01 is Postgres' own "relation does not exist"; PGRST205 is PostgREST's "could not find the table
+// in the schema cache" (same situation, from the API layer instead of the database).
+export function isMissingTableError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return code === '42P01' || code === 'PGRST205';
+}
