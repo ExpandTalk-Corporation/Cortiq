@@ -12,6 +12,13 @@ export interface LeadQualityStats {
   priorityCount: number;
   qualifiedCount: number;
   challengeCount: number;
+  /** Leads graded in the period (by grade time, not conversion time). */
+  gradedInPeriod: number;
+  /** Hours from conversion to HubSpot grade, over leads graded in the period; null without grades. */
+  medianHoursToGrade: number | null;
+  p90HoursToGrade: number | null;
+  /** Graded after Google Ads' 90-day click window, so never uploaded. */
+  skippedClickExpired: number;
 }
 
 export function useLeadQualityPipeline(siteId: string) {
@@ -34,6 +41,10 @@ export function useLeadQualityPipeline(siteId: string) {
         priorityCount: Number(r.priority_count ?? 0),
         qualifiedCount: Number(r.qualified_count ?? 0),
         challengeCount: Number(r.challenge_count ?? 0),
+        gradedInPeriod: Number(r.graded_in_period ?? 0),
+        medianHoursToGrade: r.median_hours_to_grade == null ? null : Number(r.median_hours_to_grade),
+        p90HoursToGrade: r.p90_hours_to_grade == null ? null : Number(r.p90_hours_to_grade),
+        skippedClickExpired: Number(r.skipped_click_expired ?? 0),
       };
     },
     staleTime: 5 * 60 * 1000,
