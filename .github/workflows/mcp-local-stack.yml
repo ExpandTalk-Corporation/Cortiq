@@ -1,0 +1,39 @@
+name: mcp-local-stack
+on:
+  pull_request:
+    paths: ['supabase/**', 'tests/mcp-e2e/**', 'scripts/mcp-test/**', '.github/workflows/mcp-local-stack.yml']
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'tests/mcp-e2e/**', 'scripts/mcp-test/**', '.github/workflows/mcp-local-stack.yml']
+permissions:
+  contents: read
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.5.0 }
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: bash scripts/mcp-test/start-stack.sh start
+      - name: Export local env
+        run: bash scripts/mcp-test/start-stack.sh env | sed 's/"//g' >> "$GITHUB_ENV"
+      - run: bash scripts/mcp-test/apply-fixtures.sh
+      - run: supabase test db --workdir "$(bash scripts/mcp-test/start-stack.sh workdir)"
+      - name: Serve functions
+        run: |
+          supabase functions serve --workdir "$(bash scripts/mcp-test/start-stack.sh workdir)" --no-verify-jwt --env-file supabase/.env.mcp-test > /tmp/functions.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null "$API_URL/functions/v1/mcp-server" && break; sleep 2; done
+      - run: npm run test:mcp-e2e
+        env:
+          MCP_E2E_API_URL: ${{ env.API_URL }}
+          MCP_E2E_SERVICE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+          MCP_E2E_DB_URL: ${{ env.DB_URL }}
+      - if: failure()
+        run: tail -200 /tmp/functions.log
+      - if: always()
+        run: bash scripts/mcp-test/start-stack.sh stop

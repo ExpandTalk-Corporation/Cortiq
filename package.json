@@ -10,6 +10,7 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "test:foundation": "node --test tests/foundation/*.test.mjs",
+    "test:mcp-e2e": "node --test tests/mcp-e2e/*.test.mjs",
     "preview": "vite preview",
     "supabase:deploy": "supabase functions deploy",
     "supabase:deploy:all": "supabase functions deploy --no-verify-jwt",
