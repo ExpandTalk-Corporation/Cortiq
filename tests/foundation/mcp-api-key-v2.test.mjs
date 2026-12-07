@@ -18,13 +18,14 @@ async function setup() {
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid, site_id uuid NOT NULL, key_hash text UNIQUE,
       permissions text[] DEFAULT '{read}', rate_limit integer DEFAULT 1000, last_used_at timestamptz,
       expires_at timestamptz, is_active boolean DEFAULT true);
-    CREATE TABLE public.api_key_usage (api_key_id uuid, endpoint text, method text, status_code int,
-      response_time_ms int, request_ip text, user_agent text);
+    CREATE TABLE public.api_key_usage (id bigserial PRIMARY KEY, api_key_id uuid, endpoint text, method text,
+      status_code int, response_time_ms int, request_ip text, user_agent text);
     CREATE FUNCTION public.validate_api_key(p_key_hash text) RETURNS TABLE(api_key_id uuid, company_id uuid,
       site_id uuid, permissions text[], rate_limit integer) LANGUAGE sql SECURITY DEFINER AS $$ SELECT null::uuid, null::uuid, null::uuid, null::text[], 0 $$;
     CREATE FUNCTION public.log_api_usage(p_api_key_id uuid, p_endpoint text, p_method text, p_status_code integer,
       p_response_time_ms integer, p_request_ip text, p_user_agent text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-      AS $$ BEGIN INSERT INTO api_key_usage VALUES (p_api_key_id, p_endpoint, p_method, p_status_code, p_response_time_ms, p_request_ip, p_user_agent); END $$;
+      AS $$ BEGIN INSERT INTO api_key_usage (api_key_id, endpoint, method, status_code, response_time_ms, request_ip, user_agent)
+        VALUES (p_api_key_id, p_endpoint, p_method, p_status_code, p_response_time_ms, p_request_ip, p_user_agent); END $$;
     INSERT INTO public.api_keys (id, site_id, key_hash, expires_at, is_active) VALUES
       ('00000000-0000-4000-c000-000000000001', gen_random_uuid(), ${h('ok')}, NULL, true),
       ('00000000-0000-4000-c000-000000000002', gen_random_uuid(), ${h('expired')}, now() - interval '1 day', true),
@@ -67,4 +68,26 @@ test('permissions CHECK accepts known values and rejects sql:execute', async () 
   await db.exec(`UPDATE public.api_keys SET permissions = '{read,analytics:read,ga4:read}' WHERE is_active`);
   await assert.rejects(db.exec(`UPDATE public.api_keys SET permissions = '{sql:execute}' WHERE is_active`), /api_keys_permissions_known/);
   await assert.rejects(db.exec(`UPDATE public.api_keys SET permissions = '{admin}' WHERE is_active`), /api_keys_permissions_known/);
+});
+
+test('both functions are SECURITY DEFINER with a fixed search_path; log_api_usage still inserts', async () => {
+  const db = await setup();
+  const { rows } = await db.query(`
+    SELECT oid::regprocedure::text AS f, prosecdef, proconfig
+    FROM pg_proc
+    WHERE oid IN ('public.validate_api_key(text)'::regprocedure,
+                  'public.log_api_usage(uuid,text,text,integer,integer,text,text)'::regprocedure)`);
+  const byName = Object.fromEntries(rows.map((r) => [r.f, r]));
+  const validate = byName['validate_api_key(text)'];
+  const logUsage = byName['log_api_usage(uuid,text,text,integer,integer,text,text)'];
+  assert.equal(validate.prosecdef, true);
+  assert.equal(logUsage.prosecdef, true);
+  assert.deepEqual(validate.proconfig, ['search_path=""']);
+  assert.deepEqual(logUsage.proconfig, ['search_path=public, pg_temp']);
+
+  await db.exec(`SELECT public.log_api_usage(
+    '00000000-0000-4000-c000-000000000001', '/t', 'GET', 200, 10, '127.0.0.1', 'ua')`);
+  const { rows: usage } = await db.query(
+    `SELECT count(*)::int AS n FROM public.api_key_usage WHERE api_key_id = '00000000-0000-4000-c000-000000000001'`);
+  assert.equal(usage[0].n, 1);
 });
