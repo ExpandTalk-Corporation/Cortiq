@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
+import { MCP_TOOL_GROUPS, MCP_TOOL_COUNT } from '@/lib/mcp-tools.generated';
 import {
   Copy, Check, Terminal, MessageSquare, Workflow,
   Bot, BarChart2, Flame, FileText, Globe, Shield,
@@ -30,74 +31,38 @@ interface Site {
   domain: string;
 }
 
-const TOOL_GROUPS = [
-  {
-    label: 'Sites & Schema',
-    icon: Globe,
-    color: 'text-blue-400',
-    tools: [
-      { name: 'cortiq_list_sites', desc: 'List connected sites', cost: 'Free' },
-      { name: 'cortiq_describe_schema', desc: 'Describe available tables and AI platforms', cost: 'Free' },
-    ],
-  },
-  {
-    label: 'Traffic Baseline',
-    icon: BarChart2,
-    color: 'text-green-400',
-    tools: [
-      { name: 'cortiq_sessions_summary', desc: 'Sessions, visitors, duration, bounce rate', cost: '5¢' },
-      { name: 'cortiq_daily_visitors', desc: 'Unique visitors per day', cost: '5¢' },
-      { name: 'cortiq_bounce_rate', desc: 'Site-wide bounce rate with session counts', cost: '5¢' },
-      { name: 'cortiq_top_pages', desc: 'Most viewed URLs', cost: '5¢' },
-      { name: 'cortiq_top_sources', desc: 'Where visitors come from', cost: '5¢' },
-      { name: 'cortiq_top_entry_pages', desc: 'Landing pages with per-page bounce rate', cost: '5¢' },
-      { name: 'cortiq_top_exit_pages', desc: 'Pages where sessions end', cost: '5¢' },
-      { name: 'cortiq_pageviews_by_device', desc: 'Mobile / tablet / desktop split', cost: '5¢' },
-    ],
-  },
-  {
-    label: 'Engagement & Behavior',
-    icon: Flame,
-    color: 'text-orange-400',
-    tools: [
-      { name: 'cortiq_avg_engagement_time', desc: 'Dwell time and scroll depth per URL', cost: '5¢' },
-      { name: 'cortiq_click_counts', desc: 'Element click leaderboard', cost: '5¢' },
-      { name: 'cortiq_heatmap_grid', desc: 'Viewport-normalized click heatmap grid', cost: '5¢' },
-      { name: 'cortiq_top_rage_clicks', desc: 'UX friction — elements with repeated rapid clicks', cost: '5¢' },
-      { name: 'cortiq_top_outbound', desc: 'Most-clicked external links', cost: '5¢' },
-      { name: 'cortiq_web_vitals', desc: 'LCP and CLS per URL', cost: '5¢' },
-    ],
-  },
-  {
-    label: 'Forms & Funnels',
-    icon: FileText,
-    color: 'text-purple-400',
-    tools: [
-      { name: 'cortiq_form_analytics', desc: 'Form completion and abandonment rates', cost: '5¢' },
-      { name: 'cortiq_funnel_completion', desc: 'Step-by-step funnel drop-off', cost: '5¢' },
-    ],
-  },
-  {
-    label: 'AI Agent Analytics',
-    icon: Bot,
-    color: 'text-cyan-400',
-    badge: 'Unique to CortIQ',
-    tools: [
-      { name: 'cortiq_ai_agent_traffic', desc: 'ChatGPT, Perplexity, Claude, Gemini traffic breakdown', cost: '5¢' },
-      { name: 'cortiq_ai_bot_analysis', desc: 'Bot intelligence: types, threat scores, JS detection', cost: '5¢' },
-      { name: 'cortiq_ai_agent_journey', desc: 'Top pages visited by AI agents — GEO signal', cost: '5¢' },
-      { name: 'cortiq_ai_vs_human', desc: 'AI agents vs human visitors side-by-side', cost: '5¢' },
-    ],
-  },
-  {
-    label: 'SQL Escape Hatch',
-    icon: Terminal,
-    color: 'text-yellow-400',
-    tools: [
-      { name: 'cortiq_execute_query', desc: 'Constrained SELECT against the analytics tables', cost: '25¢' },
-    ],
-  },
-];
+// Presentation only; the tool list itself comes from the generated catalog (scripts/gen-mcp-docs.mjs).
+type GroupStyle = { icon: typeof Globe; color: string; badge?: string };
+const GROUP_STYLE: Record<string, GroupStyle> = {
+  'Sites & Schema': { icon: Globe, color: 'text-blue-400' },
+  'Traffic Baseline': { icon: BarChart2, color: 'text-green-400' },
+  'Engagement & Behavior': { icon: Flame, color: 'text-orange-400' },
+  'Forms & Funnels': { icon: FileText, color: 'text-purple-400' },
+  'AI-Native': { icon: Bot, color: 'text-cyan-400', badge: 'Unique to CortIQ' },
+};
+const DEFAULT_GROUP_STYLE: GroupStyle = { icon: Activity, color: 'text-muted-foreground' };
+const AI_TOOL_COUNT = MCP_TOOL_GROUPS.find((g) => g.group === 'AI-Native')?.tools.length ?? 0;
+
+// One row of get_mcp_recent_calls (20261224000003). Not in the generated Database types yet: narrow cast below.
+interface RecentCall {
+  created_at: string;
+  tool: string;
+  outcome: string;
+  key_prefix: string | null;
+  duration_ms: number | null;
+  rows_returned: number | null;
+}
+type RecentCallsRpc = {
+  rpc(fn: 'get_mcp_recent_calls', args: { p_site_id: string; p_limit: number }):
+    PromiseLike<{ data: RecentCall[] | null; error: { message: string } | null }>;
+};
+
+function outcomeClass(outcome: string) {
+  if (outcome === 'ok') return 'bg-green-500/10 text-green-400 border-green-500/20';
+  if (outcome === 'error') return 'bg-red-500/10 text-red-400 border-red-500/20';
+  // denied_permission, denied_site, rate_limited, rate_limit_unavailable, invalid_input
+  return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+}
 
 function CopyButton({ text, label }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -134,7 +99,10 @@ export function MCPServerConfig() {
   const [selectedKeyId, setSelectedKeyId] = useState<string>('');
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<'ok' | 'error' | null>(null);
-  const [toolCount] = useState(22);
+  const toolCount = MCP_TOOL_COUNT;
+  const [recentCalls, setRecentCalls] = useState<RecentCall[]>([]);
+  const [recentLoading, setRecentLoading] = useState(false);
+  const [recentError, setRecentError] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -153,6 +121,23 @@ export function MCPServerConfig() {
 
   const selectedKey = apiKeys.find(k => k.id === selectedKeyId);
   const selectedSite = sites.find(s => s.id === selectedKey?.site_id);
+  const recentSiteId = selectedKey?.site_id;
+
+  useEffect(() => {
+    if (!recentSiteId) { setRecentCalls([]); return; }
+    let cancelled = false;
+    setRecentLoading(true);
+    setRecentError(false);
+    (supabase as unknown as RecentCallsRpc)
+      .rpc('get_mcp_recent_calls', { p_site_id: recentSiteId, p_limit: 20 })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) { setRecentError(true); setRecentCalls([]); }
+        else setRecentCalls(data ?? []);
+        setRecentLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [recentSiteId]);
 
   const claudeCodeCommand = `claude mcp add cortiq-analytics \\
   --transport http \\
@@ -218,7 +203,7 @@ Auth header: Authorization: Bearer ${selectedKey?.key_prefix ?? 'YOUR_API_KEY'}.
           </div>
           <p className="text-muted-foreground max-w-2xl">
             Connect Claude Code, ChatGPT, n8n, or any MCP-compatible agent to your analytics.
-            {' '}{toolCount} typed tools — including 4 AI-agent analytics tools no other platform has.
+            {' '}{toolCount} typed tools — including {AI_TOOL_COUNT} AI-agent analytics tools no other platform has.
           </p>
         </div>
         <div className="flex gap-2 shrink-0">
@@ -389,6 +374,56 @@ Authorization: Bearer YOUR_API_KEY
         </CardContent>
       </Card>
 
+      {/* Recent calls */}
+      {selectedKey && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Recent calls</CardTitle>
+            <CardDescription>
+              The last 20 MCP tool calls for {selectedSite?.domain ?? 'this site'}, from any of its keys.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {recentLoading ? (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : recentError ? (
+              <p className="text-sm text-muted-foreground">Could not load recent calls.</p>
+            ) : recentCalls.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No MCP calls yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted-foreground border-b border-border">
+                      <th className="py-2 pr-3 font-medium">Time</th>
+                      <th className="py-2 pr-3 font-medium">Tool</th>
+                      <th className="py-2 pr-3 font-medium">Outcome</th>
+                      <th className="py-2 pr-3 font-medium text-right">Duration (ms)</th>
+                      <th className="py-2 font-medium text-right">Rows</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {recentCalls.map((c, i) => (
+                      <tr key={`${c.created_at}-${c.tool}-${i}`}>
+                        <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground">
+                          {new Date(c.created_at).toLocaleString()}
+                        </td>
+                        <td className="py-2 pr-3"><code className="text-xs font-mono">{c.tool}</code></td>
+                        <td className="py-2 pr-3">
+                          <Badge variant="outline" className={`text-xs ${outcomeClass(c.outcome)}`}>{c.outcome}</Badge>
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{c.duration_ms ?? '—'}</td>
+                        <td className="py-2 text-right tabular-nums">{c.rows_returned ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Tool Library */}
       <div>
         <div className="flex items-center justify-between mb-4">
@@ -398,29 +433,32 @@ Authorization: Bearer YOUR_API_KEY
           </div>
         </div>
         <div className="space-y-3">
-          {TOOL_GROUPS.map((group) => {
-            const GroupIcon = group.icon;
+          {MCP_TOOL_GROUPS.map((group) => {
+            const style = GROUP_STYLE[group.group] ?? DEFAULT_GROUP_STYLE;
+            const GroupIcon = style.icon;
             return (
-              <Card key={group.label} className="overflow-hidden">
+              <Card key={group.group} className="overflow-hidden">
                 <CardHeader className="py-3 px-4 bg-zinc-900/50">
                   <div className="flex items-center gap-2">
-                    <GroupIcon className={`h-4 w-4 ${group.color}`} />
-                    <span className="font-medium text-sm">{group.label}</span>
-                    {group.badge && (
-                      <Badge className="bg-cyan-500/10 text-cyan-400 border-cyan-500/20 text-xs">{group.badge}</Badge>
+                    <GroupIcon className={`h-4 w-4 ${style.color}`} />
+                    <span className="font-medium text-sm">{group.group}</span>
+                    {style.badge && (
+                      <Badge className="bg-cyan-500/10 text-cyan-400 border-cyan-500/20 text-xs">{style.badge}</Badge>
                     )}
                     <span className="ml-auto text-xs text-muted-foreground">{group.tools.length} tools</span>
                   </div>
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="divide-y divide-border">
-                    {group.tools.map((tool) => (
-                      <div key={tool.name} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/30 transition-colors group">
+                    {group.tools.map((t) => (
+                      <div key={t.name} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/30 transition-colors group">
                         <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
-                        <code className="text-xs font-mono text-foreground min-w-0 flex-1">{tool.name}</code>
-                        <span className="text-xs text-muted-foreground flex-1 hidden sm:block">{tool.desc}</span>
-                        <Badge variant="outline" className="text-xs shrink-0 ml-auto">{tool.cost}</Badge>
-                        <CopyButton text={tool.name} />
+                        <code className="text-xs font-mono text-foreground min-w-0 flex-1">{t.name}</code>
+                        <span className="text-xs text-muted-foreground flex-1 hidden sm:block">{t.title}</span>
+                        <Badge variant="outline" className="text-xs shrink-0 ml-auto">
+                          {t.costUnits} {t.costUnits === 1 ? 'unit' : 'units'}
+                        </Badge>
+                        <CopyButton text={t.name} />
                       </div>
                     ))}
                   </div>

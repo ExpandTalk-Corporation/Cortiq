@@ -4,6 +4,8 @@
  * Create, view, disable and delete CortIQ API keys. A key is scoped to one site and
  * works for both the Public REST API (public-api) and the MCP server (mcp-server).
  * Only the SHA-256 hash is stored; the plaintext key is shown once at creation.
+ * Keys are created through the create_api_key RPC (20261224000004): the server fixes permissions ({read}) and the
+ * rate limit (1000/hour) and bounds the expiry; the browser only generates the key and sends its hash and prefix.
  */
 
 import { useState, useEffect } from 'react';
@@ -55,6 +57,36 @@ interface Site {
 
 const API_BASE = 'https://cxmkdtgfocgbfizawlwa.supabase.co/functions/v1/public-api';
 
+// Global Constraint 10: the DB value stays 'read' (new keys included); this is the name it maps to for display
+// and for alignment with the MCP tool permission names (ToolMeta.permission === 'analytics:read').
+const PERMISSION_NAME = 'analytics:read';
+const PERMISSION_LABEL = 'Analytics (read)';
+const EXPIRY_OPTIONS = [
+  { value: 'never', label: 'Never', days: null },
+  { value: '30', label: '30 days', days: 30 },
+  { value: '90', label: '90 days', days: 90 },
+  { value: '365', label: '1 year', days: 365 },
+] as const;
+type ExpiryValue = (typeof EXPIRY_OPTIONS)[number]['value'];
+
+// create_api_key is not in the generated Database types yet; a narrow cast instead of regenerating against prod.
+interface CreateApiKeyArgs {
+  p_site_id: string;
+  p_name: string;
+  p_key_hash: string;
+  p_key_prefix: string;
+  p_expires_at: string | null;
+}
+type CreateApiKeyRpc = {
+  rpc(fn: 'create_api_key', args: CreateApiKeyArgs): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+
+// Stored permissions are the legacy value 'read'; both spellings display as the one Plan 1 permission.
+const permissionLabel = (permissions: string[] | null | undefined) =>
+  (permissions ?? []).map((p) => (p === 'read' || p === PERMISSION_NAME ? PERMISSION_LABEL : p)).join(', ') || '—';
+
+const isExpired = (expiresAt: string | null) => !!expiresAt && new Date(expiresAt).getTime() <= Date.now();
+
 export default function ApiKeyManager() {
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
@@ -66,7 +98,7 @@ export default function ApiKeyManager() {
   // Form state
   const [newKeyName, setNewKeyName] = useState('');
   const [selectedSiteId, setSelectedSiteId] = useState('');
-  const [rateLimit, setRateLimit] = useState(1000);
+  const [expiry, setExpiry] = useState<ExpiryValue>('90');
 
   useEffect(() => {
     loadApiKeys();
@@ -117,11 +149,6 @@ export default function ApiKeyManager() {
       toast.error('Key name must be 3–100 characters');
       return;
     }
-    if (!Number.isFinite(rateLimit) || rateLimit < 1 || rateLimit > 100000) {
-      toast.error('Rate limit must be between 1 and 100,000 requests/hour');
-      return;
-    }
-
     if (!selectedSiteId) {
       toast.error('Please select a site');
       return;
@@ -129,29 +156,22 @@ export default function ApiKeyManager() {
 
     try {
       setCreating(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not authenticated');
-
-      // Generate new API key
+      // Generate the key in the browser; only its SHA-256 hash and display prefix leave it.
       const apiKey = generateApiKey();
       const keyHash = await hashApiKey(apiKey);
       const keyPrefix = getKeyPrefix(apiKey);
 
-      // Insert into database
-      const { data, error } = await supabase
-        .from('api_keys')
-        .insert({
-          site_id: selectedSiteId,
-          key_hash: keyHash,
-          key_prefix: keyPrefix,
-          name,
-          permissions: ['read'],
-          rate_limit: rateLimit,
-          created_by: user.id,
-          is_active: true,
-        })
-        .select()
-        .single();
+      const days = EXPIRY_OPTIONS.find((o) => o.value === expiry)?.days ?? null;
+      const expires_at = days ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
+
+      // The server sets permissions {read}, rate limit 1000/hour and created_by, and checks site ownership.
+      const { error } = await (supabase as unknown as CreateApiKeyRpc).rpc('create_api_key', {
+        p_site_id: selectedSiteId,
+        p_name: name,
+        p_key_hash: keyHash,
+        p_key_prefix: keyPrefix,
+        p_expires_at: expires_at,
+      });
 
       if (error) throw error;
 
@@ -162,7 +182,7 @@ export default function ApiKeyManager() {
       // Reset form
       setNewKeyName('');
       setSelectedSiteId('');
-      setRateLimit(1000);
+      setExpiry('90');
 
       // Reload keys
       await loadApiKeys();
@@ -323,18 +343,27 @@ export default function ApiKeyManager() {
                     </div>
 
                     <div>
-                      <Label htmlFor="rateLimit">Rate Limit (requests/hour)</Label>
-                      <Input
-                        id="rateLimit"
-                        type="number"
-                        min="100"
-                        max="100000"
-                        value={rateLimit}
-                        onChange={(e) => setRateLimit(parseInt(e.target.value))}
-                      />
+                      <Label>Permission</Label>
+                      <p className="text-sm mt-1">{PERMISSION_LABEL}</p>
                       <p className="text-sm text-muted-foreground mt-1">
-                        Default: 1,000 requests per hour
+                        Read-only access to this site's analytics. Limit: 1,000 requests per hour.
                       </p>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="expiry">Expires</Label>
+                      <Select value={expiry} onValueChange={(v) => setExpiry(v as ExpiryValue)}>
+                        <SelectTrigger id="expiry">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {EXPIRY_OPTIONS.map((o) => (
+                            <SelectItem key={o.value} value={o.value}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div className="flex gap-2 justify-end mt-6">
@@ -373,7 +402,9 @@ export default function ApiKeyManager() {
                   <TableHead>Name</TableHead>
                   <TableHead>Site</TableHead>
                   <TableHead>Key</TableHead>
+                  <TableHead>Permission</TableHead>
                   <TableHead>Rate Limit</TableHead>
+                  <TableHead>Expires</TableHead>
                   <TableHead>Last Used</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
@@ -393,8 +424,12 @@ export default function ApiKeyManager() {
                         </code>
                       </div>
                     </TableCell>
+                    <TableCell className="text-sm">{permissionLabel(key.permissions)}</TableCell>
                     <TableCell>
                       <span className="text-sm">{key.rate_limit}/hour</span>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {key.expires_at ? `Expires ${key.expires_at.slice(0, 10)}` : 'No expiry'}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {key.last_used_at
@@ -402,9 +437,13 @@ export default function ApiKeyManager() {
                         : 'Never'}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={key.is_active ? 'default' : 'secondary'}>
-                        {key.is_active ? 'Active' : 'Disabled'}
-                      </Badge>
+                      {isExpired(key.expires_at) ? (
+                        <Badge variant="destructive">Expired</Badge>
+                      ) : (
+                        <Badge variant={key.is_active ? 'default' : 'secondary'}>
+                          {key.is_active ? 'Active' : 'Disabled'}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end">
