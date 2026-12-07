@@ -71,4 +71,46 @@ test('legacy api/v1 prefix behaves the same as the nested route', async () => {
   const req = new Request('https://x.test/functions/v1/public-api/api/v1/sites/s1/pages', { headers: { authorization: `Bearer ${KEY}` } });
   const res = await h(req);
   assert.equal(res.status, 200);
+  const pagesOp = d.ops.find((o) => o.table === 'page_views');
+  assert.ok(pagesOp, 'expected a query against the page_views table');
+  assert.ok(pagesOp.filters.some(([col, val]) => col === 'site_id' && val === 's1'));
+});
+
+test('validate_api_key returns an error → 503', async () => {
+  const { client } = mockDatabase((op) => {
+    if (op.rpc === 'validate_api_key') return { data: null, error: { message: 'db down' } };
+    return { data: [], error: null };
+  });
+  const h = await loadEdge('public-api', client, {});
+  const res = await h(get('sites/s1/pages'));
+  assert.equal(res.status, 503);
+});
+
+test('consume_rate_limit returns an error, or data null → 503', async () => {
+  for (const rateResult of [{ data: null, error: { message: 'db down' } }, { data: null, error: null }]) {
+    const { client } = mockDatabase((op) => {
+      if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read'], rate_limit: 1000, expires_at: null }], error: null };
+      if (op.rpc === 'consume_rate_limit') return rateResult;
+      return { data: [], error: null };
+    });
+    const h = await loadEdge('public-api', client, {});
+    const res = await h(get('sites/s1/pages'));
+    assert.equal(res.status, 503);
+  }
+});
+
+test('a missing or non-Bearer Authorization header → 401', async () => {
+  const d = db(); const h = await loadEdge('public-api', d.client, {});
+  const noHeader = new Request('https://x.test/functions/v1/public-api/sites/s1/pages');
+  assert.equal((await h(noHeader)).status, 401);
+  const basicAuth = new Request('https://x.test/functions/v1/public-api/sites/s1/pages', { headers: { authorization: `Basic ${KEY}` } });
+  assert.equal((await h(basicAuth)).status, 401);
+});
+
+test("an unknown path such as 'foo' → 404 Unknown resource", async () => {
+  const d = db(); const h = await loadEdge('public-api', d.client, {});
+  const res = await h(get('foo'));
+  assert.equal(res.status, 404);
+  const body = await res.text();
+  assert.ok(body.includes('Unknown resource'));
 });

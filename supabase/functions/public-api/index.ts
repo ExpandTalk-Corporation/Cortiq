@@ -102,7 +102,7 @@ async function handleGetSites(siteId: string, supabase: any) {
 }
 
 /**
- * GET /visits - Sessions (tracking_sessions). IP and raw user agent are not exposed.
+ * GET /sites/{id}/visits - Sessions (tracking_sessions). IP and raw user agent are not exposed.
  */
 async function handleGetVisits(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -120,7 +120,7 @@ async function handleGetVisits(siteId: string, params: Record<string, string>, s
 }
 
 /**
- * GET /pages - Page views (page_views)
+ * GET /sites/{id}/pages - Page views (page_views)
  */
 async function handleGetPages(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -138,7 +138,7 @@ async function handleGetPages(siteId: string, params: Record<string, string>, su
 }
 
 /**
- * GET /referrers - Sessions with a referrer, aggregated by referrer hostname.
+ * GET /sites/{id}/referrers - Sessions with a referrer, aggregated by referrer hostname.
  * Aggregates over at most MAX_LIMIT sessions (most recent first) in the window.
  */
 async function handleGetReferrers(siteId: string, params: Record<string, string>, supabase: any) {
@@ -173,7 +173,7 @@ async function handleGetReferrers(siteId: string, params: Record<string, string>
 }
 
 /**
- * GET /agents - AI agent sessions (ai_agent_sessions). Device fingerprint is not exposed.
+ * GET /sites/{id}/agents - AI agent sessions (ai_agent_sessions). Device fingerprint is not exposed.
  */
 async function handleGetAgents(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -191,7 +191,7 @@ async function handleGetAgents(siteId: string, params: Record<string, string>, s
 }
 
 /**
- * GET /conversions - Conversion events. Form data and hashed email are not exposed.
+ * GET /sites/{id}/conversions - Conversion events. Form data and hashed email are not exposed.
  */
 async function handleGetConversions(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -209,7 +209,7 @@ async function handleGetConversions(siteId: string, params: Record<string, strin
 }
 
 /**
- * GET /heatmaps - Click/scroll heatmap points (heatmap_data). IP is not exposed.
+ * GET /sites/{id}/heatmaps - Click/scroll heatmap points (heatmap_data). IP is not exposed.
  */
 async function handleGetHeatmaps(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -321,31 +321,31 @@ serve(async (req) => {
     if (pathParts.length === 1 && pathParts[0] === 'sites') {
       data = await handleGetSites(principal.primarySiteId, supabase);
     } else if (pathParts.length === 3 && pathParts[0] === 'sites') {
-      const siteId = pathParts[1];
-      const resource = pathParts[2];
-
-      if (siteId !== principal.primarySiteId) {
+      // pathParts[1] (the path's {siteId}) is used only for this comparison — every handler
+      // below is always called with principal.primarySiteId, never the path segment.
+      if (pathParts[1] !== principal.primarySiteId) {
         return json(403, { error: 'Forbidden' });
       }
+      const resource = pathParts[2];
 
       switch (resource) {
         case 'visits':
-          data = await handleGetVisits(siteId, params, supabase);
+          data = await handleGetVisits(principal.primarySiteId, params, supabase);
           break;
         case 'pages':
-          data = await handleGetPages(siteId, params, supabase);
+          data = await handleGetPages(principal.primarySiteId, params, supabase);
           break;
         case 'referrers':
-          data = await handleGetReferrers(siteId, params, supabase);
+          data = await handleGetReferrers(principal.primarySiteId, params, supabase);
           break;
         case 'agents':
-          data = await handleGetAgents(siteId, params, supabase);
+          data = await handleGetAgents(principal.primarySiteId, params, supabase);
           break;
         case 'conversions':
-          data = await handleGetConversions(siteId, params, supabase);
+          data = await handleGetConversions(principal.primarySiteId, params, supabase);
           break;
         case 'heatmaps':
-          data = await handleGetHeatmaps(siteId, params, supabase);
+          data = await handleGetHeatmaps(principal.primarySiteId, params, supabase);
           break;
         default:
           return json(404, { error: 'Unknown resource' });
@@ -354,7 +354,9 @@ serve(async (req) => {
       return json(404, { error: 'Unknown resource' });
     }
 
-    // Log usage (only successful requests are logged and counted toward the rate limit)
+    // Log usage. Every authenticated request that passes the permission check consumes
+    // rate-limit quota (even if it later 404s or fails); only successful (2xx) requests are
+    // logged here via log_api_usage.
     const responseTime = Date.now() - startTime;
     const requestIp = req.headers.get('x-forwarded-for') || 'unknown';
     const userAgent = req.headers.get('user-agent') || 'unknown';
