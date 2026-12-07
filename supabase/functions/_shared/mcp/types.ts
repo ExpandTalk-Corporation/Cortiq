@@ -5,7 +5,7 @@ export type DataClass = 'aggregate' | 'paths' | 'bot_traffic' | 'schema';
 export type ErrorCode =
   | 'unauthorized' | 'auth_unavailable' | 'rate_limited' | 'rate_limit_unavailable' | 'denied_permission'
   | 'denied_site' | 'not_enabled' | 'invalid_input' | 'unknown_tool' | 'method_not_found' | 'tool_failed'
-  | 'invalid_json' | 'invalid_request';
+  | 'invalid_json' | 'invalid_request' | 'payload_too_large';
 
 export interface PropSchema {
   type: 'string' | 'integer' | 'number' | 'boolean';

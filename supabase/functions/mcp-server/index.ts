@@ -7,16 +7,30 @@ import { listTools } from '../_shared/mcp/registry.ts';
 import { ERRORS } from '../_shared/mcp/privacy.ts';
 import type { ErrorCode } from '../_shared/mcp/types.ts';
 
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, mcp-session-id', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const CORS = {
+  'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, mcp-session-id', 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  // F2 (task-10-fixes-r1.md): every response, including errors and OPTIONS, carries these.
+  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+};
 const PROTOCOL = '2024-11-05';                                           // today's value — a copy-paste must not change it
 const SERVER_VERSION = '1.0.0';                                          // today's value
+const MAX_BODY_BYTES = 64 * 1024;                                        // F5 (task-10-fixes-r1.md)
+
+// F4 (task-10-fixes-r1.md): log_api_usage's p_endpoint must come from this fixed set, never the raw,
+// unvalidated method string — 'other' for anything the transport does not itself handle.
+const KNOWN_METHODS = ['initialize', 'ping', 'tools/list', 'tools/call', 'notifications/initialized'];
+function endpointFor(method: string): string {
+  return `/mcp-server/${KNOWN_METHODS.includes(method) ? method : 'other'}`;
+}
 
 function reply(id: unknown, result: unknown, status = 200) {
   return new Response(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, result }), { status, headers: { ...CORS, 'content-type': 'application/json' } });
 }
 function error(id: unknown, code: ErrorCode, message?: string) {
   const e = ERRORS[code];
-  return new Response(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, error: { code: e.rpc, message: message ?? e.message } }),
+  // F3 (task-10-fixes-r1.md): error.data.code always carries the ErrorCode string, so a caller can tell
+  // apart the rpc codes two code pairs share (-32003, -32602) — privacy.ts documents this; this emits it.
+  return new Response(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, error: { code: e.rpc, message: message ?? e.message, data: { code } } }),
     { status: e.http, headers: { ...CORS, 'content-type': 'application/json' } });
 }
 function allowlisted(siteId: string): boolean {
@@ -29,6 +43,10 @@ function allowlisted(siteId: string): boolean {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   if (req.method !== 'POST') return error(null, 'invalid_request');
+  // F5 (task-10-fixes-r1.md): reject an oversized body before doing any auth/DB work when the client
+  // declares its size; the actual-length check below (after reading) is the backstop when it does not.
+  const contentLength = req.headers.get('content-length');
+  if (contentLength !== null && Number(contentLength) > MAX_BODY_BYTES) return error(null, 'payload_too_large');
   const client = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
   const started = Date.now();
   try {
@@ -37,8 +55,11 @@ Deno.serve(async (req) => {
     const principal = auth.principal;
     if (!allowlisted(principal.primarySiteId)) return error(null, 'not_enabled');
 
+    let bodyText: string;
+    try { bodyText = await req.text(); } catch { return error(null, 'invalid_json'); }
+    if (bodyText.length > MAX_BODY_BYTES) return error(null, 'payload_too_large');
     let msg: { id?: unknown; method?: unknown; params?: Record<string, unknown> };
-    try { msg = await req.json(); } catch { return error(null, 'invalid_json'); }
+    try { msg = JSON.parse(bodyText); } catch { return error(null, 'invalid_json'); }
     if (!msg || typeof msg !== 'object' || typeof msg.method !== 'string') return error(null, 'invalid_request');
     const id = msg.id;
 
@@ -60,7 +81,7 @@ Deno.serve(async (req) => {
     }
 
     // Existing per-request usage log (shared with sentrisk-api); never blocks the reply.
-    const usage = client.rpc('log_api_usage', { p_api_key_id: principal.keyId, p_endpoint: `/mcp-server/${msg.method}`, p_method: 'POST',
+    const usage = client.rpc('log_api_usage', { p_api_key_id: principal.keyId, p_endpoint: endpointFor(msg.method), p_method: 'POST',
       p_status_code: res.status, p_response_time_ms: Date.now() - started,
       p_request_ip: req.headers.get('x-forwarded-for') ?? '', p_user_agent: req.headers.get('user-agent') ?? '' });
     (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(Promise.resolve(usage).catch(() => {}));

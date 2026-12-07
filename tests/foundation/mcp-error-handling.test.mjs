@@ -88,15 +88,21 @@ test('cortiq_ai_agent_journey throws when both the primary read and the fallback
   );
 });
 
+// F6 (task-10-fixes-r1.md): this mock used stale ai_platform/pages_viewed fields that ai_agent_sessions
+// does not have — the real columns are bot_name/bot_type/conversion_page/total_pages_viewed (ai.ts).
 test('cortiq_ai_agent_journey still falls back to session-level data when only the primary read fails', async () => {
   const { client } = mockDatabase((op) => {
     if (op.table === 'ai_agent_journey_steps') return { data: null, error: DB_ERROR };
-    if (op.table === 'ai_agent_sessions') return { data: [{ ai_platform: 'chatgpt', conversion_page: 'https://a.example.test/x', pages_viewed: [] }], error: null };
+    if (op.table === 'ai_agent_sessions') return { data: [{ bot_name: 'GPTBot', bot_type: 'training', conversion_page: 'https://a.example.test/x', total_pages_viewed: 3 }], error: null };
     return { data: [], error: null };
   });
   const out = await HANDLERS.cortiq_ai_agent_journey(ctxFor(client, ['ai_agent_journey_steps', 'ai_agent_sessions']), {});
   assert.equal(out.note, 'Showing session-level data (journey steps not available)');
   assert.equal(out.ai_journey.length, 1);
+  assert.equal(out.ai_journey[0].bot_name, 'GPTBot');
+  assert.equal(out.ai_journey[0].bot_type, 'training');
+  assert.equal(out.ai_journey[0].conversion_page, '/x');
+  assert.equal(out.ai_journey[0].total_pages_viewed, 3);
 });
 
 test('cortiq_web_vitals returns "not available" only when web_vitals itself is missing (42P01)', async () => {

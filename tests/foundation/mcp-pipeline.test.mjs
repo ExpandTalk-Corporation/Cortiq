@@ -119,3 +119,29 @@ test('one bad limit (out of bounds) is rejected by validateInput before the hand
   assert.ok(!order(s.calls).includes('page_views'));
   assert.equal(audits(s.calls)[0].outcome, 'invalid_input');
 });
+
+// F7 (task-10-fixes-r1.md): a non-string site_id (array/number/object) must be denied_site, same as a
+// wrong-but-string one — authorize()'s `typeof args.site_id !== 'string'` already covers this; this locks
+// it in. The audit row must carry the key's own primary site (s1), never the bad input.
+for (const [label, badSiteId] of [['array', ['s2']], ['number', 42], ['object', { id: 's2' }]]) {
+  test(`site_id as ${label} is denied_site, audited under the key's own primary site`, async () => {
+    const s = setup();
+    const r = await callTool(s, 'cortiq_top_pages', { site_id: badSiteId });
+    assert.deepEqual([r.ok, r.code], [false, 'denied_site']);
+    assert.ok(!order(s.calls).includes('page_views'));
+    const [a] = audits(s.calls);
+    assert.equal(a.outcome, 'denied_site');
+    assert.equal(a.site_id, 's1');
+  });
+}
+
+// F7 (task-10-fixes-r1.md): limit out of bounds in each direction, handler never runs.
+for (const [label, limit] of [['negative', -1], ['fractional', 1.5], ['over max', 501]]) {
+  test(`limit ${label} is invalid_input, handler never called`, async () => {
+    const s = setup();
+    const r = await callTool(s, 'cortiq_top_pages', { limit });
+    assert.equal(r.code, 'invalid_input');
+    assert.ok(!order(s.calls).includes('page_views'));
+    assert.equal(audits(s.calls)[0].outcome, 'invalid_input');
+  });
+}

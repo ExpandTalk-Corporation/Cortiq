@@ -81,6 +81,9 @@ export const cortiq_heatmap_grid: ToolHandler = async (ctx, input) => {
 // into the incident_data jsonb (type, location, clicks_count, time_window, url, element_selector), and the
 // alert_type it stores is 'rage_clicks' (plural), not 'rage_click'. One row = one detected burst, not a
 // per-element aggregate, so the count across the window is built here.
+// incident_data is visitor-controlled text (written via legacy public-ingest paths), so element_selector
+// can carry ids, emails or prompt-injection strings (task-10-fixes-r1.md F1, binding ruling). It is
+// dropped entirely — no sanitised form — and incidents are grouped/counted by page path only.
 export const cortiq_top_rage_clicks: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
@@ -89,22 +92,19 @@ export const cortiq_top_rage_clicks: ToolHandler = async (ctx, input) => {
     .gte('created_at', since)
     .lt('created_at', until));
   if (error) throw new Error('behavioral_incidents read failed');
-  const byElement = new Map<string, { url: string; element_selector: string | null; incident_count: number }>();
+  const byPath = new Map<string, number>();
   for (const row of (data ?? []) as Array<{ incident_data: Record<string, unknown> | null }>) {
     const d = row.incident_data ?? {};
     const url = typeof d.url === 'string' ? d.url : null;
     if (!url) continue;
-    const selector = typeof d.element_selector === 'string' ? d.element_selector : null;
-    const key = `${url}\u0000${selector ?? ''}`;
-    const entry = byElement.get(key) ?? { url, element_selector: selector, incident_count: 0 };
-    entry.incident_count += 1;
-    byElement.set(key, entry);
+    const path = urlPath(url);
+    byPath.set(path, (byPath.get(path) ?? 0) + 1);
   }
   return {
-    rage_clicks: [...byElement.values()]
-      .sort((a, b) => b.incident_count - a.incident_count)
+    rage_clicks: [...byPath.entries()]
+      .sort((a, b) => b[1] - a[1])
       .slice(0, limit)
-      .map((r) => ({ url: urlPath(r.url), element_selector: r.element_selector, incident_count: r.incident_count })),
+      .map(([url, incident_count]) => ({ url, incident_count })),
     window: { since, until },
   };
 };

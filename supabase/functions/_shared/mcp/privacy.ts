@@ -45,6 +45,7 @@ export const ERRORS: Record<ErrorCode, { http: number; rpc: number; message: str
   tool_failed:            { http: 200, rpc: -32603, message: 'Tool failed' },
   invalid_json:           { http: 400, rpc: -32700, message: 'Parse error' },
   invalid_request:        { http: 400, rpc: -32600, message: 'Invalid request' },
+  payload_too_large:      { http: 413, rpc: -32600, message: 'Request body too large' },
 };
 
 // `rpc` -32003 is shared by `auth_unavailable`/`rate_limit_unavailable`, and -32602 by `invalid_input`/`unknown_tool` —

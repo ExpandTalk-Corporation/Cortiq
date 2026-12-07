@@ -69,3 +69,135 @@ test('tools/call with another site_id → -32005 and no data read', async () => 
   assert.equal(body.error.code, -32005);
   assert.ok(!d.ops.some((o) => o.table === 'page_views'));
 });
+
+// F2 (task-10-fixes-r1.md): plan-mandated headers were missing from every response shape.
+test('every response carries Cache-Control: no-store and X-Content-Type-Options: nosniff', async () => {
+  const d = db(); const h = await serve(d);
+
+  const ok = await h(req(rpc('tools/list')));
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+  assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+
+  const errRes = await h(req('{'));
+  assert.equal(errRes.status, 400);
+  assert.equal(errRes.headers.get('cache-control'), 'no-store');
+  assert.equal(errRes.headers.get('x-content-type-options'), 'nosniff');
+
+  const optionsRes = await h(new Request('https://x.test/', { method: 'OPTIONS' }));
+  assert.equal(optionsRes.headers.get('cache-control'), 'no-store');
+  assert.equal(optionsRes.headers.get('x-content-type-options'), 'nosniff');
+
+  const notif = await h(req(rpc('notifications/initialized')));
+  assert.equal(notif.status, 202);
+  assert.equal(notif.headers.get('cache-control'), 'no-store');
+  assert.equal(notif.headers.get('x-content-type-options'), 'nosniff');
+});
+
+// F3 (task-10-fixes-r1.md): privacy.ts documents error.data.code but the transport never emitted it.
+// -32003 is shared by auth_unavailable/rate_limit_unavailable — only data.code tells them apart.
+function dbWithRpcError(which) {
+  return mockDatabase((op) => {
+    if (op.rpc === 'validate_api_key') {
+      if (which === 'validate_api_key') return { data: null, error: { message: 'boom' } };
+      return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read'], rate_limit: 1000, expires_at: null }], error: null };
+    }
+    if (op.rpc === 'consume_rate_limit') {
+      if (which === 'consume_rate_limit') return { data: null, error: { message: 'boom' } };
+      return { data: true, error: null };
+    }
+    return { data: [], error: null, count: 0 };
+  }).client;
+}
+
+test('error.data.code disambiguates the shared -32003 rpc code', async () => {
+  const h1 = await serve({ client: dbWithRpcError('validate_api_key') });
+  const body1 = await (await h1(req(rpc('tools/list')))).json();
+  assert.equal(body1.error.code, -32003);
+  assert.equal(body1.error.data.code, 'auth_unavailable');
+
+  const h2 = await serve({ client: dbWithRpcError('consume_rate_limit') });
+  const body2 = await (await h2(req(rpc('tools/list')))).json();
+  assert.equal(body2.error.code, -32003);
+  assert.equal(body2.error.data.code, 'rate_limit_unavailable');
+});
+
+test('error.data.code disambiguates the shared -32602 rpc code', async () => {
+  const d = db(); const h = await serve(d);
+  const body1 = await (await h(req(rpc('tools/call', { name: 'cortiq_execute_query', arguments: {} })))).json();
+  assert.equal(body1.error.code, -32602);
+  assert.equal(body1.error.data.code, 'unknown_tool');
+
+  const body2 = await (await h(req(rpc('tools/call', { name: 'cortiq_top_pages', arguments: { limit: 'DROP TABLE' } })))).json();
+  assert.equal(body2.error.code, -32602);
+  assert.equal(body2.error.data.code, 'invalid_input');
+});
+
+// F4 (task-10-fixes-r1.md): p_endpoint must come from a fixed whitelist, never the raw method string.
+test('log_api_usage p_endpoint is whitelisted for a known method', async () => {
+  const d = db(); const h = await serve(d);
+  await h(req(rpc('tools/list')));
+  const usage = d.ops.find((o) => o.rpc === 'log_api_usage');
+  assert.equal(usage.args.p_endpoint, '/mcp-server/tools/list');
+});
+
+test('log_api_usage p_endpoint is "other" for an unhandled method, never the raw string', async () => {
+  const d = db(); const h = await serve(d);
+  await h(req(rpc('resources/list')));
+  const usage = d.ops.find((o) => o.rpc === 'log_api_usage');
+  assert.equal(usage.args.p_endpoint, '/mcp-server/other');
+  assert.ok(!JSON.stringify(usage.args).includes('resources/list'));
+});
+
+// F5 (task-10-fixes-r1.md): a request body over 64 KB must be rejected before it is parsed.
+test('a Content-Length over 64 KB is rejected without reading the body', async () => {
+  const d = db(); const h = await serve(d);
+  const big = new Request('https://x.test/functions/v1/mcp-server', {
+    method: 'POST', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json', 'content-length': '70000' }, body: 'small',
+  });
+  const res = await h(big);
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).error.data.code, 'payload_too_large');
+});
+
+test('an actual body over 64 KB is rejected even without a Content-Length header', async () => {
+  const d = db(); const h = await serve(d);
+  const res = await h(req(rpc('tools/list', { huge: 'x'.repeat(70_000) })));
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).error.data.code, 'payload_too_large');
+});
+
+// F7 (task-10-fixes-r1.md): MCP_SITE_ALLOWLIST unset must fail closed (deny), '' must deny, '*' must allow.
+test('MCP_SITE_ALLOWLIST unset denies every site', async () => {
+  const d = db(); const h = await serve(d, {});
+  const res = await h(req(rpc('tools/list')));
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error.data.code, 'not_enabled');
+});
+
+test('MCP_SITE_ALLOWLIST of "" denies every site', async () => {
+  const d = db(); const h = await serve(d, { MCP_SITE_ALLOWLIST: '' });
+  const res = await h(req(rpc('tools/list')));
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error.data.code, 'not_enabled');
+});
+
+test('MCP_SITE_ALLOWLIST of "*" allows any site', async () => {
+  const d = db(); const h = await serve(d, { MCP_SITE_ALLOWLIST: '*' });
+  const res = await h(req(rpc('tools/list')));
+  assert.equal(res.status, 200);
+});
+
+// F7 (task-10-fixes-r1.md): a batch (array) JSON-RPC body and a non-POST method must both be invalid_request.
+test('a batch array JSON-RPC body is invalid_request', async () => {
+  const d = db(); const h = await serve(d);
+  const res = await h(req(JSON.stringify([rpc('tools/list'), rpc('ping')].map((s) => JSON.parse(s)))));
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error.data.code, 'invalid_request');
+});
+
+test('a non-POST method is invalid_request', async () => {
+  const d = db(); const h = await serve(d);
+  const res = await h(new Request('https://x.test/functions/v1/mcp-server', { method: 'GET', headers: { authorization: `Bearer ${KEY}` } }));
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error.data.code, 'invalid_request');
+});

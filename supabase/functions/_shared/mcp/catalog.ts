@@ -55,7 +55,7 @@ export const CATALOG: readonly ToolMeta[] = Object.freeze([
     description: 'Viewport-normalized click heatmap (0–100 scale) for a specific URL. Returns (vx_pct, vy_pct, clicks) rows. Use to identify focal points and click concentration on a page.',
     inputSchema: schema({ ...WINDOW, url: PATH, device_type: DEVICE }, ['url']) }),
   tool({ name: 'cortiq_top_rage_clicks', title: 'Rage clicks', group: 'Engagement & Behavior', dataClasses: ['aggregate', 'paths'], tables: ['behavioral_incidents'],
-    description: 'Elements receiving rage-click incidents (3+ rapid clicks within 1500ms on same element). Identifies UX friction — elements that look interactive but are not.',
+    description: 'Pages with rage-click incidents (3+ rapid clicks within 1500ms on the same element). Identifies UX friction by page — pages that look interactive but are not.',
     inputSchema: schema({ ...WINDOW, limit: LIMIT }) }),
   tool({ name: 'cortiq_top_outbound', title: 'Outbound links', group: 'Engagement & Behavior', dataClasses: ['aggregate', 'paths'], tables: ['link_click_counts'],
     description: 'Most-clicked outbound link targets (host + path, identifying segments masked) from the daily link click counter. Link labels are not returned.',
