@@ -1,5 +1,12 @@
 // E2E runs only when the local stack is up: MCP_E2E_API_URL=http://127.0.0.1:54921 (scripts/mcp-test/start-stack.sh env).
 import { execFileSync } from 'node:child_process';
+// I1: in CI the suite is the gate for external customers, so a missing var fails the run instead of skipping it.
+// Locally (no CI) a missing stack keeps the SKIP_REASON skip.
+const REQUIRED = ['MCP_E2E_API_URL', 'MCP_E2E_SERVICE_KEY', 'MCP_E2E_DB_URL'];
+if (process.env.CI) {
+  const missing = REQUIRED.filter((k) => !process.env[k]);
+  if (missing.length) throw new Error(`${missing.join(', ')} missing in CI: the MCP E2E suite must run, not skip`);
+}
 const apiUrl = process.env.MCP_E2E_API_URL;
 export const E2E = apiUrl ? { apiUrl, serviceKey: process.env.MCP_E2E_SERVICE_KEY, dbUrl: process.env.MCP_E2E_DB_URL } : null;
 // Exported so Task 14's no-todo test can allow exactly this skip reason, instead of a hardcoded string that drifts.

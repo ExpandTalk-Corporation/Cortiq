@@ -22,12 +22,20 @@ jobs:
       - run: bash scripts/mcp-test/start-stack.sh start
       - name: Export local env
         run: bash scripts/mcp-test/start-stack.sh env | sed 's/"//g' >> "$GITHUB_ENV"
+      - name: Check local env
+        run: test -n "$API_URL" && test -n "$SERVICE_ROLE_KEY" && test -n "$DB_URL"
       - run: bash scripts/mcp-test/apply-fixtures.sh
       - run: supabase test db --workdir "$(bash scripts/mcp-test/start-stack.sh workdir)"
       - name: Serve functions
         run: |
           supabase functions serve --workdir "$(bash scripts/mcp-test/start-stack.sh workdir)" --no-verify-jwt --env-file supabase/.env.mcp-test > /tmp/functions.log 2>&1 &
-          for i in $(seq 1 60); do curl -s -o /dev/null "$API_URL/functions/v1/mcp-server" && break; sleep 2; done
+          # Ready = mcp-server itself answers: a POST without a key must get its own 401, not a gateway error.
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API_URL/functions/v1/mcp-server" || true)
+            [ "$code" = "401" ] && break
+            sleep 2
+          done
+          [ "$code" = "401" ] || { echo "mcp-server never answered 401 (last status: $code)"; exit 1; }
       - run: npm run test:mcp-e2e
         env:
           MCP_E2E_API_URL: ${{ env.API_URL }}
