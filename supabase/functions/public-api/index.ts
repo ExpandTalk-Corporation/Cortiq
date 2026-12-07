@@ -233,25 +233,20 @@ async function handleGetHeatmaps(siteId: string, params: Record<string, string>,
   return data;
 }
 
-// Resources are always scoped to the key's own site (principal.primarySiteId) — an API key
-// is bound to exactly one site, so the site is never taken from the request path. "sites" is
-// kept as a resource name too: it lists that one site (today's /sites behaviour).
-const RESOURCES = new Set(['visits', 'pages', 'referrers', 'agents', 'conversions', 'heatmaps']);
-
 /**
- * Resolve the resource name from the pathname after the function name.
- * Supabase passes the pathname WITH the function name (e.g. "/public-api/pages"), so strip an
- * optional "functions/v1" prefix, the "public-api" segment, and an optional legacy "api/v1"
- * (or "v1") prefix. What remains must be exactly one segment — the resource name — or there is
- * no resource to resolve (an old "/sites/{id}/resource"-shaped path included).
+ * Resolve the route segments from the pathname after the function name.
+ * Supabase passes the pathname WITH the function name (e.g. "/public-api/sites/s1/pages"), so
+ * strip an optional "functions/v1" prefix, the "public-api" segment, and an optional legacy
+ * "api/v1" (or "v1") prefix. What remains is the documented route shape: ["sites"] for
+ * GET /sites, or ["sites", siteId, resource] for GET /sites/{siteId}/{resource}.
  */
-function resolveResource(pathname: string): string | null {
+function resolveRoute(pathname: string): string[] {
   let parts = pathname.split('/').filter(p => p);
   if (parts[0] === 'functions' && parts[1] === 'v1') parts = parts.slice(2);
   if (parts[0] === 'public-api') parts = parts.slice(1);
   if (parts[0] === 'api' && parts[1] === 'v1') parts = parts.slice(2);
   else if (parts[0] === 'v1') parts = parts.slice(1);
-  return parts.length === 1 ? parts[0] : null;
+  return parts;
 }
 
 function json(status: number, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
@@ -308,8 +303,9 @@ serve(async (req) => {
       return json(503, { error: 'Service unavailable' });
     }
 
-    // Parse URL and route. The site always comes from the principal; an explicit ?site_id=
-    // that disagrees with it is rejected rather than silently ignored.
+    // Parse URL and route. The site always comes from the key (principal.primarySiteId); the
+    // {siteId} path segment and an explicit ?site_id= must both agree with it, or the request
+    // is rejected — never silently rescoped, never echoed back in the error.
     const url = new URL(req.url);
     const params = getQueryParams(req.url);
     const format = params.format || 'json';
@@ -318,14 +314,20 @@ serve(async (req) => {
       return json(403, { error: 'Forbidden' });
     }
 
-    const siteId = principal.primarySiteId;
-    const resource = resolveResource(url.pathname);
+    const pathParts = resolveRoute(url.pathname);
     const endpoint = url.pathname;
 
     let data: any;
-    if (resource === 'sites') {
-      data = await handleGetSites(siteId, supabase);
-    } else if (resource !== null && RESOURCES.has(resource)) {
+    if (pathParts.length === 1 && pathParts[0] === 'sites') {
+      data = await handleGetSites(principal.primarySiteId, supabase);
+    } else if (pathParts.length === 3 && pathParts[0] === 'sites') {
+      const siteId = pathParts[1];
+      const resource = pathParts[2];
+
+      if (siteId !== principal.primarySiteId) {
+        return json(403, { error: 'Forbidden' });
+      }
+
       switch (resource) {
         case 'visits':
           data = await handleGetVisits(siteId, params, supabase);
@@ -345,6 +347,8 @@ serve(async (req) => {
         case 'heatmaps':
           data = await handleGetHeatmaps(siteId, params, supabase);
           break;
+        default:
+          return json(404, { error: 'Unknown resource' });
       }
     } else {
       return json(404, { error: 'Unknown resource' });

@@ -18,27 +18,57 @@ const get = (path) => new Request(`https://x.test/functions/v1/public-api/${path
 
 test('uses consume_rate_limit, not check_rate_limit', async () => {
   const d = db(); const h = await loadEdge('public-api', d.client, {});
-  await h(get('pages'));
+  await h(get('sites/s1/pages'));
   assert.ok(d.ops.some((o) => o.rpc === 'consume_rate_limit'));
 });
 
 test('rate limited → 429', async () => {
   const d = db({ rate: false }); const h = await loadEdge('public-api', d.client, {});
-  assert.equal((await h(get('pages'))).status, 429);
+  assert.equal((await h(get('sites/s1/pages'))).status, 429);
 });
 
 test('key without analytics:read → 403', async () => {
   const d = db({ perms: ['ga4:read'] }); const h = await loadEdge('public-api', d.client, {});
-  assert.equal((await h(get('pages'))).status, 403);
+  assert.equal((await h(get('sites/s1/pages'))).status, 403);
 });
 
 test('unknown resource and DB errors are generic', async () => {
   const d = db({ fail: true }); const h = await loadEdge('public-api', d.client, {});
   // A plain marker instead of '<script>x': the resource name is percent-encoded into the URL before the
   // function ever sees it, so asserting the raw '<script>' substring is absent proves nothing either way.
-  const unknown = await (await h(get('UNKNOWN-RESOURCE-MARKER'))).text();
+  const unknown = await (await h(get('sites/s1/UNKNOWN-RESOURCE-MARKER'))).text();
   assert.ok(unknown.includes('Unknown resource') && !unknown.includes('UNKNOWN-RESOURCE-MARKER'));
-  const failed = await (await h(get('pages'))).text();
+  const failed = await (await h(get('sites/s1/pages'))).text();
   assert.ok(!failed.includes('secret_col'));
   assert.ok(failed.includes('Internal server error'));
+});
+
+test('a different site in the path → 403, no echo of the path id', async () => {
+  const d = db(); const h = await loadEdge('public-api', d.client, {});
+  const res = await h(get('sites/OTHER-SITE/pages'));
+  assert.equal(res.status, 403);
+  const body = await res.text();
+  assert.ok(!body.includes('OTHER-SITE'));
+});
+
+test('a different ?site_id= query param → 403', async () => {
+  const d = db(); const h = await loadEdge('public-api', d.client, {});
+  const res = await h(get('sites/s1/pages?site_id=other'));
+  assert.equal(res.status, 403);
+});
+
+test('GET sites → 200, reads sites scoped to the key\'s site', async () => {
+  const d = db(); const h = await loadEdge('public-api', d.client, {});
+  const res = await h(get('sites'));
+  assert.equal(res.status, 200);
+  const sitesOp = d.ops.find((o) => o.table === 'sites');
+  assert.ok(sitesOp, 'expected a query against the sites table');
+  assert.ok(sitesOp.filters.some(([col, val]) => col === 'id' && val === 's1'));
+});
+
+test('legacy api/v1 prefix behaves the same as the nested route', async () => {
+  const d = db(); const h = await loadEdge('public-api', d.client, {});
+  const req = new Request('https://x.test/functions/v1/public-api/api/v1/sites/s1/pages', { headers: { authorization: `Bearer ${KEY}` } });
+  const res = await h(req);
+  assert.equal(res.status, 200);
 });
