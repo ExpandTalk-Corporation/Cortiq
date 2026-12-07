@@ -37,6 +37,25 @@ test('invalid arguments raise', async () => {
   }
 });
 
+test('NULL arguments raise (review finding 7: the NULL guard was untested)', async () => {
+  const db = await setup();
+  await assert.rejects(db.query(`SELECT public.consume_rate_limit(NULL, 1, 5)`), /invalid rate limit/);
+  await assert.rejects(db.query(`SELECT public.consume_rate_limit('${KEY}', NULL, 5)`), /invalid rate limit/);
+  await assert.rejects(db.query(`SELECT public.consume_rate_limit('${KEY}', 1, NULL)`), /invalid rate limit/);
+});
+
+test('a new hour starts a fresh bucket', async () => {
+  const db = await setup();
+  // now() cannot be controlled from here, so simulate a maxed-out bucket from the previous hour by
+  // inserting it directly, then prove the current hour's charge is independent of it (review finding 7).
+  await db.exec(`INSERT INTO public.mcp_rate_buckets (api_key_id, window_start, used)
+                 VALUES ('${KEY}', date_trunc('hour', now(), 'UTC') - interval '1 hour', 5)`);
+  assert.equal(await consume(db, 5, 5), true, 'the current hour has its own counter, unaffected by the stale one');
+  const rows = (await db.query(`SELECT window_start, used FROM public.mcp_rate_buckets ORDER BY window_start`)).rows;
+  assert.equal(rows.length, 2, 'the stale window and the current window are separate rows');
+  assert.equal(rows[1].used, 5);
+});
+
 test('grants: service_role only; RLS on; foreign defaults revoked', async () => {
   const db = await setup();
   const { rows } = await db.query(`

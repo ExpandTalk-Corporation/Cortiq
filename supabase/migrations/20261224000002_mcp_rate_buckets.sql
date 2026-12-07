@@ -27,8 +27,11 @@ BEGIN
   IF p_cost > p_limit THEN
     RETURN false;
   END IF;
+  -- UTC explicitly (review finding 3): date_trunc('hour', timestamptz) alone truncates in the session
+  -- TimeZone, so two sessions on different fractional-hour zones (e.g. +05:30) could write to different
+  -- buckets for the same wall-clock hour. The 3-arg form is stable regardless of session TimeZone.
   INSERT INTO public.mcp_rate_buckets AS b (api_key_id, window_start, used)
-  VALUES (p_api_key_id, date_trunc('hour', now()), p_cost)
+  VALUES (p_api_key_id, date_trunc('hour', now(), 'UTC'), p_cost)
   ON CONFLICT (api_key_id, window_start)
     DO UPDATE SET used = b.used + EXCLUDED.used
     WHERE b.used + EXCLUDED.used <= p_limit
@@ -58,7 +61,15 @@ BEGIN
               AND pg_get_userbyid(a.grantee) NOT IN ('service_role', 'supabase_admin') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.consume_rate_limit(uuid, integer, integer) FROM %I', r.g);
   END LOOP;
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mcp_rate_buckets TO service_role;
+  -- service_role is excluded from the sweep above, so it still holds whatever a new table gets by default
+  -- (ALL, including TRUNCATE/REFERENCES/TRIGGER) — the GRANT below would not narrow anything on its own
+  -- (review finding 6). Revoke first, then grant back only what consume_rate_limit (SECURITY INVOKER, runs
+  -- as the caller) actually needs for its one statement: SELECT (the ON CONFLICT ... WHERE and RETURNING
+  -- clauses read b.used — verified: INSERT+UPDATE alone is not enough, Postgres requires SELECT too),
+  -- INSERT and UPDATE (the upsert itself). No DELETE: retention cleanup is Task 6's job and grants it there
+  -- when it exists (finding 2, out of scope here). No sequence to narrow: the PK is composite, not serial.
+  REVOKE ALL ON TABLE public.mcp_rate_buckets FROM service_role;
+  GRANT SELECT, INSERT, UPDATE ON TABLE public.mcp_rate_buckets TO service_role;
   GRANT EXECUTE ON FUNCTION public.consume_rate_limit(uuid, integer, integer) TO service_role;
 END $$;
 
