@@ -204,8 +204,9 @@ AS $$
                                WHERE site_id = p_site_id AND day BETWEEN p_from AND p_to), 0),
     'pageviews', coalesce((SELECT sum(pageviews) FROM public.aggregate_pages_daily
                            WHERE site_id = p_site_id AND day BETWEEN p_from AND p_to), 0),
+    -- Burst drops only: bot rows ('bot:<class>', 20261224000001) were never visits and stay out of this number.
     'filtered_hits', coalesce((SELECT sum(hits) FROM public.aggregate_filtered_daily
-                               WHERE site_id = p_site_id AND day BETWEEN p_from AND p_to), 0),
+                               WHERE site_id = p_site_id AND day BETWEEN p_from AND p_to AND reason = 'burst'), 0),
     -- Days with visits vs days that carry engagement time: the dashboard says "Not measured" or
     -- "partly measured" instead of an average diluted by days without the 5.5.9 beacon.
     'source_days', (SELECT count(DISTINCT day) FROM public.aggregate_sources_daily

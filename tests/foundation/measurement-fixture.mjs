@@ -38,7 +38,7 @@ export async function measurementDb() {
     CREATE TABLE public.aggregate_pages_daily (site_id uuid, day date, pageviews integer, path text, entries integer DEFAULT 0);
     CREATE TABLE public.aggregate_sources_daily (site_id uuid, day date, visits integer, visitors integer DEFAULT 0,
       engaged_visits integer DEFAULT 0, engagement_ms bigint NOT NULL DEFAULT 0, referrer_domain text, utm_source text, utm_medium text);
-    CREATE TABLE public.aggregate_filtered_daily (site_id uuid, day date, hits integer);
+    CREATE TABLE public.aggregate_filtered_daily (site_id uuid, day date, hits integer, reason text DEFAULT 'burst');
     CREATE TABLE public.aggregate_conversions_daily (site_id uuid, day date, goal_id text, goal_name text, referrer_domain text,
       utm_source text, utm_medium text, conversions integer, value numeric);
     CREATE TABLE public.tracking_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid, started_at timestamptz);

@@ -20,11 +20,14 @@
  * Conditions the page cannot fix (disabled, GPC, bots, bursts, rate limit, DB trouble) answer
  * 200 { skipped } so customers' consoles stay clean.
  *
- * Bots are dropped before any lookup; GPC after the site's jurisdiction decision is logged.
+ * Bots never become visits. A bot pageview on an enabled site is only counted per class (daily counter in
+ * aggregate_filtered_daily, reason 'bot:<class>', no IP/UA/path) for the traffic baseline; it always answers
+ * { skipped: 'bot' }, also for an unknown key. GPC is applied after the site's jurisdiction decision is logged.
  */
 import { createClient } from '../_shared/supabase.ts';
 import { findCompanyByAccountKey } from '../_shared/account-key.ts';
 import { classifyBot, GENERIC_BOT_PATTERN } from '../_shared/ai-bot-registry.ts';
+import { classifyAgent } from '../_shared/agent-ontology.ts';
 import { normalizeGoals, matchPageVisitGoals } from '../_shared/conversion-goals.js';
 import { normHost, ownsHost } from '../_shared/site-host.ts';
 import { cleanPath, referrerSource, utmFrom, fallbackGoal, deviceFromUA, visitorHash } from '../_shared/aggregate.js';
@@ -41,6 +44,7 @@ const corsHeaders = {
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_ENGAGEMENT_MS = 30 * 60 * 1000;
 const REQUESTS_PER_MINUTE = 600;
+const BOT_COUNTS_PER_MINUTE = 600;
 const SITE_COLUMNS = 'id, user_id, is_active, domain, aggregate_measurement, conversion_goals';
 // Headless browsers and audit tools that do not match the AI bot registry.
 const AUTOMATION_PATTERN = /HeadlessChrome|Lighthouse|PhantomJS|Puppeteer|Playwright|Selenium/i;
@@ -54,6 +58,28 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 function isLikelyBot(ua: string): boolean {
   if (!ua) return true;
   return classifyBot(ua).registryMatch || GENERIC_BOT_PATTERN.test(ua) || AUTOMATION_PATTERN.test(ua);
+}
+
+/** Ontology class for the bot counter; headless tools, empty and browser-looking UAs are generic bots. */
+export function botClass(ua: string): string {
+  if (!ua || AUTOMATION_PATTERN.test(ua)) return 'generic_bot';
+  const { classId } = classifyAgent(ua);
+  return classId === 'web_agent' || classId === 'human_visitor' ? 'generic_bot' : classId;
+}
+
+// Counts one bot pageview per class for an enabled site whose host matches. Every failure is silent.
+// deno-lint-ignore no-explicit-any
+async function countBot(supabase: any, key: string, siteId: string, pageUrl: URL, ua: string) {
+  const site = await resolveAggregateSite(supabase, key, siteId, pageUrl);
+  if (!site?.aggregate_measurement) return;
+  const siteHost = normHost(site.domain ?? '');
+  const host = normHost(pageUrl.hostname);
+  if (!siteHost || !host || !ownsHost(siteHost, host)) return;
+  const { data: allowed, error } = await supabase.rpc('check_rate_limit', {
+    p_key: `aggbot:${site.id}`, p_max_count: BOT_COUNTS_PER_MINUTE, p_window_sec: 60,
+  });
+  if (error || allowed === false) return;
+  await supabase.rpc('count_aggregate_bot', { p_site_id: site.id, p_class: botClass(ua) });
 }
 
 // deno-lint-ignore no-explicit-any
@@ -95,12 +121,18 @@ Deno.serve(async (req) => {
   try { pageUrl = new URL(String(body.url ?? '')); } catch { return json({ error: 'Invalid url' }, 400); }
   if (pageUrl.protocol !== 'https:' && pageUrl.protocol !== 'http:') return json({ error: 'Invalid url' }, 400);
 
-  // Non-humans are dropped before any lookup. GPC is read here and applied after the decision is logged.
+  // Non-humans never become visits; their pageviews are only counted per class. GPC is read here and applied
+  // after the decision is logged.
   const gpc = req.headers.get('sec-gpc') === '1';
   const ua = (req.headers.get('user-agent') ?? '').slice(0, 512);
-  if (isLikelyBot(ua)) return skipped('bot');
-
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  if (isLikelyBot(ua)) {
+    if (kind === 'pageview') {
+      try { await countBot(supabase, key, String(body.siteId ?? ''), pageUrl, ua); } catch { /* counter only */ }
+    }
+    return skipped('bot');
+  }
+
   const site = await resolveAggregateSite(supabase, key, String(body.siteId ?? ''), pageUrl);
   if (!site) return json({ error: 'Unknown or inactive key' }, 401);
   if (!site.aggregate_measurement) return skipped('disabled');

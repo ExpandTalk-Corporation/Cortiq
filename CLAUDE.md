@@ -417,6 +417,11 @@ Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
   `get_aggregate_summary` returns `source_days`/`engagement_days` → "Not measured" / partly measured in
   AggregateOverview. AI visits with no source in the period (no server hits, no consented visits) → "Not measured" /
   "Not comparable" (`src/lib/aiMeasurement.ts`).
+- Adaptive traffic baseline (2026-12-07, spec `2026-12-07-adaptive-traffic-baseline-design.md`, shadow mode, pilot
+  sites in `traffic_baseline_pilot_sites` only, ids inserted by hand, never committed): nightly `traffic-baseline`
+  function → `traffic_baseline_daily` (versioned key, `METHOD_VERSION` in `_shared/traffic-baseline/model.ts`). Labels
+  are estimates; raw numbers never change. Bot pageviews on aggregate sites count as `bot:<class>` in
+  `aggregate_filtered_daily` (`filtered_hits` stays burst only). GPC is never a model input (T13).
 - AI insights cite server facts as `{{mN}}` (`_shared/insight-facts.ts`); `validateInsight` rejects bare digits,
   one retry, then the insight is dropped (`agent_runs.data_snapshot.rejected`). Facts are in `data_snapshot.facts`.
 

@@ -1,6 +1,6 @@
 # Adaptive Traffic Baseline (P1) — design
 
-Date: 2026-12-07 · Status: draft, to be reviewed before any implementation · Branch: `fix/measurement-gaps`
+Date: 2026-12-07 · Status: implemented in shadow mode (atb-1), pilot sites only; see "Implementation notes" at the end · Branch: `fix/measurement-gaps`
 Builds on: measurement health (`2026-11-19-measurement-health-design.md`), aggregate measurement
 (`2026-10-29-aggregate-measurement-and-pixel-readiness-design.md`), the agent ontology and the AI bot registry.
 
@@ -91,7 +91,7 @@ A new table `aggregate_shape_daily`, written by the hourly `aggregate_retention`
 `aggregate_pages_daily` already stores.
 
 Segment = `direct` | `referral` | `search` | `campaign` (any `utm_source`) | `email` (`utm_medium` in email/newsletter)
-× `device` (as stored). Columns per segment:
+Device is not part of the key: `device_counts jsonb` holds visits per stored device class. Columns per segment:
 
 - `visits`, `single_pageview_visits`, `pv2plus_visits`
 - `top_entry_share` (share of visits whose entry path is the day's most common entry path in the segment)
@@ -99,15 +99,25 @@ Segment = `direct` | `referral` | `search` | `campaign` (any `utm_source`) | `em
 - `hour_counts integer[24]` (visit starts per UTC hour)
 - `engaged_visits`, `engagement_measured_visits` (visits with at least one engagement ping), `engagement_ms`
 - `zero_duration_visits` (last seen = start and no engagement ping) — only meaningful when engagement is measured
+- `device_counts jsonb`
+
+Rollups run for pilot sites only (`traffic_baseline_pilot_sites`) while the model is in shadow mode, and shape rows
+are deleted after 400 days. `aggregate_visitors` keeps one row per visitor hash and day (the latest visit), so the
+aggregate shape is a sample of the day's visits, not every visit; visit totals for the model come from
+`aggregate_sources_daily`. A failing rollup raises a warning and the hashes are deleted anyway.
 
 The consented-session stream (`tracking_sessions`) is kept by retention anyway, so its rollup can be computed nightly by
-the same SQL function over the previous day; it lands in the same table with `stream = 'sessions'`.
+the same SQL function (`rollup_shape`, `rollup_sessions_shape_range`, called by the nightly function); it lands in the
+same table with `stream = 'sessions'`. Sessions store no entry path, so `top_entry_share` is null there (missing, the
+rule does not fire); an own-host referrer counts as direct.
 
 ### 2.2 Exclusion counts
 
-`aggregate_filtered_daily` gets a `class` column (ontology class id or null) and accepts reason `bot` in addition to
-`burst`. `aggregate-hit` passes the class from `classifyAgent()` when it skips a bot; the count is added through the
-existing burst counter RPC path (one upsert, no new table). `tracking_check`, `disabled`, `rate_limited`, `unavailable`
+`aggregate_filtered_daily` keeps its key and accepts reason `bot:<class>` (CHECK `^bot:[a-z_]{1,40}$`) next to
+`burst`. `aggregate-hit` counts a bot **pageview** on an enabled site whose host matches through
+`count_aggregate_bot(site, class)` (class from `classifyAgent()`; headless tools, empty and browser-looking UAs =
+`generic_bot`), rate-limited per site (`aggbot:<site>`), and answers `{ skipped: 'bot' }` as before, also for an
+unknown key. `get_aggregate_summary.filtered_hits` counts `burst` only, so the dashboard number is unchanged. `tracking_check`, `disabled`, `rate_limited`, `unavailable`
 and `jurisdiction` stay uncounted (operational, not traffic).
 
 GPC is **not** added here. Where a report needs it, it reads `jurisdiction_decisions_daily` (reason `gpc`). The
@@ -149,6 +159,8 @@ For day `d`, the training window is the 28 days before `d` with three protection
    independent signal moves the same way in the same period (§3.6). Without corroboration the excess stays excess and
    is labelled; a real step change then shows as `explained_peak` or `unexplained_anomaly` until the gate lets the level
    catch up, which is the conservative direction.
+5. **Level shift.** A run of `unexplained_anomaly` days that has lasted 14 days is re-admitted as the new level (only
+   `unexplained`, never `suspected_automated`: a crawler stays out however long it runs).
 
 Expected `e_d = m · w(dow)`, band `[e_d − 2.5 s, e_d + 2.5 s]` (lower bound ≥ 0).
 
@@ -200,7 +212,10 @@ never a single number for either.
   `suspected_automated` day is stored as `support: server_log_bot_rise`, never as proof. Server logs carry no human
   requests, so they never confirm normal traffic.
 - **Consented sessions vs aggregate** (sites with both, pilot B): if aggregate excess has no matching rise in consented
-  sessions while the consent rate is stable, that supports `suspected_automated` (`support: stream_divergence`).
+  sessions, that supports `suspected_automated` (`support: stream_divergence`). atb-1 reads it as "every sessions
+  segment that day is `ok` and `normal`"; it does **not** check that the consent rate was stable (a later version).
+- GSC: `gsc_data` (dimension `page`) per period vs the same-length period before, rise = ≥ 1.25×. Server logs: a day
+  is a rise when its bot hits are ≥ max(20, 2 × median of the previous 28 days), with ≥ 7 days of history.
 
 Support is recorded with the label. It never changes a label by itself.
 
@@ -220,7 +235,9 @@ baseline starts.
 `traffic_baseline_daily` (service role writes; owner read through a SECURITY INVOKER RPC later; RLS on):
 
 `site_id, day, stream, segment, method_version, observed, expected, band_low, band_high, excess_low, excess_high,
-label, rules text[], support text[], status ('ok'|'learning'), computed_at`. Primary key
+label, rules text[], support text[], missing text[], status ('ok'|'learning'), computed_at`. `missing` lists the
+rules that could not run for lack of data (e.g. engagement not measured), so a missing signal is never read as calm.
+`label` is null on a learning day that nothing flagged. Primary key
 `(site_id, day, stream, segment, method_version)`.
 
 - Rules and constants live in `supabase/functions/_shared/traffic-baseline/` (pure TypeScript, `METHOD_VERSION`
@@ -306,3 +323,15 @@ the model never silently replaces them.
    by campaign".)
 3. Pilot B's aggregate stream starts in the cold-start phase during the pilot; is that enough, or should its
    acceptance read only the sessions stream?
+
+## Implementation notes (atb-1, 2026-12-07)
+
+- Migration `20261224000001_traffic_baseline.sql`: `traffic_segment()` (SQL twin, test keeps the lists equal),
+  `aggregate_shape_daily`, `rollup_shape`, `rollup_sessions_shape_range`, `aggregate_retention` (rollup before delete),
+  `count_aggregate_bot`, `traffic_baseline_daily`, `traffic_baseline_inputs(site, stream, from, to)` (visits per day and
+  segment, top-20 referrers for referral, shape beside them) and `traffic_baseline_support(site, from, to)` (GSC rise and
+  server-log hits per day). All tables RLS on, service role only; no owner read path yet.
+- `traffic-baseline` Edge Function, pg_cron 02:30 UTC, `x-cron-secret` as site-uptime: per pilot site, last 180 days,
+  sessions stream first, upsert on the versioned key. Pure parts in `_shared/traffic-baseline/model.ts` and `inputs.ts`.
+- Pilot site ids are inserted by hand into `traffic_baseline_pilot_sites` after deploy and never committed.
+- Backfill: the 180-day window recomputes every run, so the first run is the backfill; shape exists only from deploy.
