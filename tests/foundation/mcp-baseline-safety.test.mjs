@@ -49,3 +49,23 @@ test('only the allowed extensions are created', () => {
   const exts = statements.map((s) => /^CREATE EXTENSION IF NOT EXISTS "([^"]+)"/.exec(s.trim())?.[1]).filter(Boolean);
   for (const e of exts) assert.ok(EXCEPTIONS.extensions.includes(e), `extension ${e} not in EXCEPTIONS.extensions`);
 });
+
+// Local replay fix: a fresh Supabase CLI stack auto-grants anon/authenticated on every object created from here on
+// (its own ALTER DEFAULT PRIVILEGES bootstrap rule), which prod does not do. The baseline must revoke that default
+// for FUNCTIONS, TABLES and SEQUENCES before the first object it creates, so replayed privileges match prod.
+test('default-privilege REVOKE for anon/authenticated precedes the first CREATE statement', () => {
+  const firstCreateIdx = statements.findIndex((s) => /^CREATE\s/i.test(s.trim()));
+  assert.ok(firstCreateIdx >= 0, 'no CREATE statement found in baseline');
+
+  // The very first statement carries the leading `-- ...` header comment block ahead of the first REVOKE (comments
+  // are not split into their own statement), so match the REVOKE text anywhere in the statement, not only at start.
+  const revokeKinds = ['FUNCTIONS', 'TABLES', 'SEQUENCES'];
+  for (const kind of revokeKinds) {
+    const idx = statements.findIndex((s) => new RegExp(
+      String.raw`ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON ${kind} FROM anon, authenticated;`,
+      'i',
+    ).test(s));
+    assert.ok(idx >= 0, `missing header REVOKE on ${kind} for anon, authenticated`);
+    assert.ok(idx < firstCreateIdx, `header REVOKE on ${kind} must precede the first CREATE statement`);
+  }
+});

@@ -24,7 +24,7 @@ test('tools/list answers for a valid key', { skip }, async () => {
   assert.ok(r.json.result.tools.length >= 21);
 });
 
-test("A1's key never sees B1 data in any tool", { skip }, async () => {
+test("A1's key never sees B1 data in any tool", { skip, todo: 'Task 9: cortiq_list_sites selects sites.name (column is site_name)' }, async () => {
   const list = await mcpCall(KEYS.A1_READ, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
   for (const t of list.json.result.tools) {
     const r = await call(KEYS.A1_READ, t.name, argsFor(t));

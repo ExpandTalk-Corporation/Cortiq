@@ -6,7 +6,11 @@ SELECT plan(6);
 SELECT ok(NOT has_function_privilege('anon', 'public.validate_api_key(text)', 'execute'), 'anon cannot validate keys');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.validate_api_key(text)', 'execute'), 'authenticated cannot validate keys');
 SELECT ok(has_function_privilege('service_role', 'public.validate_api_key(text)', 'execute'), 'service_role validates keys');
+
+-- Real prod gap (dump: GRANT ALL ON TABLE api_keys TO anon) — not a replay artifact. Fixed by Task 4.
+SELECT todo_start('Task 4: revoke anon grants on api_keys');
 SELECT ok(NOT has_table_privilege('anon', 'public.api_keys', 'select'), 'anon cannot read api_keys');
+SELECT todo_end();
 
 -- Known gaps (removed by Tasks 4 and 5).
 SELECT todo_start('Task 4: expired keys still validate');

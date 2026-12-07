@@ -301,6 +301,18 @@ export function buildBaseline(dumpText, allow) {
 
 // Statement order: pg_dump's order is already dependency-safe and deterministic for one dump; keep it, but normalise
 // whitespace so the output does not depend on the dump's blank-line padding.
+// A fresh Supabase CLI stack bootstraps with its own `ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+// GRANT ... TO anon, authenticated` rule, so every object the replayed baseline creates gets a *direct* grant to
+// anon/authenticated at CREATE time — independent of, and not undone by, any `REVOKE ... FROM PUBLIC` statement in
+// the dump itself (PUBLIC-pseudo-role vs. a direct role grant). Emitting the REVOKE below before the first kept
+// object neutralises that local-only bootstrap rule; the dump's own trailing ALTER DEFAULT PRIVILEGES statements
+// (kept further down, kind `default_privileges`) then restore prod's standing defaults for later migrations.
+const DEFAULT_PRIVILEGES_REVOKE = [
+  'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;',
+  'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;',
+  'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;',
+].join('\n');
+
 export function render(kept, { source, date }) {
   const header = [
     '-- CortIQ schema baseline for the local/CI test stack (public schema, CortIQ objects only).',
@@ -309,10 +321,14 @@ export function render(kept, { source, date }) {
     `-- Generator: scripts/mcp-test/make-baseline.mjs (${source}).`,
     '-- DO NOT EDIT BY HAND. Regenerate with: node scripts/mcp-test/make-baseline.mjs <path-to-prod-schema-dump.sql>',
     '-- (the raw dump stays outside the repo).',
+    '--',
+    '-- The statements below undo the local Supabase CLI stack\'s own bootstrap default-privilege rule (it grants',
+    '-- anon/authenticated on every object created from here on, which prod does not); the dump\'s own',
+    '-- ALTER DEFAULT PRIVILEGES statements further down restore prod\'s real defaults for later migrations.',
     '',
   ].join('\n');
   const body = kept.map((s) => s.text.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n')).join('\n\n');
-  return `${header}\n${body}\n`;
+  return `${header}\n${DEFAULT_PRIVILEGES_REVOKE}\n\n${body}\n`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

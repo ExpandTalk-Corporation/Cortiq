@@ -4,6 +4,14 @@
 -- Generator: scripts/mcp-test/make-baseline.mjs (allowlist from supabase/migrations + src/integrations/supabase/types.ts).
 -- DO NOT EDIT BY HAND. Regenerate with: node scripts/mcp-test/make-baseline.mjs <path-to-prod-schema-dump.sql>
 -- (the raw dump stays outside the repo).
+--
+-- The statements below undo the local Supabase CLI stack's own bootstrap default-privilege rule (it grants
+-- anon/authenticated on every object created from here on, which prod does not); the dump's own
+-- ALTER DEFAULT PRIVILEGES statements further down restore prod's real defaults for later migrations.
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
 
 SET statement_timeout = 0;
 
