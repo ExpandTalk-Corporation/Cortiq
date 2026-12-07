@@ -34,3 +34,26 @@ test('MCPServerConfig reads the generated list and recent calls', () => {
   assert.ok(!/ga4:read/.test(s));
   assert.match(s, /No MCP calls yet\./);
 });
+
+test('ApiKeyManager never reads key_hash: explicit columns, no select(*)', () => {
+  const s = file('ApiKeyManager.tsx');
+  assert.ok(!/\.select\(\s*['"`]\*['"`]\s*\)/.test(s), 'no select(\'*\')');
+  const cols = s.match(/const API_KEY_COLUMNS\s*=\s*\n?\s*'([^']+)'/);
+  assert.ok(cols, 'API_KEY_COLUMNS constant');
+  assert.ok(!/key_hash/.test(cols[1]), 'API_KEY_COLUMNS has no key_hash');
+  assert.match(s, /\.from\(\s*'api_keys'\s*\)\s*\.select\(\s*API_KEY_COLUMNS\s*\)/);
+  for (const m of s.matchAll(/\.select\(([^)]*)\)/g)) assert.ok(!/key_hash/.test(m[1]), `select without key_hash: ${m[0]}`);
+});
+
+test('ApiKeyManager: local expiry date, no toggle on expired keys, generic label for unknown permissions', () => {
+  const s = file('ApiKeyManager.tsx');
+  assert.match(s, /new Date\(key\.expires_at\)\.toLocaleDateString\(\)/);
+  assert.ok(!/expires_at\.slice\(/.test(s));
+  assert.match(s, /!isExpired\(key\.expires_at\)\s*&&\s*\(\s*<Button/);
+  assert.match(s, /PERMISSION_LABEL\s*:\s*'Other'/);
+});
+
+test('MCPServerConfig recent calls clear loading on a rejected request', () => {
+  const s = file('MCPServerConfig.tsx');
+  assert.match(s, /\.catch\(\(\)\s*=>\s*\{\s*if \(cancelled\) return;\s*setRecentError\(true\);[\s\S]*?setRecentLoading\(false\);/);
+});

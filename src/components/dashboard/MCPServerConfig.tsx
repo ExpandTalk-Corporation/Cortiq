@@ -128,12 +128,20 @@ export function MCPServerConfig() {
     let cancelled = false;
     setRecentLoading(true);
     setRecentError(false);
-    (supabase as unknown as RecentCallsRpc)
-      .rpc('get_mcp_recent_calls', { p_site_id: recentSiteId, p_limit: 20 })
+    // PromiseLike has no .catch; Promise.resolve gives one so a network failure clears the spinner too.
+    Promise.resolve(
+      (supabase as unknown as RecentCallsRpc).rpc('get_mcp_recent_calls', { p_site_id: recentSiteId, p_limit: 20 }),
+    )
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) { setRecentError(true); setRecentCalls([]); }
         else setRecentCalls(data ?? []);
+        setRecentLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRecentError(true);
+        setRecentCalls([]);
         setRecentLoading(false);
       });
     return () => { cancelled = true; };

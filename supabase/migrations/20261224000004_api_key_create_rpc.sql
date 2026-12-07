@@ -55,6 +55,8 @@ END $$;
 -- DELETE stay (RLS-scoped by api_keys_*_own_site). service_role is not touched.
 REVOKE INSERT ON TABLE public.api_keys FROM authenticated;
 REVOKE UPDATE ON TABLE public.api_keys FROM authenticated;
+-- Supabase's default grants also give authenticated these; none is needed and TRUNCATE would bypass RLS.
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.api_keys FROM authenticated;
 GRANT UPDATE (name, is_active) ON TABLE public.api_keys TO authenticated;
 
 -- Function: PUBLIC, anon and every other grantee (other apps' default privileges) out; authenticated only. Owner

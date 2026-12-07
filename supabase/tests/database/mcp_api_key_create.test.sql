@@ -1,6 +1,6 @@
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 BEGIN;
-SELECT plan(23);
+SELECT plan(24);
 
 -- Fixture: owner A ('...0a') owns sites A1/A2, owner B ('...0b') owns B1; key c...01 is A1's '{read}' key.
 
@@ -77,6 +77,10 @@ SELECT ok(has_table_privilege('authenticated', 'public.api_keys', 'select')
           AND NOT has_table_privilege('authenticated', 'public.api_keys', 'insert')
           AND NOT has_table_privilege('authenticated', 'public.api_keys', 'update'),
   'authenticated: SELECT + DELETE kept, table-level INSERT/UPDATE gone');
+SELECT ok(NOT has_table_privilege('authenticated', 'public.api_keys', 'truncate')
+          AND NOT has_table_privilege('authenticated', 'public.api_keys', 'references')
+          AND NOT has_table_privilege('authenticated', 'public.api_keys', 'trigger'),
+  'authenticated: no TRUNCATE, REFERENCES or TRIGGER on api_keys');
 
 -- ── function properties and exact grantee set ────────────────────────────────────────────────────────────
 SELECT ok((SELECT prosecdef AND proconfig = ARRAY['search_path=""']

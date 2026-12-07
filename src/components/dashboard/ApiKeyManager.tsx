@@ -81,14 +81,24 @@ type CreateApiKeyRpc = {
   rpc(fn: 'create_api_key', args: CreateApiKeyArgs): PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
 
+// The columns the list needs. Never key_hash: the hash stays in the database.
+const API_KEY_COLUMNS =
+  'id, name, key_prefix, site_id, permissions, rate_limit, is_active, expires_at, last_used_at, created_at';
+type ApiKeyRow = Pick<
+  ApiKey,
+  'id' | 'name' | 'key_prefix' | 'site_id' | 'permissions' | 'rate_limit' | 'is_active' | 'expires_at' | 'last_used_at' | 'created_at'
+>;
+
 // Stored permissions are the legacy value 'read'; both spellings display as the one Plan 1 permission.
+// Any other stored value shows a generic label, never the raw string (R3: no unreleased permission names in the UI).
 const permissionLabel = (permissions: string[] | null | undefined) =>
-  (permissions ?? []).map((p) => (p === 'read' || p === PERMISSION_NAME ? PERMISSION_LABEL : p)).join(', ') || '—';
+  [...new Set((permissions ?? []).map((p) => (p === 'read' || p === PERMISSION_NAME ? PERMISSION_LABEL : 'Other')))].join(', ') ||
+  '—';
 
 const isExpired = (expiresAt: string | null) => !!expiresAt && new Date(expiresAt).getTime() <= Date.now();
 
 export default function ApiKeyManager() {
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -130,7 +140,7 @@ export default function ApiKeyManager() {
       setLoading(true);
       const { data, error } = await supabase
         .from('api_keys')
-        .select('*')
+        .select(API_KEY_COLUMNS)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -429,7 +439,7 @@ export default function ApiKeyManager() {
                       <span className="text-sm">{key.rate_limit}/hour</span>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {key.expires_at ? `Expires ${key.expires_at.slice(0, 10)}` : 'No expiry'}
+                      {key.expires_at ? `Expires ${new Date(key.expires_at).toLocaleDateString()}` : 'No expiry'}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {key.last_used_at
@@ -447,13 +457,16 @@ export default function ApiKeyManager() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => toggleKeyActive(key.id, key.is_active)}
-                        >
-                          {key.is_active ? 'Disable' : 'Enable'}
-                        </Button>
+                        {/* Re-enabling an expired key does nothing, so the toggle is hidden once it has expired. */}
+                        {!isExpired(key.expires_at) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => toggleKeyActive(key.id, key.is_active)}
+                          >
+                            {key.is_active ? 'Disable' : 'Enable'}
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"
