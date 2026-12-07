@@ -11,7 +11,7 @@ import { MCP_TOOL_GROUPS, MCP_TOOL_COUNT } from '@/lib/mcp-tools.generated';
 import {
   Copy, Check, Terminal, MessageSquare, Workflow,
   Bot, BarChart2, Flame, FileText, Globe, Shield,
-  TrendingUp, Zap, ChevronRight, ExternalLink, Download,
+  TrendingUp, ChevronRight, ExternalLink, Download,
   Activity, Network, FlaskConical, ShoppingCart,
 } from 'lucide-react';
 
@@ -97,8 +97,6 @@ export function MCPServerConfig() {
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [selectedKeyId, setSelectedKeyId] = useState<string>('');
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<'ok' | 'error' | null>(null);
   const toolCount = MCP_TOOL_COUNT;
   const [recentCalls, setRecentCalls] = useState<RecentCall[]>([]);
   const [recentLoading, setRecentLoading] = useState(false);
@@ -166,32 +164,6 @@ export function MCPServerConfig() {
   const n8nCommand = `MCP Tool endpoint: ${MCP_ENDPOINT}
 Auth header: Authorization: Bearer ${selectedKey?.key_prefix ?? 'YOUR_API_KEY'}...`;
 
-  async function testConnection() {
-    if (!selectedKey) { toast.error('Select an API key first'); return; }
-    setTesting(true);
-    setTestResult(null);
-    try {
-      const resp = await fetch(MCP_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${selectedKey.key_prefix}` },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-      });
-      const json = await resp.json();
-      if (json.result?.tools?.length > 0) {
-        setTestResult('ok');
-        toast.success(`Connected — ${json.result.tools.length} tools available`);
-      } else {
-        setTestResult('error');
-        toast.error('Connection failed: ' + (json.error?.message ?? 'Unknown error'));
-      }
-    } catch {
-      setTestResult('error');
-      toast.error('Could not reach MCP server');
-    } finally {
-      setTesting(false);
-    }
-  }
-
   function downloadSkill() {
     const link = document.createElement('a');
     link.href = '/cortiq-analytics.skill';
@@ -240,13 +212,9 @@ Auth header: Authorization: Bearer ${selectedKey?.key_prefix ?? 'YOUR_API_KEY'}.
           <Network className="h-3.5 w-3.5" />
           MCP 2024-11-05
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          {testResult === 'ok' && <Badge className="bg-green-500/10 text-green-400 border-green-500/20">Connection OK</Badge>}
-          {testResult === 'error' && <Badge className="bg-red-500/10 text-red-400 border-red-500/20">Connection failed</Badge>}
-        </div>
       </div>
 
-      {/* API Key selector + test */}
+      {/* API Key selector */}
       {apiKeys.length === 0 ? (
         <Alert>
           <AlertDescription>
@@ -278,13 +246,6 @@ Auth header: Authorization: Bearer ${selectedKey?.key_prefix ?? 'YOUR_API_KEY'}.
                   ))}
                 </SelectContent>
               </Select>
-              <Button variant="outline" size="sm" onClick={testConnection} disabled={testing || !selectedKeyId}>
-                {testing ? (
-                  <><Zap className="h-4 w-4 mr-2 animate-spin" />Testing…</>
-                ) : (
-                  <><Zap className="h-4 w-4 mr-2" />Test connection</>
-                )}
-              </Button>
             </div>
             {selectedKey && (
               <p className="text-xs text-muted-foreground mt-2">

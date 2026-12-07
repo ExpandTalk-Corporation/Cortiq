@@ -57,3 +57,12 @@ test('MCPServerConfig recent calls clear loading on a rejected request', () => {
   const s = file('MCPServerConfig.tsx');
   assert.match(s, /\.catch\(\(\)\s*=>\s*\{\s*if \(cancelled\) return;\s*setRecentError\(true\);[\s\S]*?setRecentLoading\(false\);/);
 });
+
+// M6 (final-fixes.md): the "Test connection" button sent key_prefix as a bearer token, which can never
+// authenticate, and Plan 1 has no key-entry UI. Removed rather than fixed.
+test('MCPServerConfig has no Test connection button or handler', () => {
+  const s = file('MCPServerConfig.tsx');
+  assert.ok(!/Test connection|testConnection|setTesting|testResult/.test(s));
+  assert.ok(!/Bearer \$\{selectedKey\.key_prefix\}`/.test(s), 'no request authenticated with the key prefix');
+  assert.ok(!/fetch\(\s*MCP_ENDPOINT/.test(s), 'the dashboard never calls the MCP endpoint itself');
+});
