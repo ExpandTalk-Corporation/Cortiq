@@ -99,19 +99,19 @@ test('cortiq_ai_agent_journey still falls back to session-level data when only t
   assert.equal(out.ai_journey.length, 1);
 });
 
-test('cortiq_web_vitals returns "not available" only when page_views itself is missing (42P01)', async () => {
-  const { client } = mockDatabase((op) => (op.table === 'page_views' ? { data: null, error: MISSING_TABLE_ERROR } : { data: [], error: null }));
-  const out = await HANDLERS.cortiq_web_vitals(ctxFor(client, ['page_views']), {});
+test('cortiq_web_vitals returns "not available" only when web_vitals itself is missing (42P01)', async () => {
+  const { client } = mockDatabase((op) => (op.table === 'web_vitals' ? { data: null, error: MISSING_TABLE_ERROR } : { data: [], error: null }));
+  const out = await HANDLERS.cortiq_web_vitals(ctxFor(client, ['web_vitals']), {});
   assert.equal(out.note, 'Web Vitals not available for this period');
 });
 
 test('cortiq_web_vitals treats PGRST205 the same as 42P01', async () => {
-  const { client } = mockDatabase((op) => (op.table === 'page_views' ? { data: null, error: MISSING_TABLE_ERROR_PGRST } : { data: [], error: null }));
-  const out = await HANDLERS.cortiq_web_vitals(ctxFor(client, ['page_views']), {});
+  const { client } = mockDatabase((op) => (op.table === 'web_vitals' ? { data: null, error: MISSING_TABLE_ERROR_PGRST } : { data: [], error: null }));
+  const out = await HANDLERS.cortiq_web_vitals(ctxFor(client, ['web_vitals']), {});
   assert.equal(out.note, 'Web Vitals not available for this period');
 });
 
-test('cortiq_web_vitals throws on any other page_views error', async () => {
-  const client = clientErroringOn('page_views');
-  await assert.rejects(HANDLERS.cortiq_web_vitals(ctxFor(client, ['page_views']), {}), /^Error: page_views read failed$/);
+test('cortiq_web_vitals throws on any other web_vitals error', async () => {
+  const client = clientErroringOn('web_vitals');
+  await assert.rejects(HANDLERS.cortiq_web_vitals(ctxFor(client, ['web_vitals']), {}), /^Error: web_vitals read failed$/);
 });

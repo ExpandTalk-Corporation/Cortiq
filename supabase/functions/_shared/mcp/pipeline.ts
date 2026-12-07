@@ -1,0 +1,69 @@
+// One path for every tools/call (spec §5.1): tool → authorize → rate limit → input → handler → audit.
+import { authorize } from './principal.ts';
+import { consumeRateLimit } from './rate-limit.ts';
+import { recordToolCall, type AuditOutcome } from './audit.ts';
+import { validateInput } from './input.ts';
+import { getTool } from './registry.ts';
+import { scopedDb } from './scoped-db.ts';
+import { ERRORS } from './privacy.ts';
+import { ToolError } from './errors.ts';
+import type { AuditDetail, DbClient, ErrorCode, Principal, ToolServices } from './types.ts';
+
+type Deps = { client: DbClient; principal: Principal; now?: Date; timeoutMs?: number;
+              services?: (siteId: string) => ToolServices; lookup?: typeof getTool };
+type Result = { ok: true; result: unknown } | { ok: false; code: ErrorCode; message: string };
+
+const fail = (code: ErrorCode): Result => ({ ok: false, code, message: ERRORS[code].message });
+
+export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Promise<Result> {
+  const started = Date.now();
+  const tool = (deps.lookup ?? getTool)(name);
+  if (!tool) return fail('unknown_tool');
+  const { meta, handler } = tool;
+  const { client, principal } = deps;
+  let detail: AuditDetail = {};
+
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...(rawArgs as Record<string, unknown>) } : {};
+
+  const authResult = authorize(principal, meta, args);
+  // On success this is the authorized site; on denial there is no authorized site yet, so the audit row still needs
+  // a site_id — the key's own primary site, never the caller's (denied) argument.
+  const siteId = 'siteId' in authResult ? authResult.siteId : principal.primarySiteId;
+  const audit = (outcome: AuditOutcome, extra: { rows?: number | null; bytes?: number } = {}) =>
+    recordToolCall(client, { ...detail, api_key_id: principal.keyId, site_id: siteId, tool: meta.name,
+      permission: meta.permission, outcome, cost_units: meta.costUnits, duration_ms: Date.now() - started,
+      rows_returned: extra.rows ?? undefined, bytes_returned: extra.bytes });
+
+  if ('error' in authResult) { await audit(authResult.error); return fail(authResult.error); }
+
+  const rate = await consumeRateLimit(client, principal.keyId, meta.costUnits, principal.rateLimit, deps.timeoutMs);
+  if (rate !== 'ok') { await audit(rate); return fail(rate); }
+
+  delete args.site_id;                                       // checked above; never reaches a handler
+  const checked = validateInput(meta.inputSchema, args);
+  if (!checked.ok) { await audit('invalid_input'); return { ok: false, code: 'invalid_input', message: checked.message }; }
+
+  try {
+    const ctx = {
+      db: scopedDb(client, siteId, meta.tables), siteId, now: deps.now ?? new Date(),
+      principal: Object.freeze({ keyId: principal.keyId, permissions: principal.permissions }),
+      services: (deps.services ?? (() => ({})))(siteId),
+      annotate: (d: AuditDetail) => { detail = { ...detail, ...d }; },
+    };
+    const result = await handler(ctx, checked.value);
+    const text = JSON.stringify(result);
+    await audit('ok', { rows: countRows(result), bytes: text.length });
+    return { ok: true, result };
+  } catch (err) {
+    if (err instanceof ToolError) { await audit(err.code); return { ok: false, code: err.code, message: err.message }; }
+    console.error('mcp tool failed', meta.name, err instanceof Error ? err.message : 'unknown');
+    await audit('error');
+    return fail('tool_failed');
+  }
+}
+
+function countRows(result: unknown): number | null {
+  if (!result || typeof result !== 'object') return null;
+  for (const v of Object.values(result as Record<string, unknown>)) if (Array.isArray(v)) return v.length;
+  return null;
+}

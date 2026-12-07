@@ -10,7 +10,12 @@ function argsFor(tool) {
   const props = tool.inputSchema?.properties ?? {};
   const required = new Set(tool.inputSchema?.required ?? []);
   if (tool.name === 'cortiq_heatmap_grid') required.add('url'); // today's server checks this at runtime, not in the schema
-  const args = { since: '2000-01-01', limit: 50 };
+  // Only send since/limit when the tool's own schema actually declares them — validateInput rejects any
+  // argument not in schema.properties (e.g. cortiq_list_sites takes none at all), so a fixed arg set would
+  // make those tools fail invalid_input instead of exercising the leak assertions below.
+  const args = {};
+  if ('since' in props) args.since = '2000-01-01';
+  if ('limit' in props) args.limit = 50;
   for (const key of required) {
     if (key in args) continue;
     args[key] = props[key]?.type === 'string' ? '/pricing' : 1;
@@ -24,7 +29,7 @@ test('tools/list answers for a valid key', { skip }, async () => {
   assert.ok(r.json.result.tools.length >= 21);
 });
 
-test("A1's key never sees B1 data in any tool", { skip, todo: 'Task 9: cortiq_list_sites selects sites.name (column is site_name)' }, async () => {
+test("A1's key never sees B1 data in any tool", { skip }, async () => {
   const list = await mcpCall(KEYS.A1_READ, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
   for (const t of list.json.result.tools) {
     const r = await call(KEYS.A1_READ, t.name, argsFor(t));
@@ -34,7 +39,7 @@ test("A1's key never sees B1 data in any tool", { skip, todo: 'Task 9: cortiq_li
   }
 });
 
-test('no tool output contains poison markers', { skip, todo: 'Task 9: urlPath + link_click_counts + describe_schema' }, async () => {
+test('no tool output contains poison markers', { skip }, async () => {
   const list = await mcpCall(KEYS.A1_READ, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
   for (const t of list.json.result.tools) {
     const r = await call(KEYS.A1_READ, t.name, argsFor(t));
@@ -43,7 +48,7 @@ test('no tool output contains poison markers', { skip, todo: 'Task 9: urlPath + 
   }
 });
 
-test('passing another site_id is denied, not silently ignored', { skip, todo: 'Task 10: authorize(site_id)' }, async () => {
+test('passing another site_id is denied, not silently ignored', { skip }, async () => {
   const r = await call(KEYS.A1_READ, 'cortiq_top_pages', { site_id: '00000000-0000-4000-b000-0000000000b1' });
   assert.equal(r.json.error.code, -32005);
 });

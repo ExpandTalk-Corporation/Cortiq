@@ -60,7 +60,7 @@ export const CATALOG: readonly ToolMeta[] = Object.freeze([
   tool({ name: 'cortiq_top_outbound', title: 'Outbound links', group: 'Engagement & Behavior', dataClasses: ['aggregate', 'paths'], tables: ['link_click_counts'],
     description: 'Most-clicked outbound link targets (host + path, identifying segments masked) from the daily link click counter. Link labels are not returned.',
     inputSchema: schema({ ...WINDOW, limit: LIMIT }) }),
-  tool({ name: 'cortiq_web_vitals', title: 'Web vitals', group: 'Engagement & Behavior', dataClasses: ['aggregate', 'paths'], tables: ['page_views'],
+  tool({ name: 'cortiq_web_vitals', title: 'Web vitals', group: 'Engagement & Behavior', dataClasses: ['aggregate', 'paths'], tables: ['web_vitals'],
     description: 'Google Core Web Vitals per URL: LCP (Largest Contentful Paint) average and p75, CLS average. Good LCP < 2500ms, good CLS < 0.1.',
     inputSchema: schema({ ...WINDOW, limit: LIMIT }) }),
   tool({ name: 'cortiq_form_analytics', title: 'Form analytics', group: 'Forms & Funnels', dataClasses: ['aggregate'], tables: ['form_sessions'],

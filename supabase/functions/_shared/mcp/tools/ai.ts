@@ -58,29 +58,36 @@ export const cortiq_ai_bot_analysis: ToolHandler = async (ctx, input) => {
   };
 };
 
+// ai_agent_journey_steps has no ai_platform column (url, time_on_page_ms, session_id, created_at, ... only) and
+// ai_agent_sessions has no pages_viewed array or ai_platform column either (bot_type, bot_name, conversion_page,
+// total_pages_viewed as a count). A per-step platform breakdown would need a session_id join from
+// ai_agent_journey_steps to ai_agent_sessions.bot_name, which ScopedDb cannot do (bySessions() only joins on ids
+// from siteSessionIds(), i.e. tracking_sessions — not this table pair — and select() rejects embedded/nested
+// selects). So the per-URL aggregate below carries no platform dimension, and the session-level fallback reports
+// bot_name/bot_type (the real "which AI agent" fields on that table) instead of the non-existent ai_platform.
 export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('ai_agent_journey_steps', 'url, ai_platform, time_on_page_ms').gte('created_at', since).lt('created_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('ai_agent_journey_steps', 'url, time_on_page_ms').gte('created_at', since).lt('created_at', until));
   if (error) {
-    const { data: fallback, error: fallbackError } = await ctx.db.select('ai_agent_sessions', 'pages_viewed, conversion_page, ai_platform').gte('created_at', since).lt('created_at', until).limit(1000);
+    const { data: fallback, error: fallbackError } = await ctx.db.select('ai_agent_sessions', 'bot_name, bot_type, conversion_page, total_pages_viewed').gte('created_at', since).lt('created_at', until).limit(1000);
     if (fallbackError) throw new Error('ai_agent_sessions read failed');
     return {
       ai_journey: (fallback ?? []).map((r: Record<string, unknown>) => ({
-        ai_platform: r.ai_platform,
-        conversion_page: urlPath(r.conversion_page as string),
-        pages_viewed: Array.isArray(r.pages_viewed) ? (r.pages_viewed as unknown[]).map((u) => urlPath(u as string)) : [],
+        bot_name: r.bot_name ?? null,
+        bot_type: r.bot_type ?? null,
+        conversion_page: r.conversion_page ? urlPath(r.conversion_page as string) : null,
+        total_pages_viewed: typeof r.total_pages_viewed === 'number' ? r.total_pages_viewed : null,
       })),
       note: 'Showing session-level data (journey steps not available)',
       window: { since, until },
     };
   }
-  const urlMap = new Map<string, { visits: number; platforms: Set<string>; times: number[] }>();
+  const urlMap = new Map<string, { visits: number; times: number[] }>();
   for (const step of data ?? []) {
     const p = urlPath(step.url);
-    const e = urlMap.get(p) ?? { visits: 0, platforms: new Set(), times: [] };
+    const e = urlMap.get(p) ?? { visits: 0, times: [] };
     e.visits++;
-    if (step.ai_platform) e.platforms.add(String(step.ai_platform));
     if (step.time_on_page_ms) e.times.push(Number(step.time_on_page_ms));
     urlMap.set(p, e);
   }
@@ -91,7 +98,6 @@ export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
       .map(([url, v]) => ({
         url,
         ai_visits: v.visits,
-        ai_platforms: [...v.platforms],
         avg_time_on_page_ms: v.times.length > 0 ? Math.round(avg(v.times)) : null,
       })),
     window: { since, until },

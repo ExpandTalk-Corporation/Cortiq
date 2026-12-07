@@ -77,25 +77,34 @@ export const cortiq_heatmap_grid: ToolHandler = async (ctx, input) => {
   return { url: urlPath(String(input.url)), grid, total_clicks: grid.reduce((s, r) => s + r.clicks, 0), window: { since, until } };
 };
 
+// behavioral_incidents has no url/element_* columns — behavioral-analysis's createIncident() writes those
+// into the incident_data jsonb (type, location, clicks_count, time_window, url, element_selector), and the
+// alert_type it stores is 'rage_clicks' (plural), not 'rage_click'. One row = one detected burst, not a
+// per-element aggregate, so the count across the window is built here.
 export const cortiq_top_rage_clicks: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await ctx.db.select('behavioral_incidents', 'url, element_tag, element_id, element_class, incident_count, visitor_count')
-    .eq('incident_type', 'rage_click')
+  const { data, error } = await readAll(() => ctx.db.select('behavioral_incidents', 'incident_data')
+    .eq('incident_type', 'rage_clicks')
     .gte('created_at', since)
-    .lt('created_at', until)
-    .order('incident_count', { ascending: false })
-    .limit(limit);
+    .lt('created_at', until));
   if (error) throw new Error('behavioral_incidents read failed');
+  const byElement = new Map<string, { url: string; element_selector: string | null; incident_count: number }>();
+  for (const row of (data ?? []) as Array<{ incident_data: Record<string, unknown> | null }>) {
+    const d = row.incident_data ?? {};
+    const url = typeof d.url === 'string' ? d.url : null;
+    if (!url) continue;
+    const selector = typeof d.element_selector === 'string' ? d.element_selector : null;
+    const key = `${url}\u0000${selector ?? ''}`;
+    const entry = byElement.get(key) ?? { url, element_selector: selector, incident_count: 0 };
+    entry.incident_count += 1;
+    byElement.set(key, entry);
+  }
   return {
-    rage_clicks: (data ?? []).map((r: Record<string, unknown>) => ({
-      url: urlPath(r.url as string),
-      element_tag: r.element_tag,
-      element_id: r.element_id,
-      element_class: r.element_class,
-      incident_count: r.incident_count,
-      visitor_count: r.visitor_count,
-    })),
+    rage_clicks: [...byElement.values()]
+      .sort((a, b) => b.incident_count - a.incident_count)
+      .slice(0, limit)
+      .map((r) => ({ url: urlPath(r.url), element_selector: r.element_selector, incident_count: r.incident_count })),
     window: { since, until },
   };
 };
@@ -120,19 +129,23 @@ export const cortiq_top_outbound: ToolHandler = async (ctx, input) => {
   };
 };
 
+// Core Web Vitals live in web_vitals (page_url, lcp, cls, measured_at) — page_views has no lcp/cls columns
+// at all (see migration 20260706190000_assistant_web_vitals.sql, which fixed the same bug for the legacy
+// ai-assistant tool with a DB-side RPC; this handler can only use ScopedDb's plain select, so it aggregates
+// in-app instead of calling that RPC).
 export const cortiq_web_vitals: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('page_views', 'url, lcp, cls').not('lcp', 'is', null).gte('viewed_at', since).lt('viewed_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('web_vitals', 'page_url, lcp, cls').not('lcp', 'is', null).gte('measured_at', since).lt('measured_at', until));
   if (error) {
     // "Not available" is only true when the table itself is missing — any other error (permission,
     // timeout, ...) must surface, not be mistaken for a feature that was never enabled (F4).
     if (isMissingTableError(error)) return { vitals: [], note: 'Web Vitals not available for this period', window: { since, until } };
-    throw new Error('page_views read failed');
+    throw new Error('web_vitals read failed');
   }
   const urlMap = new Map<string, { lcps: number[]; clss: number[] }>();
   for (const pv of data ?? []) {
-    const p = urlPath(pv.url);
+    const p = urlPath(pv.page_url);
     const e = urlMap.get(p) ?? { lcps: [], clss: [] };
     if (pv.lcp) e.lcps.push(Number(pv.lcp));
     if (pv.cls != null) e.clss.push(Number(pv.cls));

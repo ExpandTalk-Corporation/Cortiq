@@ -14,14 +14,14 @@ test('unknown key → 401', { skip }, async () => {
 test('inactive key → 401', { skip }, async () => {
   assert.equal((await mcpCall(KEYS.A1_INACTIVE, ping)).status, 401);
 });
-test('expired key → 401', { skip, todo: 'Task 4/10: expiry' }, async () => {
+test('expired key → 401', { skip }, async () => {
   assert.equal((await mcpCall(KEYS.A1_EXPIRED, ping)).status, 401);
 });
-test('key without analytics:read cannot call tools', { skip, todo: 'Task 10: permissions' }, async () => {
+test('key without analytics:read cannot call tools', { skip }, async () => {
   const r = await call(KEYS.A1_NONE, 'cortiq_top_pages', {});
   assert.equal(r.json.error.code, -32004);
 });
-test('internal errors do not leak messages', { skip, todo: 'Task 10: generic tool_failed' }, async () => {
+test('internal errors do not leak messages', { skip }, async () => {
   const r = await call(KEYS.A1_READ, 'cortiq_list_sites', {});
   assert.ok(!/column|relation|does not exist/i.test(r.text));
 });
