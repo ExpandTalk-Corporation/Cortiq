@@ -82,6 +82,12 @@ EOF
   cp -r "$REPO/supabase/functions" "$WORKDIR/supabase/functions"
   mkdir -p "$WORKDIR/supabase/tests"
   find "$REPO/supabase/tests" -maxdepth 1 -name '*.sql' -exec cp {} "$WORKDIR/supabase/tests/" \;
+  # pgTAP test files live in supabase/tests/database/ (not baseline/ or fixtures/, which are
+  # schema/data inputs consumed elsewhere, not tests to run).
+  if [ -d "$REPO/supabase/tests/database" ]; then
+    mkdir -p "$WORKDIR/supabase/tests/database"
+    find "$REPO/supabase/tests/database" -maxdepth 1 -name '*.sql' -exec cp {} "$WORKDIR/supabase/tests/database/" \;
+  fi
   echo "workdir: $WORKDIR (baseline + $n MCP migration(s), project_id $PROJECT_ID, api :$BASE, db :$((BASE + 1)))"
 }
 
