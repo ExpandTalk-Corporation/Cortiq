@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { authenticate } from '../_shared/mcp/principal.ts';
+import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -7,54 +9,8 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
-interface ApiKeyValidation {
-  api_key_id: string;
-  company_id: string;
-  site_id: string;
-  permissions: string[];
-  rate_limit: number;
-}
-
 /**
- * Validate API key from Authorization header
- */
-async function validateApiKey(authHeader: string | null, supabase: any): Promise<ApiKeyValidation | null> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null;
-  }
-
-  const apiKey = authHeader.substring(7); // Remove 'Bearer '
-
-  // Hash the API key for database lookup (Web Crypto — no external import needed)
-  const keyBytes = new TextEncoder().encode(apiKey);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", keyBytes);
-  const keyHash = Array.from(new Uint8Array(hashBuffer))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
-
-  const { data, error } = await supabase.rpc('validate_api_key', { p_key_hash: keyHash });
-
-  if (error || !data || data.length === 0) {
-    return null;
-  }
-
-  return data[0];
-}
-
-/**
- * Check rate limit for API key (requests logged in api_key_usage during the last hour)
- */
-async function checkRateLimit(apiKeyId: string, rateLimit: number, supabase: any): Promise<boolean> {
-  const { data } = await supabase.rpc('check_rate_limit', {
-    p_api_key_id: apiKeyId,
-    p_rate_limit: rateLimit
-  });
-
-  return data === true;
-}
-
-/**
- * Log API usage
+ * Log API usage. Argument names kept exactly as today (shared RPC with mcp-server/sentrisk-api).
  */
 async function logUsage(
   apiKeyId: string,
@@ -132,21 +88,21 @@ function getWindow(params: Record<string, string>) {
 }
 
 /**
- * GET /sites - The site this API key is scoped to.
+ * GET /sites - The site this API key is scoped to (always principal.primarySiteId).
  * API keys are site-scoped (api_keys.site_id); the sites table has no company_id column.
  */
-async function handleGetSites(apiKey: ApiKeyValidation, supabase: any) {
+async function handleGetSites(siteId: string, supabase: any) {
   const { data, error } = await supabase
     .from('sites')
     .select('id, domain, name:site_name, created_at, is_active')
-    .eq('id', apiKey.site_id);
+    .eq('id', siteId);
 
   if (error) throw error;
   return data;
 }
 
 /**
- * GET /sites/{id}/visits - Sessions (tracking_sessions). IP and raw user agent are not exposed.
+ * GET /visits - Sessions (tracking_sessions). IP and raw user agent are not exposed.
  */
 async function handleGetVisits(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -164,7 +120,7 @@ async function handleGetVisits(siteId: string, params: Record<string, string>, s
 }
 
 /**
- * GET /sites/{id}/pages - Page views (page_views)
+ * GET /pages - Page views (page_views)
  */
 async function handleGetPages(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -182,7 +138,7 @@ async function handleGetPages(siteId: string, params: Record<string, string>, su
 }
 
 /**
- * GET /sites/{id}/referrers - Sessions with a referrer, aggregated by referrer hostname.
+ * GET /referrers - Sessions with a referrer, aggregated by referrer hostname.
  * Aggregates over at most MAX_LIMIT sessions (most recent first) in the window.
  */
 async function handleGetReferrers(siteId: string, params: Record<string, string>, supabase: any) {
@@ -217,7 +173,7 @@ async function handleGetReferrers(siteId: string, params: Record<string, string>
 }
 
 /**
- * GET /sites/{id}/agents - AI agent sessions (ai_agent_sessions). Device fingerprint is not exposed.
+ * GET /agents - AI agent sessions (ai_agent_sessions). Device fingerprint is not exposed.
  */
 async function handleGetAgents(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -235,7 +191,7 @@ async function handleGetAgents(siteId: string, params: Record<string, string>, s
 }
 
 /**
- * GET /sites/{id}/conversions - Conversion events. Form data and hashed email are not exposed.
+ * GET /conversions - Conversion events. Form data and hashed email are not exposed.
  */
 async function handleGetConversions(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -253,7 +209,7 @@ async function handleGetConversions(siteId: string, params: Record<string, strin
 }
 
 /**
- * GET /sites/{id}/heatmaps - Click/scroll heatmap points (heatmap_data). IP is not exposed.
+ * GET /heatmaps - Click/scroll heatmap points (heatmap_data). IP is not exposed.
  */
 async function handleGetHeatmaps(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
@@ -277,23 +233,28 @@ async function handleGetHeatmaps(siteId: string, params: Record<string, string>,
   return data;
 }
 
+// Resources are always scoped to the key's own site (principal.primarySiteId) — an API key
+// is bound to exactly one site, so the site is never taken from the request path. "sites" is
+// kept as a resource name too: it lists that one site (today's /sites behaviour).
+const RESOURCES = new Set(['visits', 'pages', 'referrers', 'agents', 'conversions', 'heatmaps']);
+
 /**
- * Resolve the route segments after the function name.
- * Supabase passes the pathname WITH the function name (e.g. "/public-api/sites"),
- * so strip an optional "functions/v1" prefix, the "public-api" segment, and an
- * optional legacy "api/v1" (or "v1") prefix. "/public-api/sites" and
- * "/public-api/api/v1/sites" both resolve to ["sites"].
+ * Resolve the resource name from the pathname after the function name.
+ * Supabase passes the pathname WITH the function name (e.g. "/public-api/pages"), so strip an
+ * optional "functions/v1" prefix, the "public-api" segment, and an optional legacy "api/v1"
+ * (or "v1") prefix. What remains must be exactly one segment — the resource name — or there is
+ * no resource to resolve (an old "/sites/{id}/resource"-shaped path included).
  */
-function resolveRoute(pathname: string): string[] {
+function resolveResource(pathname: string): string | null {
   let parts = pathname.split('/').filter(p => p);
   if (parts[0] === 'functions' && parts[1] === 'v1') parts = parts.slice(2);
   if (parts[0] === 'public-api') parts = parts.slice(1);
   if (parts[0] === 'api' && parts[1] === 'v1') parts = parts.slice(2);
   else if (parts[0] === 'v1') parts = parts.slice(1);
-  return parts;
+  return parts.length === 1 ? parts[0] : null;
 }
 
-function jsonError(status: number, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
+function json(status: number, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extraHeaders }
@@ -312,53 +273,59 @@ serve(async (req) => {
   }
 
   if (req.method !== 'GET') {
-    return jsonError(405, { error: 'Method not allowed' }, { 'Allow': 'GET, OPTIONS' });
+    return json(405, { error: 'Method not allowed' }, { 'Allow': 'GET, OPTIONS' });
   }
 
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  );
+
   try {
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    );
+    // Shared MCP key auth (spec §5.1–5.2): Bearer-only, no x-api-key fallback.
+    const auth = await authenticate(req, supabase);
+    if ('error' in auth) {
+      return json(
+        auth.error === 'auth_unavailable' ? 503 : 401,
+        { error: auth.error === 'auth_unavailable' ? 'Service unavailable' : 'Invalid or missing API key' }
+      );
+    }
+    const { principal } = auth;
 
-    // Validate API key
-    const authHeader = req.headers.get('authorization');
-    const apiKey = await validateApiKey(authHeader, supabase);
-
-    if (!apiKey) {
-      return jsonError(401, { error: 'Invalid or missing API key' });
+    if (!principal.permissions.has('analytics:read')) {
+      return json(403, { error: 'Forbidden' });
     }
 
-    // Check rate limit
-    const withinLimit = await checkRateLimit(apiKey.api_key_id, apiKey.rate_limit, supabase);
-    if (!withinLimit) {
-      return jsonError(429, { error: 'Rate limit exceeded', retry_after: 3600 }, {
-        'X-RateLimit-Limit': apiKey.rate_limit.toString(),
+    // Atomic, fail-closed rate limit (spec §5.3) in place of the old check_rate_limit read-then-log.
+    const rate = await consumeRateLimit(supabase, principal.keyId, 1, principal.rateLimit);
+    if (rate === 'rate_limited') {
+      return json(429, { error: 'Rate limit exceeded', retry_after: 3600 }, {
+        'X-RateLimit-Limit': principal.rateLimit.toString(),
         'Retry-After': '3600'
       });
     }
+    if (rate !== 'ok') {
+      return json(503, { error: 'Service unavailable' });
+    }
 
-    // Parse URL and route
+    // Parse URL and route. The site always comes from the principal; an explicit ?site_id=
+    // that disagrees with it is rejected rather than silently ignored.
     const url = new URL(req.url);
-    const pathParts = resolveRoute(url.pathname);
     const params = getQueryParams(req.url);
     const format = params.format || 'json';
 
-    let data: any;
+    if (params.site_id !== undefined && params.site_id !== principal.primarySiteId) {
+      return json(403, { error: 'Forbidden' });
+    }
+
+    const siteId = principal.primarySiteId;
+    const resource = resolveResource(url.pathname);
     const endpoint = url.pathname;
 
-    if (pathParts.length === 1 && pathParts[0] === 'sites') {
-      // GET /sites
-      data = await handleGetSites(apiKey, supabase);
-    } else if (pathParts.length === 3 && pathParts[0] === 'sites') {
-      const siteId = pathParts[1];
-      const resource = pathParts[2];
-
-      // Keys are scoped to exactly one site
-      if (!apiKey.site_id || siteId !== apiKey.site_id) {
-        return jsonError(404, { error: 'Site not found or access denied' });
-      }
-
+    let data: any;
+    if (resource === 'sites') {
+      data = await handleGetSites(siteId, supabase);
+    } else if (resource !== null && RESOURCES.has(resource)) {
       switch (resource) {
         case 'visits':
           data = await handleGetVisits(siteId, params, supabase);
@@ -378,11 +345,9 @@ serve(async (req) => {
         case 'heatmaps':
           data = await handleGetHeatmaps(siteId, params, supabase);
           break;
-        default:
-          return jsonError(404, { error: 'Unknown resource: ' + resource });
       }
     } else {
-      return jsonError(404, { error: 'Invalid API endpoint' });
+      return json(404, { error: 'Unknown resource' });
     }
 
     // Log usage (only successful requests are logged and counted toward the rate limit)
@@ -391,7 +356,7 @@ serve(async (req) => {
     const userAgent = req.headers.get('user-agent') || 'unknown';
 
     await logUsage(
-      apiKey.api_key_id,
+      principal.keyId,
       endpoint,
       req.method,
       200,
@@ -403,7 +368,7 @@ serve(async (req) => {
 
     const commonHeaders = {
       ...corsHeaders,
-      'X-RateLimit-Limit': apiKey.rate_limit.toString(),
+      'X-RateLimit-Limit': principal.rateLimit.toString(),
       'X-Response-Time': responseTime.toString()
     };
 
@@ -425,11 +390,6 @@ serve(async (req) => {
 
   } catch (error) {
     console.error('Public API error:', error);
-
-    return jsonError(500, {
-      error: 'Internal server error',
-      // PostgrestError is a plain object with .message, not an Error instance
-      message: (error as { message?: string })?.message ?? String(error)
-    });
+    return json(500, { error: 'Internal server error' });
   }
 });
