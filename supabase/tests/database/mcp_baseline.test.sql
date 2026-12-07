@@ -14,10 +14,8 @@ SELECT ok(NOT has_table_privilege('anon', 'public.api_keys', 'select'), 'anon ca
 -- Fixed by Task 4 (validate_api_key v2 filters is_active/expires_at before returning or touching a row).
 SELECT is((SELECT count(*)::int FROM public.validate_api_key(encode(sha256(convert_to('ctq_test_A1_EXPD_0000000000000003','UTF8')),'hex'))), 0, 'expired key returns no row');
 
--- Known gap (removed by Task 5).
-SELECT todo_start('Task 5: consume_rate_limit does not exist yet');
+-- Fixed by Task 5 (20261224000002_mcp_rate_buckets.sql adds consume_rate_limit).
 SELECT has_function('public', 'consume_rate_limit', ARRAY['uuid','integer','integer'], 'consume_rate_limit exists');
-SELECT todo_end();
 
 SELECT * FROM finish();
 ROLLBACK;
