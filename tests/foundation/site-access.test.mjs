@@ -117,9 +117,9 @@ const post = (body, authorization = 'Bearer session') => new Request('https://ex
 });
 
 // Every dashboard function that takes a siteId from the client and then uses the service role.
+// ga4-import needs a site manager (requireSiteManager); ga4-kpi-access.test.mjs covers it.
 const SITE_FUNCTIONS = {
   'ga4-ai-traffic': { siteId, startDate: '2026-01-01', endDate: '2026-01-31' },
-  'ga4-import': { siteId, startDate: '2026-01-01', endDate: '2026-01-31' },
   'behavioral-analysis': { siteId },
   'active-cookies': { site_id: siteId },
   'click-fraud-analysis': { siteId },
