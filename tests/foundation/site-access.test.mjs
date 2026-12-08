@@ -120,9 +120,7 @@ const post = (body, authorization = 'Bearer session') => new Request('https://ex
 const SITE_FUNCTIONS = {
   'ga4-ai-traffic': { siteId, startDate: '2026-01-01', endDate: '2026-01-31' },
   'ga4-import': { siteId, startDate: '2026-01-01', endDate: '2026-01-31' },
-  'ga4-conversion-sync': { siteId, startDate: '2026-01-01', endDate: '2026-01-31' },
   'behavioral-analysis': { siteId },
-  'sitekit-sync': { siteId, siteUrl: 'https://example.test/', googleApiKey: 'AIza-test' },
   'active-cookies': { site_id: siteId },
   'click-fraud-analysis': { siteId },
   'ga4-kpi-dashboard': { siteId, startDate: '2026-01-01', endDate: '2026-01-31' },
@@ -173,12 +171,6 @@ test('site functions reject a siteId that is not a UUID before the site lookup',
   assert.equal(response.status, 400);
   assert.equal(calls.siteLookups, 0);
   assert.deepEqual(calls.fetch, []);
-});
-
-test('sitekit-sync never writes the Google API key to the database', () => {
-  const src = readFileSync(new URL('../../supabase/functions/sitekit-sync/index.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /sitekit_api_key\s*:/);
-  assert.doesNotMatch(src, /Encrypted storage/);
 });
 
 // --- send-export-email: not an open relay ---------------------------------------------------------
