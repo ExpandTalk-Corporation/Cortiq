@@ -136,35 +136,19 @@ export function useCurrentUserRole(orgId: string | null) {
 
 export function useCreateOrganization() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
-  
+
   return useMutation({
     mutationFn: async ({ name, slug }: { name: string; slug: string }) => {
-      // Create organization
-      const { data: org, error: orgError } = await supabase
-        .from('organizations')
-        .insert({ 
-          name, 
-          slug,
-          billing_email: user?.email 
-        })
-        .select()
-        .single();
-      
-      if (orgError) throw orgError;
-      
-      // Add current user as owner
-      const { error: memberError } = await supabase
-        .from('organization_members')
-        .insert({
-          organization_id: org.id,
-          user_id: user!.id,
-          role: 'owner'
-        });
-      
-      if (memberError) throw memberError;
-      
-      return org;
+      // Creates the organization and adds the caller as owner in one transaction
+      // (SECURITY DEFINER RPC; direct inserts are not allowed by RLS).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- RPC not in generated types yet
+      const { data: org, error } = await (supabase as any).rpc('create_organization', {
+        p_name: name,
+        p_slug: slug,
+      });
+
+      if (error) throw error;
+      return org as Organization;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['organizations'] });

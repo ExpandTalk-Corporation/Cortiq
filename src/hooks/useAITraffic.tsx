@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { ga4ErrorText } from '@/lib/ga4Errors';
 
 interface AITrafficData {
   totalSessions: number;
@@ -71,8 +72,7 @@ export function useAITraffic(siteId: string, period: number | { from: string; to
       });
 
       if (functionError) {
-        console.error('AI Traffic function error:', functionError);
-        throw new Error(functionError.message || 'Failed to fetch AI traffic data');
+        throw new Error(await ga4ErrorText(functionError, aiData, 'Failed to fetch AI traffic data'));
       }
 
       console.log('AI traffic data received:', aiData);

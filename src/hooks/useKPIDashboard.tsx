@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { ga4ErrorText } from '@/lib/ga4Errors';
 import { monthColumns, percentChange, sameRangeLastYear } from '@/lib/dashboard/filters';
 import type { FilterParams } from '@/hooks/useFilterParams';
 
@@ -91,7 +92,7 @@ export function useKPIDashboard(siteId: string, range: { from: string; to: strin
       });
 
       if (functionError) {
-        throw new Error(functionError.message || 'Failed to fetch KPI data');
+        throw new Error(await ga4ErrorText(functionError, kpiData, 'Failed to fetch KPI data'));
       }
 
       // GA4 returned usable monthly data — use it and drop any stale fallback.

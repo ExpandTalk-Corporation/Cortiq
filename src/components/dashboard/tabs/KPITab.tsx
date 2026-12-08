@@ -28,6 +28,8 @@ import { FilterScopeNotice } from '@/components/dashboard/FilterScopeNotice';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
+import { usePlatformAdmin } from '@/hooks/usePlatformAdmin';
+import { ga4ErrorCode, ga4ErrorMessage } from '@/lib/ga4Errors';
 
 interface KPITabProps {
   selectedSite: Site;
@@ -76,6 +78,8 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
 
   const { toast } = useToast();
   const [checkingGA, setCheckingGA] = useState(false);
+  // The two debug functions are platform-admin only (server-enforced); hide them for everyone else.
+  const isPlatformAdmin = usePlatformAdmin();
 
   const handleGA4Check = async () => {
     try {
@@ -90,10 +94,10 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
         },
       });
       if (error || !data?.success) {
-        console.error('GA4 permission check failed:', error || data);
+        const code = await ga4ErrorCode(error, data);
         toast({
           title: 'GA4 access failed',
-          description: (error?.message || data?.error || 'Unknown error'),
+          description: ga4ErrorMessage(code),
           variant: 'destructive',
         });
       } else {
@@ -123,27 +127,23 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
         body: { siteId: selectedSite.id }
       });
 
-      if (error) {
-        toast({
-          title: 'Debug function failed',
-          description: error.message,
-          variant: 'destructive',
-        });
-        console.error('Debug error:', error);
-      } else if (data?.ok === false) {
-        // Debug function returned structured error
-        const { error: debugError, debugId } = data;
+      // Non-2xx answers carry { ok: false, debugId, error: { step, code, message, upstream? } }.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- FunctionsHttpError keeps the Response in `context`
+      const failed = data?.ok === false ? data : error ? await (error as any).context?.json?.().catch(() => null) : null;
+      if (failed?.error) {
+        const { error: debugError, debugId } = failed;
+        const upstream = debugError.upstream ? ` (Google: ${debugError.upstream.httpStatus} ${debugError.upstream.googleStatus ?? ''})` : '';
         toast({
           title: `Error in step: ${debugError.step}`,
-          description: `${debugError.message} (Debug ID: ${debugId})`,
+          description: `${debugError.message}${upstream} (Debug ID: ${debugId})`,
           variant: 'destructive',
         });
-        console.error(`🔍 Debug ID ${debugId}:`, data);
-
-        // Show helpful tips in console
-        if (debugError.tips?.length > 0) {
-          console.log('🛠️ Debug tips:', debugError.tips);
-        }
+      } else if (error) {
+        toast({
+          title: 'Debug function failed',
+          description: 'Could not reach the debug function.',
+          variant: 'destructive',
+        });
       } else {
         toast({
           title: 'Debug succeeded!',
@@ -187,22 +187,23 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
         }
       });
 
-      if (error) {
-        toast({
-          title: 'KPI Debug failed',
-          description: error.message,
-          variant: 'destructive',
-        });
-        console.error('KPI Debug error:', error);
-      } else if (data?.ok === false) {
-        // Strukturerat fel från debug-funktionen
-        const { error: debugError, debugId } = data;
+      // A non-2xx answer carries { ok: false, debugId, error: { step, code, message } }; a 200 with
+      // ok: false means some sections failed (listed in data.errors).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- FunctionsHttpError keeps the Response in `context`
+      const failed = error ? await (error as any).context?.json?.().catch(() => null) : null;
+      if (failed?.error) {
+        const { error: debugError, debugId } = failed;
         toast({
           title: `KPI error in step: ${debugError.step}`,
           description: `${debugError.message} (Debug ID: ${debugId})`,
           variant: 'destructive',
         });
-        console.error(`🔍 KPI Debug ID ${debugId}:`, data);
+      } else if (error) {
+        toast({
+          title: 'KPI Debug failed',
+          description: 'Could not reach the debug function.',
+          variant: 'destructive',
+        });
       } else {
         // Succeeded — show results
         const successSections = Object.keys(data.results || {});
@@ -227,13 +228,10 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
           debugId: data.debugId
         });
         
-        // Show details for failed sections
-        if (failedSections.length > 0) {
-          failedSections.forEach(section => {
-            const err = data.errors[section];
-            console.error(`❌ Section ${section} failed:`, err);
-          });
-        }
+        // Show the error code per failed section
+        failedSections.forEach(section => {
+          console.error(`Section ${section} failed:`, data.errors[section]?.code);
+        });
       }
     } catch (err) {
       toast({
@@ -474,12 +472,16 @@ export function KPITab({ selectedSite, onNavigate }: KPITabProps) {
               <Button onClick={handleGA4Check} variant="ghost" size="sm" className="justify-start" disabled={checkingGA}>
                 {checkingGA ? 'Testing...' : 'Test GA4 access'}
               </Button>
-              <Button onClick={runDebugTest} variant="ghost" size="sm" className="justify-start" disabled={checkingGA}>
-                Debug GA4 errors
-              </Button>
-              <Button onClick={runKPIDebug} variant="ghost" size="sm" className="justify-start" disabled={checkingGA}>
-                Debug KPI sections
-              </Button>
+              {isPlatformAdmin && (
+                <>
+                  <Button onClick={runDebugTest} variant="ghost" size="sm" className="justify-start" disabled={checkingGA}>
+                    Debug GA4 errors
+                  </Button>
+                  <Button onClick={runKPIDebug} variant="ghost" size="sm" className="justify-start" disabled={checkingGA}>
+                    Debug KPI sections
+                  </Button>
+                </>
+              )}
             </div>
           </details>
         </div>

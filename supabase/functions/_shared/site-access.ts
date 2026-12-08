@@ -32,3 +32,40 @@ export async function requireSiteAccess(
 
   return { ok: true, userId: user.id };
 }
+
+/**
+ * Like requireSiteAccess, but only for people who manage the site: its owner (sites.user_id)
+ * or an owner/admin of its organization. Org members and viewers get 403. Used where a call
+ * writes data or spends quota on the site's behalf.
+ */
+export async function requireSiteManager(
+  userClient: any,
+  authorization: string | null,
+  siteId: unknown,
+): Promise<SiteAccess> {
+  const access = await requireSiteAccess(userClient, authorization, siteId);
+  if (!access.ok) return access;
+
+  const { data: site, error } = await userClient
+    .from('sites').select('user_id, organization_id').eq('id', siteId).maybeSingle();
+  if (error || !site) return { ok: false, status: 403, error: 'Forbidden' };
+  if (site.user_id === access.userId) return access;
+  if (site.organization_id) {
+    const { data: isAdmin, error: rpcError } = await userClient.rpc('is_org_admin', { org_id: site.organization_id });
+    if (!rpcError && isAdmin === true) return access;
+  }
+  return { ok: false, status: 403, error: 'Forbidden' };
+}
+
+/** Signed-in platform admin (user_roles 'admin', read through the caller's own RLS). */
+export async function requirePlatformAdmin(userClient: any, authorization: string | null): Promise<SiteAccess> {
+  if (!authorization?.startsWith('Bearer ')) return { ok: false, status: 401, error: 'Unauthorized' };
+  const token = authorization.slice('Bearer '.length);
+  const { data: { user } = { user: null }, error: authError } = await userClient.auth.getUser(token);
+  if (authError || !user) return { ok: false, status: 401, error: 'Unauthorized' };
+
+  const { data: role, error } = await userClient
+    .from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle();
+  if (error || !role) return { ok: false, status: 403, error: 'Forbidden' };
+  return { ok: true, userId: user.id };
+}
