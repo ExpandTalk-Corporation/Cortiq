@@ -354,6 +354,9 @@ public-api keys must not go to external sites until it is done.
 
 ## Owner decisions
 
+**Decided 2026-12-08 by the owner: all four recommendations accepted** (D1 path 1 now, path 2 before Plan 4;
+D2 yes; D3 yes; D4 join through `page_views`).
+
 - **D1 signing key:** path 1 (legacy HS256 secret as `MCP_JWT_SECRET`, now) or path 2 (signing-keys migration +
   imported ES256 key, after a staging proof). Recommendation: path 1 now, path 2 before broad opening (Plan 4).
 - **D2 secret storage:** store the HS256 secret as an Edge secret next to the service role key (same blast radius).
