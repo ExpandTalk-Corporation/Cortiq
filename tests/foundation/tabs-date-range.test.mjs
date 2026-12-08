@@ -189,7 +189,8 @@ test('edge functions accept a date range and keep their legacy inputs', () => {
   assert.match(monthly, /comparisonTotals/);
   const kpi = src('supabase/functions/ga4-kpi-dashboard/index.ts');
   assert.match(kpi, /mergeDateRangeRows\(response\)/);
-  assert.match(kpi, /validRange\(body\.comparisonStartDate, body\.comparisonEndDate\) \?\? sameRangeLastYear\(range\)/);
+  assert.match(kpi, /explicitComparison = validRange\(body\.comparisonStartDate, body\.comparisonEndDate\)/);
+  assert.match(kpi, /explicitComparison \?\? sameRangeLastYear\(range\)/);
   const behaviour = src('supabase/functions/ai-bot-behavior-analysis/index.ts');
   assert.match(behaviour, /validRange\(body\.startDate, body\.endDate\)/);
   assert.match(behaviour, /body\.days \?\? 7/);

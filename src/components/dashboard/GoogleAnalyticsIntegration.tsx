@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { ExternalLink, TrendingUp, BarChart3, Users, Target, TestTube } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { ga4ErrorCode, ga4ErrorMessage } from '@/lib/ga4Errors';
 
 interface Site {
   id: string;
@@ -137,10 +138,11 @@ export function GoogleAnalyticsIntegration({ selectedSite }: GoogleAnalyticsInte
 
       if (error) {
         console.error('GA4 test error:', error);
-        let errorMessage = error.message || 'Unknown error';
+        const code = await ga4ErrorCode(error, data);
+        let errorMessage = ga4ErrorMessage(code, error.message || 'Unknown error');
 
         // Provide specific guidance for permission errors
-        if (errorMessage.includes('permission') || errorMessage.includes('403')) {
+        if (code === 'ga4_permission_denied') {
           errorMessage = `❌ Missing access to GA4 Property ${propertyId || measurementId}.
 
 🔧 Solution:
@@ -164,13 +166,13 @@ This is why the same data appears for both sites.`;
       if (data.success) {
         toast({
           title: "✅ Test complete!",
-          description: `GA4 data fetched: ${data.data.sessions} sessions, ${data.data.events} events, ${data.data.conversions} conversions`
+          description: `GA4 data fetched: ${data.data.sessions} sessions, ${data.data.events} events, ${data.data.conversions} new conversions imported`
         });
       } else {
         toast({
           variant: "destructive",
           title: "❌ Test failed",
-          description: data.error || 'Unknown error from GA4 API'
+          description: ga4ErrorMessage(data.error ?? null, 'Unknown error from GA4 API')
         });
       }
 

@@ -1,6 +1,7 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { ga4ErrorText } from '@/lib/ga4Errors';
 
 interface SearchTerm {
   term: string;
@@ -46,18 +47,8 @@ export function useGA4SearchTerms({ siteId, dateRange }: GA4SearchTermsProps) {
       });
 
       if (functionError) {
-        console.error('GA4 Search Terms function error:', functionError);
-        
-        // Provide user-friendly error messages
-        if (functionError.message?.includes('PERMISSION_DENIED') || data?.details?.includes('PERMISSION_DENIED')) {
-          throw new Error('GA4 service account lacks permission for this property. Ensure the service account has "Viewer" access in GA4.');
-        } else if (functionError.message?.includes('not found') || data?.details?.includes('not found')) {
-          throw new Error('GA4 property could not be found. Check that the GA4 Property ID is correctly configured.');
-        } else if (functionError.message?.includes('GA4_SERVICE_ACCOUNT_KEY') || data?.error?.includes('GA4 API key')) {
-          throw new Error('GA4 service account is not configured. Contact your administrator to add the GA4 API key.');
-        }
-
-        throw new Error(data?.error || functionError.message || 'Could not fetch GA4 search terms');
+        // The function answers with a fixed error code (ga4_permission_denied, ga4_property_not_found, ...).
+        throw new Error(await ga4ErrorText(functionError, data, 'Could not fetch GA4 search terms'));
       }
 
       console.log('GA4 Search Terms data received:', data);

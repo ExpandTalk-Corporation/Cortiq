@@ -1,111 +1,88 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
-import { requireSiteAccess } from '../_shared/site-access.ts';
+import { requireSiteManager } from '../_shared/site-access.ts';
+import {
+  GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
+} from '../_shared/ga4-guard.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+/** Longest range one import may ask GA4 for. */
+const MAX_IMPORT_DAYS = 92;
+/** Most GA4 rows one import reads (and so the most conversion rows it can write). */
+export const MAX_IMPORT_ROWS = 1000;
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
 serve(async (req) => {
-  // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { siteId, startDate, endDate } = await req.json();
+    let body: any;
+    try { body = await req.json(); } catch { return json({ ...ga4ErrorBody('invalid_request'), success: false }, 400); }
+    const { siteId, startDate, endDate } = body ?? {};
 
-    // Caller must be signed in and have access to the site (RLS on sites): the import
-    // reads that site's GA4 property and writes rows under its site_id.
+    // The import writes rows under the site and spends GA4 quota, so only the site's owner
+    // or an owner/admin of its organization may run it (members and viewers get 403).
     const authorization = req.headers.get('Authorization');
     const userClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { global: { headers: { Authorization: authorization ?? '' } } },
     );
-    const access = await requireSiteAccess(userClient, authorization, siteId);
+    const access = await requireSiteManager(userClient, authorization, siteId);
     if (!access.ok) {
-      return new Response(JSON.stringify({ error: access.error, success: false }), {
-        status: access.status,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return json({ error: access.error, success: false }, access.status);
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    const range = ga4Range(startDate, endDate, { maxDays: MAX_IMPORT_DAYS });
+    if (!range) return json({ ...ga4ErrorBody('invalid_date_range'), success: false }, 400);
 
-    console.log('Fetching GA4 data for site:', { siteId, startDate, endDate });
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    );
 
-    // 1. Hämta site configuration
     const { data: siteData, error: siteError } = await supabase
       .from('sites')
-      .select('ga_measurement_id, ga_property_id, domain')
+      .select('ga_property_id, domain')
       .eq('id', siteId)
       .maybeSingle();
 
     if (siteError) {
-      console.error('Database error:', siteError);
-      throw new Error(`Database error: ${siteError.message}`);
+      console.error('[ga4-import] site lookup failed', siteError.code ?? '');
+      throw new GA4Error('internal_error', 500);
     }
-    
-    if (!siteData) {
-      throw new Error('Site not found');
-    }
-    
-    if (!siteData.ga_property_id) {
-      throw new Error('GA4 Property ID not configured for this site');
-    }
+    if (!siteData) throw new GA4Error('site_not_found', 404);
+    if (!siteData.ga_property_id) throw new GA4Error('ga4_not_configured', 400);
 
-    // 2. Hämta GA4 data via Google Analytics Data API  
-    // Use the numeric Property ID directly
-    const propertyId = siteData.ga_property_id;
-    console.log('Using GA4 property ID:', propertyId, 'from measurement ID:', siteData.ga_measurement_id);
-    
     const ga4Data = await fetchGA4Analytics({
-      propertyId,
-      startDate,
-      endDate,
-      domain: siteData.domain
+      propertyId: siteData.ga_property_id,
+      startDate: range.startDate,
+      endDate: range.endDate,
+      domain: siteData.domain,
     });
 
-    // 3. Processera och spara data i vår databas
-    const processedData = await processGA4Data(supabase, siteId, ga4Data);
+    const processedData = await processGA4Data(supabase, siteId, range, ga4Data);
+    console.log('[ga4-import] done', processedData);
 
-    console.log('GA4 data import completed:', {
-      sessions_imported: processedData.sessions,
-      events_imported: processedData.events,
-      conversions_imported: processedData.conversions
-    });
-
-    return new Response(JSON.stringify({
-      success: true,
-      data: processedData,
-      message: 'GA4 data successfully imported'
-    }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-
+    return json({ success: true, data: processedData, message: 'GA4 data imported' });
   } catch (error) {
-    console.error('Error in ga4-import:', error);
-    console.error('Error details:', {
-      message: error.message,
-      stack: error.stack,
-      name: error.name
-    });
-    return new Response(JSON.stringify({ 
-      error: error.message,
-      success: false,
-      errorType: error.name || 'UnknownError'
-    }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    const { code, status } = toClientError(error, 'ga4-import');
+    return json({ ...ga4ErrorBody(code), success: false }, status);
   }
 });
 
-// Funktion för att hämta GA4 analytics data
 async function fetchGA4Analytics({
   propertyId,
   startDate,
@@ -118,16 +95,11 @@ async function fetchGA4Analytics({
   domain: string;
 }) {
   const accessToken = await getGA4AccessToken();
-  
+
   const apiUrl = `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`;
-  
+
   const requestBody = {
-    dateRanges: [
-      {
-        startDate,
-        endDate
-      }
-    ],
+    dateRanges: [{ startDate, endDate }],
     dimensions: [
       { name: 'pagePath' },
       { name: 'eventName' },
@@ -136,7 +108,7 @@ async function fetchGA4Analytics({
     ],
     metrics: [
       { name: 'sessions' },
-      { name: 'pageviews' },
+      { name: 'screenPageViews' },
       { name: 'eventCount' },
       { name: 'conversions' },
       { name: 'engagementRate' }
@@ -144,15 +116,12 @@ async function fetchGA4Analytics({
     dimensionFilter: {
       filter: {
         fieldName: 'hostName',
-        stringFilter: {
-          matchType: 'CONTAINS',
-          value: domain
-        }
+        stringFilter: { matchType: 'CONTAINS', value: domain }
       }
-    }
+    },
+    orderBys: [{ metric: { metricName: 'conversions' }, desc: true }],
+    limit: MAX_IMPORT_ROWS,
   };
-
-  console.log('Fetching GA4 data:', { apiUrl, requestBody });
 
   const response = await fetch(apiUrl, {
     method: 'POST',
@@ -163,111 +132,48 @@ async function fetchGA4Analytics({
     body: JSON.stringify(requestBody)
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error('GA4 API Error Response:', errorText);
-    throw new Error(`GA4 API error: ${response.status} ${response.statusText} - ${errorText}`);
-  }
-
+  if (!response.ok) throw await upstreamError(response, 'ga4-import runReport');
   return await response.json();
 }
 
-// Funktion för att få access token för GA4 API
+function base64url(input: string | ArrayBuffer): string {
+  const str = typeof input === 'string' ? input : String.fromCharCode(...new Uint8Array(input));
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
 async function getGA4AccessToken(): Promise<string> {
-  const serviceAccountKey = Deno.env.get('GA4_SERVICE_ACCOUNT_KEY');
-  
-  if (!serviceAccountKey) {
-    throw new Error('GA4_SERVICE_ACCOUNT_KEY not configured');
-  }
+  const serviceAccount = parseServiceAccount(Deno.env.get('GA4_SERVICE_ACCOUNT_KEY'));
 
   try {
-    
-    const serviceAccount = JSON.parse(serviceAccountKey);
-    console.log('Service account parsed successfully:', {
-      type: serviceAccount.type,
-      project_id: serviceAccount.project_id,
-      client_email: serviceAccount.client_email
-    });
-    
     const now = Math.floor(Date.now() / 1000);
-    
-    // Create JWT payload
-    const jwtPayload = {
+    const textToSign = `${base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${base64url(JSON.stringify({
       iss: serviceAccount.client_email,
       scope: 'https://www.googleapis.com/auth/analytics.readonly',
       aud: 'https://oauth2.googleapis.com/token',
       exp: now + 3600,
       iat: now
-    };
+    }))}`;
 
-    // Create JWT header
-    const jwtHeader = {
-      alg: 'RS256',
-      typ: 'JWT'
-    };
-
-    // Encode header and payload using base64url
-    const encoder = new TextEncoder();
-    const encodedHeader = btoa(JSON.stringify(jwtHeader))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '');
-    
-    const encodedPayload = btoa(JSON.stringify(jwtPayload))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '');
-
-    const textToSign = `${encodedHeader}.${encodedPayload}`;
-    
-    // Clean and format the private key
     let privateKeyPem = serviceAccount.private_key;
     if (!privateKeyPem.includes('-----BEGIN')) {
       privateKeyPem = `-----BEGIN PRIVATE KEY-----\n${privateKeyPem}\n-----END PRIVATE KEY-----`;
     }
-    
-    // Convert PEM to binary
     const pemContents = privateKeyPem
       .replace(/-----BEGIN PRIVATE KEY-----/, '')
       .replace(/-----END PRIVATE KEY-----/, '')
+      .replace(/\\n/g, '')
       .replace(/\s/g, '');
-    
     const keyData = Uint8Array.from(atob(pemContents), c => c.charCodeAt(0));
 
-    // Import private key
     const privateKey = await crypto.subtle.importKey(
-      'pkcs8',
-      keyData,
-      {
-        name: 'RSASSA-PKCS1-v1_5',
-        hash: 'SHA-256',
-      },
-      false,
-      ['sign']
+      'pkcs8', keyData, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'],
     );
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(textToSign));
+    const jwt = `${textToSign}.${base64url(signature)}`;
 
-    // Sign the JWT
-    const signature = await crypto.subtle.sign(
-      'RSASSA-PKCS1-v1_5',
-      privateKey,
-      encoder.encode(textToSign)
-    );
-
-    const encodedSignature = btoa(String.fromCharCode(...new Uint8Array(signature)))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '');
-
-    const jwt = `${textToSign}.${encodedSignature}`;
-
-    console.log('Created JWT for service account:', serviceAccount.client_email);
-
-    // Exchange JWT for access token
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
         assertion: jwt,
@@ -275,86 +181,105 @@ async function getGA4AccessToken(): Promise<string> {
     });
 
     if (!tokenResponse.ok) {
-      const errorText = await tokenResponse.text();
-      console.error('Token request failed:', errorText);
-      throw new Error(`Token request failed: ${tokenResponse.status} ${errorText}`);
+      await upstreamError(tokenResponse, 'ga4-import token');
+      throw new GA4Error('ga4_auth_failed', 502);
     }
-
     const tokenData = await tokenResponse.json();
-    console.log('Successfully obtained access token');
+    if (!tokenData?.access_token) throw new GA4Error('ga4_auth_failed', 502);
     return tokenData.access_token;
-    
   } catch (error) {
-    console.error('Error getting GA4 access token:', error);
-    throw new Error(`Failed to get GA4 access token: ${error.message}`);
+    if (error instanceof GA4Error) throw error;
+    console.error('[ga4-import] could not sign the service account token', (error as Error)?.name ?? 'Error');
+    throw new GA4Error('ga4_auth_failed', 502);
   }
 }
 
-// Funktion för att processera GA4 data och spara i vår databas
-async function processGA4Data(supabase: any, siteId: string, ga4Data: any) {
-  let sessionsImported = 0;
-  let eventsImported = 0;
-  let conversionsImported = 0;
+/** A stable UUID for one GA4 report row, so a repeated import of the same range finds the same id. */
+async function rowKey(parts: string[]): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('\u001f'))));
+  const b = digest.slice(0, 16);
+  b[6] = (b[6] & 0x0f) | 0x50; // version 5-style marker (name-based)
+  b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
+  const hex = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
-  // Processera varje rad från GA4
-  for (const row of ga4Data.rows || []) {
-    const dimensions = row.dimensionValues;
-    const metrics = row.metricValues;
+/**
+ * Stores GA4 conversions in conversion_events (event_type 'ga4_import'). Each GA4 row gets a
+ * deterministic session_id derived from site, range and the row's dimensions, so importing
+ * the same range again inserts nothing new (rows already present are skipped, and
+ * uq_conversion_events_dedup rejects any that slip through). Page views are not written:
+ * page_views rows need a real tracking session.
+ */
+async function processGA4Data(
+  supabase: any,
+  siteId: string,
+  range: { startDate: string; endDate: string },
+  ga4Data: any,
+) {
+  const rows: any[] = (ga4Data?.rows ?? []).slice(0, MAX_IMPORT_ROWS);
+  let sessions = 0;
+  let events = 0;
+  const candidates = new Map<string, Record<string, unknown>>();
 
-    const pagePath = dimensions[0].value;
-    const eventName = dimensions[1].value;
-    const sourceMedium = dimensions[2].value;
-    const deviceCategory = dimensions[3].value;
+  for (const row of rows) {
+    const dims: string[] = (row.dimensionValues ?? []).map((v: any) => String(v?.value ?? ''));
+    const metrics: string[] = (row.metricValues ?? []).map((v: any) => String(v?.value ?? '0'));
+    const [pagePath = '', eventName = '', sourceMedium = '', device = ''] = dims;
 
-    const sessions = parseInt(metrics[0].value) || 0;
-    const pageviews = parseInt(metrics[1].value) || 0;
-    const eventCount = parseInt(metrics[2].value) || 0;
-    const conversions = parseInt(metrics[3].value) || 0;
+    sessions += parseInt(metrics[0]) || 0;
+    events += parseInt(metrics[2]) || 0;
+    const conversions = parseFloat(metrics[3]) || 0;
 
-    // Spara som page views i vår databas
-    if (pageviews > 0) {
-      try {
-        await supabase
-          .from('page_views')
-          .insert({
-            site_id: siteId,
-            url: `https://example.com${pagePath}`, // Konstruera full URL
-            session_id: `ga4_${Date.now()}_${Math.random()}`,
-            title: `GA4 Import: ${pagePath}`,
-            time_on_page: 0, // GA4 ger inte denna data direkt
-            scroll_depth: 0,
-            exit_page: false
-          });
-        sessionsImported++;
-      } catch (error) {
-        console.warn('Error importing page view:', error);
-      }
+    if (conversions > 0 && eventName && eventName !== '(not set)') {
+      const sessionId = await rowKey(['ga4_import', siteId, range.startDate, range.endDate, pagePath, eventName, sourceMedium, device]);
+      candidates.set(sessionId, {
+        site_id: siteId,
+        event_type: 'ga4_import',
+        event_name: eventName.slice(0, 200),
+        event_value: conversions,
+        session_id: sessionId,
+      });
     }
+  }
 
-    // Spara conversions
-    if (conversions > 0 && eventName !== '(not set)') {
-      try {
-        await supabase
-          .from('conversion_events')
-          .insert({
-            site_id: siteId,
-            event_type: 'ga4_import',
-            event_name: eventName,
-            event_value: conversions,
-            session_id: `ga4_${Date.now()}_${Math.random()}`
-          });
-        conversionsImported++;
-      } catch (error) {
-        console.warn('Error importing conversion:', error);
-      }
+  const ids = [...candidates.keys()];
+  const existing = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase
+      .from('conversion_events')
+      .select('session_id')
+      .eq('site_id', siteId)
+      .eq('event_type', 'ga4_import')
+      .in('session_id', ids.slice(i, i + 200));
+    if (error) {
+      console.error('[ga4-import] existing-row lookup failed', error.code ?? '');
+      throw new GA4Error('internal_error', 500);
     }
+    for (const r of data ?? []) existing.add(r.session_id);
+  }
 
-    eventsImported += eventCount;
+  const toInsert = ids.filter(id => !existing.has(id)).map(id => candidates.get(id)!);
+  let inserted = 0;
+  let failed = 0;
+  for (let i = 0; i < toInsert.length; i += 200) {
+    const chunk = toInsert.slice(i, i + 200);
+    const { error } = await supabase.from('conversion_events').insert(chunk);
+    if (error) {
+      failed += chunk.length;
+      console.error('[ga4-import] conversion insert failed', error.code ?? '');
+    } else {
+      inserted += chunk.length;
+    }
   }
 
   return {
-    sessions: sessionsImported,
-    events: eventsImported,
-    conversions: conversionsImported
+    rows: rows.length,
+    truncated: rows.length >= MAX_IMPORT_ROWS,
+    sessions,
+    events,
+    conversions: inserted,
+    conversionsAlreadyImported: existing.size,
+    conversionsFailed: failed,
   };
 }

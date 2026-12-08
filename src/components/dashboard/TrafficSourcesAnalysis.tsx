@@ -6,6 +6,7 @@ import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Search, ExternalLink, Users, MousePointer, Mail, Share, TrendingUp, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { ga4ErrorCode } from '@/lib/ga4Errors';
 import { useToast } from '@/hooks/use-toast';
 import { useFilterParams } from '@/hooks/useFilterParams';
 
@@ -281,10 +282,10 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
       if (stale()) return;
 
       if (gaError || gaData?.error) {
-        console.error('GA API error:', gaError || gaData?.error);
         // Inform user and fallback to tracking data if GA fails
-        const details = (gaError?.message || gaData?.details || '').toString();
-        const isPermIssue = details.includes('PERMISSION_DENIED');
+        const code = await ga4ErrorCode(gaError, gaData);
+        if (stale()) return;
+        const isPermIssue = code === 'ga4_permission_denied';
         setUsingFallback(true);
         toast({
           title: isPermIssue ? 'Missing GA4 permission' : 'Could not fetch GA4 data',

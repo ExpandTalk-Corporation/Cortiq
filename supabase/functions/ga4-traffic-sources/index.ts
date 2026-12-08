@@ -1,5 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import {
+  GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
+} from '../_shared/ga4-guard.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -18,7 +21,7 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
-    const authHeader = req.headers.get('Authorization')!;
+    const authHeader = req.headers.get('Authorization') ?? '';
     const token = authHeader.replace('Bearer ', '');
     const { data: user } = await supabaseClient.auth.getUser(token);
     
@@ -26,9 +29,15 @@ serve(async (req) => {
       return new Response('Unauthorized', { status: 401, headers: corsHeaders });
     }
 
-    const { siteId, startDate, endDate }: { siteId: string; startDate: string; endDate: string } = await req.json();
-
-    console.log('Fetching traffic sources for site:', siteId, 'from', startDate, 'to', endDate);
+    let body: { siteId?: string; startDate?: unknown; endDate?: unknown };
+    try { body = await req.json(); } catch { throw new GA4Error('invalid_request', 400); }
+    const { siteId } = body ?? {};
+    if (!siteId) throw new GA4Error('invalid_request', 400);
+    // Older clients sent full ISO timestamps; keep accepting them by their date part.
+    const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) ? v.slice(0, 10) : v);
+    const range = ga4Range(day(body.startDate), day(body.endDate));
+    if (!range) throw new GA4Error('invalid_date_range', 400);
+    const { startDate, endDate } = range;
 
     // Get site with GA Property ID
     const { data: site, error: siteError } = await supabaseClient
@@ -38,51 +47,23 @@ serve(async (req) => {
       .single();
 
     if (siteError || !site) {
-      console.error('Site lookup error:', siteError);
-      return new Response(JSON.stringify({ error: 'Site not found', siteId, userId: user.user.id }), {
-        status: 404,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      console.error('[ga4-traffic-sources] site lookup failed', siteError?.code ?? '');
+      throw new GA4Error('site_not_found', 404);
     }
 
-    console.log('Found site:', site.site_name, 'GA Property ID:', site.ga_property_id);
-
-    if (site.user_id !== user.user.id) {
-      return new Response(JSON.stringify({ error: 'Access denied' }), {
-        status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    if (site.user_id !== user.user.id) throw new GA4Error('forbidden', 403);
 
     if (!site.ga_property_id) {
-      return new Response(JSON.stringify({ 
-        error: 'GA Property ID not configured for this site',
-        needsConfiguration: true 
-      }), {
+      return new Response(JSON.stringify(ga4ErrorBody('ga4_not_configured', { needsConfiguration: true })), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    // Hämta Google service account key
-    const serviceAccountKey = Deno.env.get('GA4_SERVICE_ACCOUNT_KEY');
-    if (!serviceAccountKey) {
-      console.error('GA4 service account key not found');
-      return new Response(
-        JSON.stringify({ error: 'GA4 service account key not configured' }), 
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Få access token
-    const accessToken = await getGoogleAccessToken(serviceAccountKey);
-    
-    
-    // Format dates correctly for GA4 API (YYYY-MM-DD)
-    const formattedStartDate = new Date(startDate).toISOString().split('T')[0];
-    const formattedEndDate = new Date(endDate).toISOString().split('T')[0];
-    
-    console.log('Formatted dates - Start:', formattedStartDate, 'End:', formattedEndDate);
+    // Access token (the service account key is never echoed in an error)
+    const accessToken = await getGoogleAccessToken(Deno.env.get('GA4_SERVICE_ACCOUNT_KEY'));
+    const formattedStartDate = startDate;
+    const formattedEndDate = endDate;
 
     // GA4 API request med sessionDefaultChannelGroup för bättre kategorisering
     const reportRequest = {
@@ -110,7 +91,6 @@ serve(async (req) => {
     };
 
     console.log('Making GA4 API request for property:', site.ga_property_id);
-    console.log('Request payload:', JSON.stringify(reportRequest, null, 2));
 
     const ga4Response = await fetch(
       `https://analyticsdata.googleapis.com/v1beta/properties/${site.ga_property_id}:runReport`,
@@ -124,17 +104,7 @@ serve(async (req) => {
       }
     );
 
-    if (!ga4Response.ok) {
-      const errorText = await ga4Response.text();
-      console.error('GA4 API error:', ga4Response.status, errorText);
-      return new Response(JSON.stringify({ 
-        error: 'Failed to fetch data from Google Analytics',
-        details: errorText
-      }), {
-        status: ga4Response.status,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    if (!ga4Response.ok) throw await upstreamError(ga4Response, 'ga4-traffic-sources runReport');
 
     const ga4Data = await ga4Response.json();
     console.log('GA4 API response received');
@@ -275,7 +245,6 @@ serve(async (req) => {
         totalRows: ga4Data.rows?.length || 0,
         propertyId: site.ga_property_id,
         dateRange: `${startDate} to ${endDate}`,
-        originalGA4Data: ga4Data,
         processedSources: trafficSources.length,
         categorizedSourcesCount: categorizedSources.length
       }
@@ -284,16 +253,16 @@ serve(async (req) => {
     });
 
   } catch (error) {
-    console.error('Error in ga4-traffic-sources function:', error);
-    return new Response(JSON.stringify({ error: error.message }), {
-      status: 500,
+    const { code, status } = toClientError(error, 'ga4-traffic-sources');
+    return new Response(JSON.stringify(ga4ErrorBody(code)), {
+      status,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
 });
 
-async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> {
-  const key = JSON.parse(serviceAccountKey);
+async function getGoogleAccessToken(serviceAccountKey: string | undefined): Promise<string> {
+  const key = parseServiceAccount(serviceAccountKey);
   
   const now = Math.floor(Date.now() / 1000);
   const payload = {
@@ -316,7 +285,12 @@ async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> 
     }),
   });
 
+  if (!response.ok) {
+    await upstreamError(response, 'ga4-traffic-sources token');
+    throw new GA4Error('ga4_auth_failed', 502);
+  }
   const data = await response.json();
+  if (!data?.access_token) throw new GA4Error('ga4_auth_failed', 502);
   return data.access_token;
 }
 
