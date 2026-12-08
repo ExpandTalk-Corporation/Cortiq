@@ -34,7 +34,9 @@ test('invalid key → 401 with the generic message', async () => {
   const d = db({ valid: false }); const h = await serve(d);
   const res = await h(req(rpc('tools/list')));
   assert.equal(res.status, 401);
-  assert.equal((await res.json()).error.code, -32001);
+  const body = await res.json();
+  assert.equal(body.error.code, -32001);
+  assert.ok(body.error.message.includes('Settings → Agent API (MCP)'), 'tells the caller where to create a key');
 });
 
 test('site not in MCP_SITE_ALLOWLIST → 403 not_enabled', async () => {
@@ -218,7 +220,9 @@ test('a non-POST method is invalid_request', async () => {
   const d = db(); const h = await serve(d);
   const res = await h(new Request('https://x.test/functions/v1/mcp-server', { method: 'GET', headers: { authorization: `Bearer ${KEY}` } }));
   assert.equal(res.status, 400);
-  assert.equal((await res.json()).error.data.code, 'invalid_request');
+  const body = await res.json();
+  assert.equal(body.error.data.code, 'invalid_request');
+  assert.ok(body.error.message.includes('POST') && body.error.message.includes('Settings → Agent API (MCP)'), 'a browser visit explains the endpoint and the key');
 });
 
 // M2 (runbook step 10): no call is free, and over the limit nothing but the one audit row per hour is written.

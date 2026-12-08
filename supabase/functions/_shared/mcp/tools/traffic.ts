@@ -26,6 +26,21 @@ export const cortiq_sessions_summary: ToolHandler = async (ctx, input) => {
   };
 };
 
+const DAY_MS = 86_400_000;
+const MAX_FILLED_DAYS = 400;
+
+// Every UTC day in [since, until), so a day without sessions shows as 0 instead of missing. Only the last
+// MAX_FILLED_DAYS of a longer window are filled (days with data always show), which keeps the answer small.
+function dayRange(since: string, until: string, byDay: Map<string, number>): string[] {
+  const start = Date.parse(`${since.substring(0, 10)}T00:00:00Z`);
+  const end = Date.parse(until.length === 10 ? `${until}T00:00:00Z` : until);
+  const days = new Set(byDay.keys());
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return [...days].sort();
+  const from = Math.max(start, end - MAX_FILLED_DAYS * DAY_MS);
+  for (let t = from; t < end; t += DAY_MS) days.add(new Date(t).toISOString().substring(0, 10));
+  return [...days].sort();
+}
+
 export const cortiq_daily_visitors: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'session_id, started_at').gte('started_at', since).lt('started_at', until), MAX_ROWS);
@@ -36,9 +51,7 @@ export const cortiq_daily_visitors: ToolHandler = async (ctx, input) => {
     byDay.set(day, (byDay.get(day) ?? 0) + 1);
   }
   return {
-    daily_visitors: [...byDay.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([date, count]) => ({ date, sessions: count })),
+    daily_visitors: dayRange(since, until, byDay).map((date) => ({ date, sessions: byDay.get(date) ?? 0 })),
     window: { since, until },
   };
 };

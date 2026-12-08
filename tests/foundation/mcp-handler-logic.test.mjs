@@ -52,3 +52,29 @@ test('cortiq_top_entry_pages defaults a missing page_views to 1 (bounce), not Na
   assert.equal(out.entry_pages[0].bounces, 1, 'a session with no recorded page_views must default to a bounce, not be dropped by a NaN comparison');
   assert.equal(out.entry_pages[0].bounce_rate_pct, 100);
 });
+
+test('cortiq_daily_visitors shows a day without sessions as 0', async () => {
+  const rows = [
+    { session_id: 'a', started_at: '2026-12-04T22:06:00Z' },
+    { session_id: 'b', started_at: '2026-12-06T09:32:00Z' },
+    { session_id: 'c', started_at: '2026-12-06T10:00:00Z' },
+  ];
+  const { client } = mockDatabase((op) => ({ data: op.table === 'tracking_sessions' ? rows : [], error: null }));
+  const db = scopedDb(client, 's1', ['tracking_sessions']);
+  const out = await HANDLERS.cortiq_daily_visitors({ db, siteId: 's1', now: new Date() }, { since: '2026-12-03', until: '2026-12-07' });
+  assert.deepEqual(out.daily_visitors, [
+    { date: '2026-12-03', sessions: 0 },
+    { date: '2026-12-04', sessions: 1 },
+    { date: '2026-12-05', sessions: 0 },
+    { date: '2026-12-06', sessions: 2 },
+  ], 'until is exclusive, so 2026-12-07 is not listed');
+});
+
+test('cortiq_daily_visitors fills at most the last 400 days of a long window', async () => {
+  const { client } = mockDatabase(() => ({ data: [{ session_id: 'a', started_at: '2020-06-01T12:00:00Z' }], error: null }));
+  const db = scopedDb(client, 's1', ['tracking_sessions']);
+  const out = await HANDLERS.cortiq_daily_visitors({ db, siteId: 's1', now: new Date() }, { since: '2020-01-01', until: '2026-12-08' });
+  assert.equal(out.daily_visitors.length, 401, '400 filled days plus the one older day with data');
+  assert.deepEqual(out.daily_visitors[0], { date: '2020-06-01', sessions: 1 });
+  assert.equal(out.daily_visitors.at(-1).date, '2026-12-07');
+});
