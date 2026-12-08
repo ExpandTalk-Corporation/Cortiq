@@ -50,6 +50,40 @@ stripping, PGlite (`@electric-sql/pglite`) for grant tests, Supabase CLI 3.5.0 +
     `sentrisk-api` keeps working unchanged against `validate_api_key` v2 (extra column only).
 11. Commit after each task (`git add <listed files>`; never `git add -A`). Never commit `.env`, keys or `supabase/.temp`.
 
+## Deviations from spec
+
+This plan intentionally differs from `docs/superpowers/specs/2026-12-06-mcp-architecture-design.md` in the points
+below. Each is equal to or stricter than the spec; the spec text will be caught up separately.
+
+- **G3 (§5.2):** the spec sets `search_path = ''` on `validate_api_key` and `log_api_usage`; this plan sets
+  `search_path = public, pg_temp` on `log_api_usage` (Task 4). Both block search-path hijacking; `public, pg_temp`
+  is what the function actually needs to resolve its own tables without schema-qualifying every reference.
+- **G4 (§5.4):** the spec has the owner-facing read RPC as `SECURITY INVOKER`; this plan makes
+  `get_mcp_recent_calls` (Task 6) `SECURITY DEFINER` with an explicit `auth.uid()` owner check, because the table
+  it reads (`mcp_tool_calls`) is service-role-only with no policies — `INVOKER` could not read it at all.
+- **G5 (§5.4):** the spec's outcome set is `ok|denied_permission|denied_site|rate_limited|error`; this plan adds
+  `rate_limit_unavailable` and `invalid_input` (Task 6's CHECK, Task 7's `ErrorCode`) so a fail-closed infra error
+  and a caller input error stay distinguishable from a real denial in the audit trail.
+- **G6 (§5.1):** the spec's `ToolDef` carries `status` including `disabled` and the handler itself; this plan's
+  `ToolMeta` (Task 7) has no `disabled` status (an unlisted tool is simply absent from `CATALOG`) and keeps handlers
+  in `registry.ts`, not in the metadata, so `scripts/gen-mcp-docs.mjs` can import `catalog.ts` without pulling in
+  every handler's dependencies.
+- **G7 (§5.2):** the spec's `Principal` is `{kind, id, siteIds, permissions, rateLimit: {perHour}}` with
+  `authenticate(req)`; this plan's `Principal` (Task 7/8) is `{keyId, primarySiteId, siteIds, permissions,
+  rateLimit, expiresAt}` with `authenticate(req, client, now?)`, matching what `validate_api_key` v2 actually
+  returns and allowing a fixed `now` in tests.
+- **G8 (§5.6):** the spec's static rule rejects `.rpc(` calls without a `p_site_id` argument; this plan's static
+  isolation test (Task 9 Step 6) bans `.rpc(` in tool handlers entirely — handlers reach data only through
+  `ScopedDb`, which never calls `.rpc(`.
+- **G9 (§10):** the spec's pipeline order (authenticate → authorize → rate → handler → audit) does not mention
+  input validation; this plan's fixed order (Task 10) is **authenticate → authorize → consumeRateLimit →
+  validateInput → handler → audit** — the rate-limit cost is charged before the input is validated, so a
+  malformed call still consumes the caller's budget (Task 10 Step 1 test "invalid input is charged and audited").
+  This is deliberate: cost is a function of the tool called, not of whether its arguments happen to be well-formed.
+- **G10 (§12 Q2):** the spec leaves SQL-tool pricing (the `25¢` figure) an open question; Task 13 removes that
+  cost text from the dashboard because `cortiq_execute_query` itself is removed in this plan (Plan 3 territory),
+  not because a pricing decision was made.
+
 ## Review Focus
 
 - Can any tool handler read a row of another site? (scoped-db, static isolation test, E2E cross-site test)
@@ -72,6 +106,7 @@ stripping, PGlite (`@electric-sql/pglite`) for grant tests, Supabase CLI 3.5.0 +
 | `tests/mcp-e2e/*.test.mjs` | new | E2E against local `functions serve` |
 | `.github/workflows/mcp-local-stack.yml` | new | CI: local stack + pgTAP + E2E |
 | `tests/foundation/edge-harness.mjs` | modify | Add lt/lte/like/ilike/range/neq/is to `mockDatabase` |
+| `supabase/.env.mcp-test` | new | Local-only `MCP_SITE_ALLOWLIST` (synthetic site ids) for the fail-closed server |
 | `supabase/migrations/20261224000001_api_key_v2.sql` | new | validate_api_key v2, log_api_usage search_path, permission CHECK |
 | `supabase/migrations/20261224000002_mcp_rate_buckets.sql` | new | Atomic per-key buckets |
 | `supabase/migrations/20261224000003_mcp_tool_calls.sql` | new | Audit table, owner RPC, retention cron |
@@ -96,16 +131,21 @@ stripping, PGlite (`@electric-sql/pglite`) for grant tests, Supabase CLI 3.5.0 +
 - Create: `scripts/mcp-test/inventory-grants.sql`, `scripts/mcp-test/apply-fixtures.sh`
 - Create: `tests/mcp-e2e/fixtures.mjs`, `tests/mcp-e2e/env.mjs`
 - Create: `.github/workflows/mcp-local-stack.yml`
+- Create: `supabase/.env.mcp-test`
 - Modify: `package.json` (script `test:mcp-e2e`)
+- Modify: `.github/workflows/foundation-tests.yml` (pin Node to 24 — see Step 6)
 
-**Interfaces:** `tests/mcp-e2e/env.mjs` exports `E2E` (`{ apiUrl, serviceKey, dbUrl } | null`) and
-`mcpCall(key, body)`; `fixtures.mjs` exports `KEYS` (plaintext synthetic keys) and `SITES` (fixed uuids).
+**Interfaces:** `tests/mcp-e2e/env.mjs` exports `E2E` (`{ apiUrl, serviceKey, dbUrl } | null`), `SKIP_REASON` (the
+shared skip-reason string constant), `skip` (`SKIP_REASON`, or `false` when `E2E` is set), `mcpCall(key, body)`,
+`call(key, name, args, id)` and `sql(query)`;
+`fixtures.mjs` exports `KEYS` (plaintext synthetic keys), `KEY_IDS` (their uuids), `SITES` (fixed uuids) and
+`POISON` (the leak markers).
 
 - [ ] **Step 1: Gate — does the migration history replay from zero?**
 
 Run (Docker running):
 ```bash
-supabase start -x studio,imgproxy,logflare,vector,edge-runtime
+supabase start -x studio,imgproxy,logflare,vector
 ```
 Expected: `Started supabase local development setup.` If a historic migration fails, **stop and ask Daniel** with the
 failing file name and error — do not edit historic migrations (Global Constraint 8). Then record the PG major:
@@ -179,7 +219,9 @@ CREATE OR REPLACE FUNCTION public.ext_app_1_helper() RETURNS integer LANGUAGE sq
 ```sql
 -- Synthetic data only. Owners A and B; sites A1, A2 (owner A) and B1 (owner B). Keys are sha256 of the plaintexts in
 -- tests/mcp-e2e/fixtures.mjs. Poison markers must never appear in tool output: sess-SECRET, TEXT-SECRET, email=,
--- #frag, x%40y.z, 123456, MARKER-B (B's data must never appear for A's keys).
+-- #FRAG-SECRET, x%40y.z, ORDER-123456, MARKER-B (B's data must never appear for A's keys). The fragment and order
+-- markers are deliberately distinctive (not bare 'frag'/'123456') so legitimate prose — e.g. "query strings or
+-- fragments" in cortiq_describe_schema's own output — can never collide with them.
 INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
 VALUES ('00000000-0000-4000-a000-00000000000a', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'owner-a@example.test', '', now(), now()),
        ('00000000-0000-4000-a000-00000000000b', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'owner-b@example.test', '', now(), now())
@@ -211,18 +253,18 @@ INSERT INTO public.tracking_sessions (session_id, site_id)
 SELECT s || '-sess-SECRET', site::uuid FROM (VALUES ('a1', '00000000-0000-4000-b000-0000000000a1'), ('a2', '00000000-0000-4000-b000-0000000000a2'), ('b1', '00000000-0000-4000-b000-0000000000b1')) v(s, site);
 INSERT INTO public.page_views (session_id, site_id, url)
 SELECT s || '-sess-SECRET', site::uuid, u FROM (VALUES
-  ('a1', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/pricing?email=x%40y.z#frag'),
-  ('a1', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/orders/123456'),
+  ('a1', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/pricing?email=x%40y.z#FRAG-SECRET'),
+  ('a1', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/orders/ORDER-123456'),
   ('a2', '00000000-0000-4000-b000-0000000000a2', 'https://a2.example.test/a2-only'),
   ('b1', '00000000-0000-4000-b000-0000000000b1', 'https://b1.example.test/MARKER-B')) v(s, site, u);
 INSERT INTO public.ai_bot_traffic (bot_type, site_id, url)
-VALUES ('GPTBot', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/docs?token=abc#frag'),
+VALUES ('GPTBot', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/docs?token=abc#FRAG-SECRET'),
        ('GPTBot', '00000000-0000-4000-b000-0000000000b1', 'https://b1.example.test/MARKER-B');
 INSERT INTO public.ai_search_traffic (ai_platform, session_id, site_id, url)
 VALUES ('chatgpt', 'a1-sess-SECRET', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/guide?email=x%40y.z'),
        ('chatgpt', 'b1-sess-SECRET', '00000000-0000-4000-b000-0000000000b1', 'https://b1.example.test/MARKER-B');
 INSERT INTO public.link_click_counts (site_id, page_path, link_kind, link_key, link_label, device_type, day, click_count)
-VALUES ('00000000-0000-4000-b000-0000000000a1', '/pricing', 'link', 'partner.example.test/offer/123456', 'TEXT-SECRET', 'desktop', current_date, 4),
+VALUES ('00000000-0000-4000-b000-0000000000a1', '/pricing', 'link', 'partner.example.test/offer/ORDER-123456', 'TEXT-SECRET', 'desktop', current_date, 4),
        ('00000000-0000-4000-b000-0000000000a1', '/pricing', 'button', 'TEXT-SECRET', 'TEXT-SECRET', 'desktop', current_date, 9),
        ('00000000-0000-4000-b000-0000000000b1', '/', 'link', 'MARKER-B.example.test/x', 'MARKER-B', 'desktop', current_date, 7);
 ```
@@ -244,7 +286,13 @@ export const KEY_IDS = { A1_LIMIT5: '00000000-0000-4000-c000-000000000006', A1_E
 export const SITES = {
   A1: '00000000-0000-4000-b000-0000000000a1', A2: '00000000-0000-4000-b000-0000000000a2', B1: '00000000-0000-4000-b000-0000000000b1',
 };
-export const POISON = ['sess-SECRET', 'TEXT-SECRET', 'email=', 'frag', 'x%40y.z', '123456', 'MARKER-B'];
+export const POISON = ['sess-SECRET', 'TEXT-SECRET', 'email=', 'FRAG-SECRET', 'x%40y.z', 'ORDER-123456', 'MARKER-B'];
+```
+
+`supabase/.env.mcp-test` (synthetic site ids only, matching `SITES` above — the rewritten server fails closed
+without an allowlist, so local `functions serve` and CI both need this file):
+```
+MCP_SITE_ALLOWLIST=00000000-0000-4000-b000-0000000000a1,00000000-0000-4000-b000-0000000000a2,00000000-0000-4000-b000-0000000000b1
 ```
 
 `tests/mcp-e2e/env.mjs`:
@@ -253,7 +301,9 @@ export const POISON = ['sess-SECRET', 'TEXT-SECRET', 'email=', 'frag', 'x%40y.z'
 import { execFileSync } from 'node:child_process';
 const apiUrl = process.env.MCP_E2E_API_URL;
 export const E2E = apiUrl ? { apiUrl, serviceKey: process.env.MCP_E2E_SERVICE_KEY, dbUrl: process.env.MCP_E2E_DB_URL } : null;
-export const skip = E2E ? false : 'local stack not running (set MCP_E2E_API_URL)';
+// Exported so Task 14's no-todo test can allow exactly this skip reason, instead of a hardcoded string that drifts.
+export const SKIP_REASON = 'local stack not running (set MCP_E2E_API_URL)';
+export const skip = E2E ? false : SKIP_REASON;
 
 export async function mcpCall(key, body, fn = 'mcp-server') {
   const res = await fetch(`${E2E.apiUrl}/functions/v1/${fn}`, {
@@ -303,7 +353,7 @@ on:
     paths: ['supabase/**', 'tests/mcp-e2e/**', 'scripts/mcp-test/**', '.github/workflows/mcp-local-stack.yml']
   push:
     branches: [main]
-    paths: ['supabase/**', 'tests/mcp-e2e/**']
+    paths: ['supabase/**', 'tests/mcp-e2e/**', 'scripts/mcp-test/**', '.github/workflows/mcp-local-stack.yml']
 permissions:
   contents: read
 jobs:
@@ -313,7 +363,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 24, cache: npm }
       - run: npm ci
       - uses: supabase/setup-cli@v1
         with: { version: 3.5.0 }
@@ -325,7 +375,7 @@ jobs:
       - run: supabase test db
       - name: Serve functions
         run: |
-          supabase functions serve --no-verify-jwt > /tmp/functions.log 2>&1 &
+          supabase functions serve --no-verify-jwt --env-file supabase/.env.mcp-test > /tmp/functions.log 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null "$API_URL/functions/v1/mcp-server" && break; sleep 2; done
       - run: npm run test:mcp-e2e
         env:
@@ -337,6 +387,14 @@ jobs:
 ```
 No secrets are needed: everything runs against the ephemeral local stack.
 
+The tech stack uses Node 24 `node --test` type stripping (Global Constraint — see Task 11's harness and Task 1's own
+`test:mcp-e2e` script); the pre-existing `.github/workflows/foundation-tests.yml` still pins `node-version: '22'`
+(line 19). Bump it to `24` in this step too, so both workflows run the same Node major:
+```diff
+-          node-version: '22'
++          node-version: '24'
+```
+
 - [ ] **Step 7: Run locally and commit**
 
 ```bash
@@ -344,7 +402,7 @@ bash scripts/mcp-test/apply-fixtures.sh
 ```
 Expected: `fixtures applied`.
 ```bash
-git add supabase/tests/fixtures scripts/mcp-test tests/mcp-e2e/fixtures.mjs tests/mcp-e2e/env.mjs .github/workflows/mcp-local-stack.yml package.json
+git add supabase/tests/fixtures scripts/mcp-test tests/mcp-e2e/fixtures.mjs tests/mcp-e2e/env.mjs supabase/.env.mcp-test .github/workflows/mcp-local-stack.yml .github/workflows/foundation-tests.yml package.json
 git commit -m "test(mcp): local Supabase stack, aliased other-apps grants, synthetic fixtures, CI job"
 ```
 
@@ -394,7 +452,20 @@ import assert from 'node:assert/strict';
 import { skip, call, mcpCall } from './env.mjs';
 import { KEYS, POISON } from './fixtures.mjs';
 
-const ALL_TOOLS_ARGS = { since: '2000-01-01', limit: 50 };
+// Built per tool from its own inputSchema (not one fixed arg set): a schema's `required` list differs per tool
+// (e.g. only cortiq_heatmap_grid needs `url`), and sending the wrong args would make a call return invalid_input —
+// which would make every leak assertion below pass vacuously instead of actually checking the output.
+function argsFor(tool) {
+  const props = tool.inputSchema?.properties ?? {};
+  const required = new Set(tool.inputSchema?.required ?? []);
+  if (tool.name === 'cortiq_heatmap_grid') required.add('url'); // today's server checks this at runtime, not in the schema
+  const args = { since: '2000-01-01', limit: 50 };
+  for (const key of required) {
+    if (key in args) continue;
+    args[key] = props[key]?.type === 'string' ? '/pricing' : 1;
+  }
+  return args;
+}
 
 test('tools/list answers for a valid key', { skip }, async () => {
   const r = await mcpCall(KEYS.A1_READ, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
@@ -405,8 +476,8 @@ test('tools/list answers for a valid key', { skip }, async () => {
 test("A1's key never sees B1 data in any tool", { skip }, async () => {
   const list = await mcpCall(KEYS.A1_READ, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
   for (const t of list.json.result.tools) {
-    const args = t.name === 'cortiq_heatmap_grid' ? { ...ALL_TOOLS_ARGS, url: '/pricing' } : ALL_TOOLS_ARGS;
-    const r = await call(KEYS.A1_READ, t.name, args);
+    const r = await call(KEYS.A1_READ, t.name, argsFor(t));
+    assert.ok(r.json?.result, `${t.name} did not return a result — args rejected? ${r.text.slice(0, 200)}`);
     assert.ok(!r.text.includes('MARKER-B'), `${t.name} leaked site B`);
     assert.ok(!r.text.includes('a2-only'), `${t.name} leaked site A2`);
   }
@@ -415,7 +486,8 @@ test("A1's key never sees B1 data in any tool", { skip }, async () => {
 test('no tool output contains poison markers', { skip, todo: 'Task 9: urlPath + link_click_counts + describe_schema' }, async () => {
   const list = await mcpCall(KEYS.A1_READ, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
   for (const t of list.json.result.tools) {
-    const r = await call(KEYS.A1_READ, t.name, t.name === 'cortiq_heatmap_grid' ? { url: '/pricing' } : ALL_TOOLS_ARGS);
+    const r = await call(KEYS.A1_READ, t.name, argsFor(t));
+    assert.ok(r.json?.result, `${t.name} did not return a result — args rejected? ${r.text.slice(0, 200)}`);
     for (const p of POISON) assert.ok(!r.text.includes(p), `${t.name} output contains ${p}`);
   }
 });
@@ -460,7 +532,7 @@ test('internal errors do not leak messages', { skip, todo: 'Task 10: generic too
 - [ ] **Step 3: Run**
 
 ```bash
-supabase functions serve --no-verify-jwt   # separate terminal
+supabase functions serve --no-verify-jwt --env-file supabase/.env.mcp-test   # separate terminal
 supabase test db
 MCP_E2E_API_URL=http://127.0.0.1:54321 MCP_E2E_DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')" npm run test:mcp-e2e
 ```
@@ -483,9 +555,14 @@ git commit -m "test(mcp): baseline isolation/auth suites against current server,
 - Modify: `tests/foundation/edge-harness.mjs` (`mockDatabase`)
 - Create: `tests/foundation/edge-harness-mock.test.mjs`
 
-**Interfaces:** `operation.filters` keeps recording `eq` only (unchanged for existing tests). New:
-`operation.conditions` — array of `{ op, column, value }` for every filter call including `eq`; `operation.range` —
-`[from, to]`. `lt/lte/gte/like/ilike/neq/is/in/not/or` return the builder.
+**Interfaces:** `operation.filters` keeps recording `eq` as an array of `[column, value]` pairs (unchanged shape —
+existing foundation tests read it that way). New: `operation.conditions` — array of `{ op, column, value }` for
+every filter call including `eq`; `operation.range` — `[from, to]`. `lt/lte/gte/like/ilike/neq/is/in` return the
+builder (`not`/`or` already exist in the harness as no-ops — nothing new there). When `mockDatabase(resolve)` is
+called with no explicit second (`rpc`) argument, `client.rpc(name, args)` now also goes through `resolve` — it
+calls `resolve({ rpc: name, args, type: 'rpc' })` and records the call, the same way a `.from()` operation does;
+passing an explicit `rpc` function to `mockDatabase` keeps today's behaviour (that function answers directly and
+nothing is recorded).
 
 - [ ] **Step 1: Failing test**
 
@@ -497,13 +574,31 @@ import { mockDatabase } from './edge-harness.mjs';
 
 test('mockDatabase records every filter kind and range', async () => {
   const ops = [];
-  const db = mockDatabase((op) => { ops.push(op); return { data: [], error: null }; });
-  await db.from('t').select('a').eq('site_id', 's1').lt('x', 5).lte('y', 6).gte('z', 1)
+  const { client } = mockDatabase((op) => { ops.push(op); return { data: [], error: null }; });
+  await client.from('t').select('a').eq('site_id', 's1').lt('x', 5).lte('y', 6).gte('z', 1)
     .like('url', '/p%').ilike('u', '%a%').neq('k', 'v').is('d', null).in('id', [1]).range(0, 999);
   const op = ops[0];
-  assert.deepEqual(op.filters, { site_id: 's1' });
+  assert.deepEqual(Object.fromEntries(op.filters), { site_id: 's1' });
   assert.deepEqual(op.conditions.map((c) => c.op), ['eq', 'lt', 'lte', 'gte', 'like', 'ilike', 'neq', 'is', 'in']);
   assert.deepEqual(op.range, [0, 999]);
+});
+
+test('rpc with no explicit mockDatabase resolver routes through resolve and is recorded', async () => {
+  const ops = [];
+  const { client, calls } = mockDatabase((op) => { ops.push(op); return { data: 'ok', error: null }; });
+  const res = await client.rpc('my_fn', { a: 1 });
+  assert.deepEqual(res, { data: 'ok', error: null });
+  assert.deepEqual(ops, [{ rpc: 'my_fn', args: { a: 1 }, type: 'rpc' }]);
+  assert.deepEqual(calls, ops);
+});
+
+test('an explicit mockDatabase rpc argument is used directly and not recorded', async () => {
+  const { client, calls } = mockDatabase(
+    () => { throw new Error('resolve should not be called for rpc here'); },
+    async () => ({ data: true, error: null }),
+  );
+  assert.deepEqual(await client.rpc('other_fn', {}), { data: true, error: null });
+  assert.deepEqual(calls, []);
 });
 ```
 
@@ -511,11 +606,13 @@ Run: `node --test tests/foundation/edge-harness-mock.test.mjs` → FAIL (`lt is 
 
 - [ ] **Step 2: Implement**
 
-In `mockDatabase`'s builder, keep every existing method and change/add (inside the object that has `eq`):
+In `mockDatabase`'s builder, keep every existing method and change/add (inside the object that has `eq`, using the
+closure variable `operation` — not `this.operation`; every existing method in the harness closes over `operation`
+and returns the closure variable `query`, never `this`):
 ```js
     conditions: [],
-    _cond(op, column, value) { this.operation.conditions.push({ op, column, value }); return this; },
-    eq(column, value) { this.operation.filters[column] = value; return this._cond('eq', column, value); },
+    _cond(op, column, value) { operation.conditions.push({ op, column, value }); return query; },
+    eq(column, value) { operation.filters.push([column, value]); return this._cond('eq', column, value); },
     neq(column, value) { return this._cond('neq', column, value); },
     lt(column, value) { return this._cond('lt', column, value); },
     lte(column, value) { return this._cond('lte', column, value); },
@@ -524,10 +621,18 @@ In `mockDatabase`'s builder, keep every existing method and change/add (inside t
     ilike(column, value) { return this._cond('ilike', column, value); },
     is(column, value) { return this._cond('is', column, value); },
     in(column, values) { return this._cond('in', column, values); },
-    range(from, to) { this.operation.range = [from, to]; return this; },
+    range(from, to) { operation.range = [from, to]; return query; },
 ```
-and initialise `operation` with `conditions: []`. Adapt the names to the existing builder shape (the operation object
-is created in `from(table)`); do not change `then`, `single`, `maybeSingle` or how `resolve(operation)` is called.
+and initialise `operation` with `conditions: []`. `operation.filters` stays an array of `[column, value]` pairs —
+keep pushing pairs, do not turn it into an object, or the ~28 existing foundation tests that read `op.filters` as
+pairs (`.find(([k]) => …)`, `.some(([k, v]) => …)`) break. Adapt the names to the existing builder shape (the
+operation object is created in `from(table)`); do not change `then`, `single`, `maybeSingle` or how
+`resolve(operation)` is called.
+
+Also change `mockDatabase`'s `rpc` default: today's default `rpc = async () => ({ data: true, error: null })` never
+touches `resolve` or `calls`. Keep that behaviour when the caller passes an explicit `rpc` argument, but when no
+`rpc` argument is given, make the default `rpc(name, args)` call `resolve({ rpc: name, args, type: 'rpc' })`, push
+that object to `calls`, and return its result — mirroring how `then()` already does this for table operations.
 
 - [ ] **Step 3: Verify nothing regressed**
 
@@ -870,11 +975,16 @@ END $$;
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 BEGIN;
-SELECT plan(4);
+SELECT plan(6);
 SELECT ok(NOT has_table_privilege('ext_app_reader', 'public.mcp_rate_buckets', 'select'), 'other-app default SELECT revoked');
 SELECT ok(NOT has_table_privilege('ext_app_2', 'public.mcp_rate_buckets', 'select'), 'authenticated member has no SELECT');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.consume_rate_limit(uuid,integer,integer)', 'execute'), 'authenticated cannot consume');
 SELECT is(public.consume_rate_limit('00000000-0000-4000-c000-000000000005', 3, 3), true, 'charge to the limit');
+-- Same effective-grant inventory as Task 4 (G2): PUBLIC must not appear in the ACL at all, not just the roles above.
+SELECT ok((SELECT relacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(relacl) a WHERE a.grantee = 0)
+           FROM pg_class WHERE oid = 'public.mcp_rate_buckets'::regclass), 'no PUBLIC table privilege');
+SELECT ok((SELECT proacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(proacl) a WHERE a.grantee = 0)
+           FROM pg_proc WHERE oid = 'public.consume_rate_limit(uuid,integer,integer)'::regprocedure), 'no PUBLIC execute');
 SELECT * FROM finish();
 ROLLBACK;
 ```
@@ -1113,10 +1223,15 @@ because the owner check uses `auth.uid()`, which is NULL for a direct DB login; 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 BEGIN;
-SELECT plan(5);
+SELECT plan(7);
 SELECT ok(NOT has_table_privilege('ext_app_reader', 'public.mcp_tool_calls', 'select'), 'other-app default SELECT revoked');
 SELECT ok(NOT has_table_privilege('authenticated', 'public.mcp_tool_calls', 'select'), 'authenticated cannot read table');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.mcp_tool_calls'::regclass), 'RLS on');
+-- Same effective-grant inventory as Task 4 (G2): PUBLIC must not appear in the ACL at all.
+SELECT ok((SELECT relacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(relacl) a WHERE a.grantee = 0)
+           FROM pg_class WHERE oid = 'public.mcp_tool_calls'::regclass), 'no PUBLIC table privilege');
+SELECT ok((SELECT proacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM aclexplode(proacl) a WHERE a.grantee = 0)
+           FROM pg_proc WHERE oid = 'public.get_mcp_recent_calls(uuid,integer)'::regprocedure), 'no PUBLIC execute on recent-calls RPC');
 SET LOCAL ROLE ext_app_2;
 SELECT throws_ok($$ SELECT * FROM public.get_mcp_recent_calls('00000000-0000-4000-b000-0000000000a1', 10) $$, '42501', NULL, 'no auth.uid → refused');
 RESET ROLE;
@@ -1354,6 +1469,11 @@ export const ERRORS: Record<ErrorCode, { http: number; rpc: number; message: str
   invalid_request:        { http: 400, rpc: -32600, message: 'Invalid request' },
 };
 ```
+`rpc` -32003 is shared by `auth_unavailable`/`rate_limit_unavailable`, and -32602 by `invalid_input`/`unknown_tool` —
+both pairs are fail-closed infra/caller-input errors that JSON-RPC has no dedicated code for. The JSON-RPC error
+response's own `error.data.code` always carries the `ErrorCode` string (e.g. `"rate_limit_unavailable"`), so a caller
+that needs to tell the two apart reads `data.code`, never the numeric `rpc` field alone.
+
 If `node --test` cannot import `../aggregate.js` from a `.ts` file (it is ESM JS, so it should), keep the import and
 check `tests/foundation/aggregate-helpers.test.mjs` for how it imports the same file.
 
@@ -1693,7 +1813,8 @@ git commit -m "feat(mcp): principal with permissions/expiry, fail-closed rate li
 Handler rules (checked by the static test in Step 6):
 1. A handler gets `(ctx, input)` and touches data only through `ctx.db` (and, from Plan 2 on, `ctx.services`). No
    `supabase`, `createClient`, `.from(`, `.rpc(` and no imports other than `../types.ts`, `../privacy.ts`,
-   `../errors.ts`, `../../read-all.ts`, `./common.ts`.
+   `../errors.ts`, `../../read-all.ts`, `./common.ts`, `../catalog.ts` (`cortiq_describe_schema` reads `CATALOG` to
+   list tools; nothing else needs it).
 2. The tables a handler names (`ctx.db.select('t'`, `ctx.db.bySessions('t'`, `siteSessionIds` → `tracking_sessions`,
    `ctx.db.site()` → `sites`) equal its catalog `tables` exactly.
 3. Every URL in output goes through `urlPath`; every LIKE prefix through `likePrefix`; no session ids, element text,
@@ -1719,7 +1840,7 @@ import { mockDatabase } from './edge-harness.mjs';
 import { scopedDb } from '../../supabase/functions/_shared/mcp/scoped-db.ts';
 
 const ops = [];
-const client = mockDatabase((op) => {
+const { client } = mockDatabase((op) => {
   ops.push(op);
   if (op.table === 'tracking_sessions') return { data: [{ session_id: 'x1' }, { session_id: 'x2' }], error: null };
   if (op.table === 'sites') return { data: [{ id: 's1', name: 'Site', domain: 'a.example.test', created_at: null }], error: null };
@@ -1730,7 +1851,7 @@ test('select is always site-scoped and limited to declared tables', async () => 
   ops.length = 0;
   const db = scopedDb(client, 's1', ['page_views']);
   await db.select('page_views', 'url').gte('viewed_at', '2026-01-01');
-  assert.deepEqual(ops[0].filters, { site_id: 's1' });
+  assert.deepEqual(Object.fromEntries(ops[0].filters), { site_id: 's1' });
   assert.throws(() => db.select('ai_bot_traffic', 'url'), /not declared/);
   assert.throws(() => scopedDb(client, 's1', ['sites']).select('sites', 'id'), /not site-scoped/);
   assert.throws(() => scopedDb(client, 's1', ['user_interactions']).select('user_interactions', 'id'), /not site-scoped/);
@@ -1740,22 +1861,26 @@ test('site() reads only the own site by id', async () => {
   ops.length = 0;
   const site = await scopedDb(client, 's1', ['sites']).site();
   assert.equal(site.id, 's1');
-  assert.deepEqual(ops[0].filters, { id: 's1' });
+  assert.deepEqual(Object.fromEntries(ops[0].filters), { id: 's1' });
   await assert.rejects(scopedDb(client, 's1', ['page_views']).site(), /not declared/);
 });
 
 test('bySessions accepts only ids issued by the same scoped db', async () => {
   ops.length = 0;
-  const db = scopedDb(client, 's1', ['tracking_sessions', 'user_interactions']);
+  const db = scopedDb(client, 's1', ['tracking_sessions', 'user_interactions', 'page_views']);
   const ids = await db.siteSessionIds('2026-01-01', '2026-02-01');
   assert.deepEqual([...ids], ['x1', 'x2']);
   assert.ok(Object.isFrozen(ids));
-  assert.deepEqual(ops[0].filters, { site_id: 's1' });
+  assert.deepEqual(Object.fromEntries(ops[0].filters), { site_id: 's1' });
   await db.bySessions('user_interactions', 'element_tag', ids, (q) => q.eq('interaction_type', 'click'));
   const ui = ops.find((o) => o.table === 'user_interactions');
   assert.deepEqual(ui.conditions.find((c) => c.op === 'in'), { op: 'in', column: 'session_id', value: ['x1', 'x2'] });
+  assert.ok(!ui.filters.some(([k]) => k === 'site_id'), 'user_interactions has no site_id column, so bySessions adds none');
+  await db.bySessions('page_views', 'url', ids);
+  const pv = ops.find((o) => o.table === 'page_views');
+  assert.deepEqual(Object.fromEntries(pv.filters), { site_id: 's1' }, 'bySessions adds site_id for a site-scoped table even with no extra()');
   await assert.rejects(db.bySessions('user_interactions', 'x', ['forged']), /siteSessionIds/);
-  const other = scopedDb(client, 's2', ['tracking_sessions', 'user_interactions']);
+  const other = scopedDb(client, 's2', ['tracking_sessions', 'user_interactions', 'page_views']);
   await assert.rejects(other.bySessions('user_interactions', 'x', ids), /siteSessionIds/);
 });
 ```
@@ -1807,7 +1932,11 @@ export function scopedDb(client: DbClient, siteId: string, tables: readonly stri
       if (!issued.has(ids)) throw new Error('session ids must come from siteSessionIds of this scope');
       if (ids.length === 0) return { data: [], error: null };
       const res = await readAllIn([...ids], (chunk) => {
-        const q = client.from(table).select(columns).in('session_id', chunk);
+        let q = client.from(table).select(columns).in('session_id', chunk);
+        // Site scoping: a table that carries site_id gets `.eq('site_id', siteId)` here, once, so a
+        // caller's `extra` only has to add table-specific conditions (e.g. interaction_type) — it must
+        // not repeat site_id itself. NOT_SITE_SCOPED tables (no site_id column) skip this.
+        if (!NOT_SITE_SCOPED.has(table)) q = q.eq('site_id', siteId);
         return extra ? extra(q) : q;
       });
       if (res.error) throw new Error(`${table} read failed`);
@@ -1878,10 +2007,11 @@ check its current `inputSchema.properties` in `TOOLS`; if a tool accepts a prope
 
 - [ ] **Step 4: `tools/common.ts` and the handler files**
 
-`tools/common.ts` — move `parseWindow` and `pct` verbatim from `mcp-server/index.ts` and add:
+`tools/common.ts` — move `parseWindow`, `pct`, `defaultSince`, `defaultUntilExclusive` and `avg` verbatim from
+`mcp-server/index.ts` (every small helper today's handlers share, not only the first two) and add:
 ```ts
 import type { ToolContext } from '../types.ts';
-export { parseWindow, pct };            // moved verbatim
+export { parseWindow, pct, defaultSince, defaultUntilExclusive, avg };            // moved verbatim
 export const limitOf = (input: Record<string, unknown>, fallback = 15): number =>
   typeof input.limit === 'number' ? input.limit : fallback;
 export function windowOf(input: Record<string, unknown>) { return parseWindow(input as { since?: string; until?: string }); }
@@ -1896,7 +2026,7 @@ with these mechanical rewrites:
 | `supabase.from(T).select(C).eq('site_id', siteId)` | `ctx.db.select(T, C)` |
 | `supabase.from(T).select(C, { count: 'exact', head: true }).eq('site_id', siteId)` | `ctx.db.select(T, C, { count: 'exact', head: true })` |
 | `readAll(() => supabase.from('tracking_sessions').select('session_id').eq('site_id', siteId).gte('started_at', since).lt('started_at', until), 5000)` + `.map(s => s.session_id)` | `await ctx.db.siteSessionIds(since, until, 5000)` |
-| `readAllIn(sids, (chunk) => supabase.from(T).select(C).in('session_id', chunk).eq(…))` | `ctx.db.bySessions(T, C, sids, (q) => q.eq(…))` |
+| `readAllIn(sids, (chunk) => supabase.from(T).select(C).in('session_id', chunk).eq('site_id', siteId).eq(…))` | `ctx.db.bySessions(T, C, sids, (q) => q.eq(…))` — `bySessions` adds the `site_id` filter itself for a site-scoped table, so the `(q) => q.eq(…)` callback only needs any *other* condition (e.g. `interaction_type`); never pass `site_id` into it |
 | `const { since, until } = parseWindow(input); const limit = input.limit ?? 15;` | `const { since, until } = windowOf(input); const limit = limitOf(input);` |
 | `.like('url', \`${input.url_prefix}%\`)` | `.like('url', likePrefix(String(input.url_prefix)))` |
 | grouping or returning `r.url` / `conversion_page` / `pages_viewed[]` | `urlPath(r.url)` (group **after** mapping, so `/a?x=1` and `/a?x=2` merge) |
@@ -1992,6 +2122,13 @@ format when moving it and adjust if it returns a different shape.
 `cortiq_ai_agent_journey`: map every URL field (`url`, `conversion_page`, each of `pages_viewed`) through `urlPath`.
 `cortiq_click_counts`: `const sids = await ctx.db.siteSessionIds(since, until, 5000)` then
 `ctx.db.bySessions('user_interactions', 'element_tag, element_class', sids, (q) => q.eq('interaction_type', 'click'))`.
+`cortiq_top_entry_pages`: today's handler calls `siteSessionIds` once and then passes `sessionIds.slice(0, 500)` into
+the `page_views` read. `bySessions` only accepts an array it issued itself (the WeakSet check), so a `.slice(...)` —
+which allocates a new array — throws `session ids must come from siteSessionIds of this scope`. Call
+`await ctx.db.siteSessionIds(since, until, 500)` directly with the 500 cap already in place, and pass that result
+straight into `ctx.db.bySessions('page_views', 'url, session_id', sids)` — no re-slicing afterwards. `page_views` is
+site-scoped, so `bySessions` itself adds the `.eq('site_id', ctx.siteId)` that today's handler chains alongside
+`.in('session_id', chunk)`; the call needs no `extra` for it.
 `cortiq_execute_query`: not moved (removed).
 
 - [ ] **Step 5: `registry.ts`**
@@ -2074,6 +2211,11 @@ test('each handler uses exactly the tables its catalog entry declares', () => {
   }
 });
 ```
+`all.split(/(?=export const cortiq_)/)` attributes every line up to the *next* `export const cortiq_` to the
+current handler, including a trailing helper or comment physically placed after the handler's closing brace but
+before the next export. That is accepted here: `tools/*.ts` files hold nothing but `cortiq_*` exports and `import`
+lines (Rule 1 already forbids anything else at module scope), so there is no trailing code for a chunk to wrongly
+absorb; the risk is theoretical for this file layout, not fixed with extra parsing.
 
 - [ ] **Step 7: Output-privacy test with poison rows**
 
@@ -2087,19 +2229,19 @@ import { CATALOG } from '../../supabase/functions/_shared/mcp/catalog.ts';
 import { HANDLERS } from '../../supabase/functions/_shared/mcp/registry.ts';
 import { scopedDb } from '../../supabase/functions/_shared/mcp/scoped-db.ts';
 
-const POISON = ['sess-SECRET', 'TEXT-SECRET', 'email=', 'frag', 'x%40y.z', '123456'];
-const URL_ = 'https://a.example.test/orders/123456?email=x%40y.z#frag';
+const POISON = ['sess-SECRET', 'TEXT-SECRET', 'email=', 'FRAG-SECRET', 'x%40y.z', 'ORDER-123456'];
+const URL_ = 'https://a.example.test/orders/ORDER-123456?email=x%40y.z#FRAG-SECRET';
 const row = {
-  id: 'r1', session_id: 'sess-SECRET', url: URL_, referrer: 'https://ref.example.test/p?email=x%40y.z#frag',
+  id: 'r1', session_id: 'sess-SECRET', url: URL_, referrer: 'https://ref.example.test/p?email=x%40y.z#FRAG-SECRET',
   element_text: 'TEXT-SECRET', element_tag: 'a', element_class: 'btn', element_id: 'cta',
-  link_key: 'partner.example.test/offer/123456?email=x%40y.z', link_label: 'TEXT-SECRET', link_kind: 'link', click_count: 3,
+  link_key: 'partner.example.test/offer/ORDER-123456?email=x%40y.z', link_label: 'TEXT-SECRET', link_kind: 'link', click_count: 3,
   ai_platform: 'chatgpt', bot_type: 'GPTBot', bot_name: 'GPTBot', request_type: 'training', grid_x: 10, grid_y: 20,
   conversion_page: URL_, pages_viewed: [URL_], time_on_page: 5, duration_seconds: 30, page_views: 2, device_type: 'desktop',
   form_id: 'f1', form_type: 'contact', step_index: 0, step_name: 'Start', sessions_entered: 1, sessions_completed: 1,
   incident_count: 2, visitor_count: 1, step_number: 1, lcp: 1200, cls: 0.01, started_at: '2026-01-02T00:00:00Z',
   viewed_at: '2026-01-02T00:00:00Z', created_at: '2026-01-02T00:00:00Z', day: '2026-01-02', site_name: 'Site',
 };
-const client = mockDatabase((op) => (op.range && op.range[0] > 0 ? { data: [], error: null, count: 0 } : { data: [row], error: null, count: 1 }));
+const { client } = mockDatabase((op) => (op.range && op.range[0] > 0 ? { data: [], error: null, count: 0 } : { data: [row], error: null, count: 1 }));
 
 for (const meta of CATALOG) {
   test(`${meta.name} output carries no poison`, async () => {
@@ -2119,7 +2261,7 @@ npm run test:foundation
 Expected: PASS. A failure in the output-privacy test names the tool and the marker; fix the handler (map through
 `urlPath`/`linkTarget` or drop the field), never the test.
 ```bash
-git add supabase/functions/_shared/mcp tests/foundation/mcp-scoped-db.test.mjs tests/foundation/mcp-tool-isolation.test.mjs tests/foundation/mcp-output-privacy.test.mjs
+git add supabase/functions/_shared/mcp/catalog.ts supabase/functions/_shared/mcp/scoped-db.ts supabase/functions/_shared/mcp/registry.ts supabase/functions/_shared/mcp/tools/common.ts supabase/functions/_shared/mcp/tools/meta.ts supabase/functions/_shared/mcp/tools/traffic.ts supabase/functions/_shared/mcp/tools/engagement.ts supabase/functions/_shared/mcp/tools/forms.ts supabase/functions/_shared/mcp/tools/ai.ts tests/foundation/mcp-scoped-db.test.mjs tests/foundation/mcp-tool-isolation.test.mjs tests/foundation/mcp-output-privacy.test.mjs
 git commit -m "feat(mcp): tool catalog, site-scoped db, 22 handlers moved behind it with output privacy"
 ```
 
@@ -2142,8 +2284,9 @@ git commit -m "feat(mcp): tool catalog, site-scoped db, 22 handlers moved behind
 - `class ToolError extends Error { constructor(code: ToolErrorCode, message: string) }` in `errors.ts`: the pipeline
   returns `{ ok: false, code, message }` and audits outcome `code`. Any other throw → `tool_failed`, outcome `error`.
 - Order, fixed: **getTool → authorize → consumeRateLimit(cost) → validateInput → handler → audit**. Every exit after
-  `getTool` writes exactly one audit row. The audit `site_id` is always `principal.siteIds[0]` (never the caller's
-  argument).
+  `getTool` writes exactly one audit row. The audit `site_id` is the `siteId` `authorize()` returns on success; when
+  `authorize()` denies the call (no `siteId` in its result), the audit row falls back to `principal.primarySiteId` —
+  never the caller's (denied) `site_id` argument.
 
 - [ ] **Step 1: Failing pipeline test**
 
@@ -2156,13 +2299,13 @@ import { callTool } from '../../supabase/functions/_shared/mcp/pipeline.ts';
 
 function setup({ rate = true, rateError = null, rows = [{ id: 'r', url: '/a', viewed_at: '2026-01-02' }] } = {}) {
   const calls = [];
-  const client = mockDatabase((op) => {
+  const { client } = mockDatabase((op) => {
     calls.push(op);
     if (op.rpc === 'consume_rate_limit') return rateError ? { data: null, error: rateError } : { data: rate, error: null };
     if (op.table === 'mcp_tool_calls') return { data: null, error: null };
     return { data: op.range && op.range[0] > 0 ? [] : rows, error: null, count: rows.length };
   });
-  const principal = Object.freeze({ keyId: 'k1', userId: 'u1', siteIds: ['s1'], permissions: new Set(['analytics:read']), rateLimit: 1000 });
+  const principal = Object.freeze({ keyId: 'k1', primarySiteId: 's1', siteIds: ['s1'], permissions: new Set(['analytics:read']), rateLimit: 1000, expiresAt: null });
   return { calls, client, principal };
 }
 const audits = (calls) => calls.filter((c) => c.table === 'mcp_tool_calls').map((c) => c.payload);
@@ -2223,7 +2366,7 @@ test('invalid input is charged and audited, message has no value', async () => {
 test('handler error returns a generic message and audits error', async () => {
   const s = setup();
   const calls = [];
-  const client = mockDatabase((op) => {
+  const { client } = mockDatabase((op) => {
     calls.push(op);
     if (op.rpc) return { data: true, error: null };
     if (op.table === 'mcp_tool_calls') return { data: null, error: null };
@@ -2264,19 +2407,22 @@ export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Pro
   if (!tool) return fail('unknown_tool');
   const { meta, handler } = tool;
   const { client, principal } = deps;
-  const siteId = principal.siteIds[0];
   let detail: AuditDetail = {};
+
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...(rawArgs as Record<string, unknown>) } : {};
+
+  const authResult = authorize(principal, meta, args);
+  // On success this is the authorized site; on denial there is no authorized site yet, so the audit row still needs
+  // a site_id — the key's own primary site, never the caller's (denied) argument.
+  const siteId = 'siteId' in authResult ? authResult.siteId : principal.primarySiteId;
   const audit = (outcome: AuditOutcome, extra: { rows?: number | null; bytes?: number } = {}) =>
     recordToolCall(client, { ...detail, api_key_id: principal.keyId, site_id: siteId, tool: meta.name,
       permission: meta.permission, outcome, cost_units: meta.costUnits, duration_ms: Date.now() - started,
       rows_returned: extra.rows ?? undefined, bytes_returned: extra.bytes });
 
-  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...(rawArgs as Record<string, unknown>) } : {};
+  if ('error' in authResult) { await audit(authResult.error); return fail(authResult.error); }
 
-  const denied = authorize(principal, meta.permission, args.site_id);
-  if (denied) { await audit(denied); return fail(denied); }
-
-  const rate = await consumeRateLimit(client, principal, meta.costUnits, deps.timeoutMs);
+  const rate = await consumeRateLimit(client, principal.keyId, meta.costUnits, principal.rateLimit, deps.timeoutMs);
   if (rate !== 'ok') { await audit(rate); return fail(rate); }
 
   delete args.site_id;                                       // checked above; never reaches a handler
@@ -2349,10 +2495,11 @@ test('ctx carries services for the authorized site, a frozen principal view and 
   assert.equal(audits(s.calls)[0].sql_hash, 'h1');
 });
 ```
-`authorize` returns `null | 'denied_permission' | 'denied_site'`, `consumeRateLimit` returns
-`'ok' | 'rate_limited' | 'rate_limit_unavailable'`, `validateInput` returns `{ ok: true; value } | { ok: false; message }`
-— these are the Task 7/8 signatures; if Task 7/8 used other shapes, keep theirs and adapt these three lines. `ERRORS[code].message`
-is the generic text from Task 7. Run the pipeline test → PASS.
+`authorize(principal, meta, args)` (Task 8) returns `{ siteId: string } | { error: 'denied_permission' | 'denied_site' }`;
+`consumeRateLimit(client, keyId, cost, limit, timeoutMs?)` (Task 8) returns
+`'ok' | 'rate_limited' | 'rate_limit_unavailable'` — called with `principal.keyId` and `principal.rateLimit`, not the
+`principal` object itself; `validateInput` (Task 7) returns `{ ok: true; value } | { ok: false; message }`.
+`ERRORS[code].message` is the generic text from Task 7. Run the pipeline test → PASS.
 
 - [ ] **Step 3: Failing edge test for the transport**
 
@@ -2366,21 +2513,22 @@ import { loadEdge, mockDatabase } from './edge-harness.mjs';
 const KEY = 'ctq_' + 'a'.repeat(40);
 function db({ valid = true, rate = true } = {}) {
   const ops = [];
-  return { ops, client: mockDatabase((op) => {
+  const { client } = mockDatabase((op) => {
     ops.push(op);
     if (op.rpc === 'validate_api_key') return valid
-      ? { data: [{ api_key_id: 'k1', user_id: 'u1', site_id: 's1', permissions: ['analytics:read'], rate_limit_per_hour: 1000, expires_at: null }], error: null }
+      ? { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read'], rate_limit: 1000, expires_at: null }], error: null }
       : { data: [], error: null };
     if (op.rpc === 'consume_rate_limit') return { data: rate, error: null };
     return { data: [], error: null, count: 0 };
-  }) };
+  });
+  return { ops, client };
 }
 const rpc = (method, params = {}) => JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
 const req = (body, key = KEY) => new Request('https://x.test/functions/v1/mcp-server', {
   method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body });
 
 async function serve(d, env = { MCP_SITE_ALLOWLIST: 's1' }) {
-  return loadEdge('supabase/functions/mcp-server/index.ts', { client: d.client, env });
+  return loadEdge('mcp-server', d.client, { env });
 }
 
 test('no key → 401, nothing else touched', async () => {
@@ -2436,7 +2584,7 @@ If `loadEdge` takes other option names (env, client injection), use the ones it 
 
 ```ts
 // MCP transport (JSON-RPC over HTTP). Auth, scope, rate limit and audit live in _shared/mcp/.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from '../_shared/supabase.ts';
 import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
 import { callTool } from '../_shared/mcp/pipeline.ts';
@@ -2444,8 +2592,9 @@ import { listTools } from '../_shared/mcp/registry.ts';
 import { ERRORS } from '../_shared/mcp/privacy.ts';
 import type { ErrorCode } from '../_shared/mcp/types.ts';
 
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
-const PROTOCOL = '2025-06-18';
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, mcp-session-id', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const PROTOCOL = '2024-11-05';                                           // today's value — a copy-paste must not change it
+const SERVER_VERSION = '1.0.0';                                          // today's value
 
 function reply(id: unknown, result: unknown, status = 200) {
   return new Response(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, result }), { status, headers: { ...CORS, 'content-type': 'application/json' } });
@@ -2465,13 +2614,13 @@ function allowlisted(siteId: string): boolean {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   if (req.method !== 'POST') return error(null, 'invalid_request');
-  const client = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  const client = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
   const started = Date.now();
   try {
-    const auth = await authenticate(client, req.headers.get('authorization'));
-    if (!auth.ok) return error(null, auth.code);
+    const auth = await authenticate(req, client);
+    if ('error' in auth) return error(null, auth.error);
     const principal = auth.principal;
-    if (!allowlisted(principal.siteIds[0])) return error(null, 'not_enabled');
+    if (!allowlisted(principal.primarySiteId)) return error(null, 'not_enabled');
 
     let msg: { id?: unknown; method?: unknown; params?: Record<string, unknown> };
     try { msg = await req.json(); } catch { return error(null, 'invalid_json'); }
@@ -2485,9 +2634,9 @@ Deno.serve(async (req) => {
         ? reply(id, { content: [{ type: 'text', text: JSON.stringify(out.result) }] })
         : error(id, out.code, out.message);
     } else if (['initialize', 'ping', 'tools/list', 'notifications/initialized'].includes(msg.method)) {
-      const rate = await consumeRateLimit(client, principal, 1);
+      const rate = await consumeRateLimit(client, principal.keyId, 1, principal.rateLimit);
       if (rate !== 'ok') return error(id, rate);
-      if (msg.method === 'initialize') res = reply(id, { protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'cortiq', version: '2.0.0' } });
+      if (msg.method === 'initialize') res = reply(id, { protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'cortiq-analytics', version: SERVER_VERSION } });
       else if (msg.method === 'tools/list') res = reply(id, { tools: listTools(principal).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema })) });
       else if (msg.method === 'notifications/initialized') res = new Response(null, { status: 202, headers: CORS });
       else res = reply(id, {});
@@ -2496,8 +2645,9 @@ Deno.serve(async (req) => {
     }
 
     // Existing per-request usage log (shared with sentrisk-api); never blocks the reply.
-    const usage = client.rpc('log_api_usage', { p_api_key_id: principal.keyId, p_endpoint: 'mcp-server', p_method: msg.method,
-      p_status_code: res.status, p_response_time_ms: Date.now() - started, p_ip_address: null, p_user_agent: null });
+    const usage = client.rpc('log_api_usage', { p_api_key_id: principal.keyId, p_endpoint: `/mcp-server/${msg.method}`, p_method: 'POST',
+      p_status_code: res.status, p_response_time_ms: Date.now() - started,
+      p_request_ip: req.headers.get('x-forwarded-for') ?? '', p_user_agent: req.headers.get('user-agent') ?? '' });
     (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(Promise.resolve(usage).catch(() => {}));
     return res;
   } catch (err) {
@@ -2506,16 +2656,18 @@ Deno.serve(async (req) => {
   }
 });
 ```
-Before writing: copy the current `PROTOCOL` value, `serverInfo` and CORS headers from today's `index.ts` instead of the
-values above if they differ, and match `log_api_usage`'s real parameter names (read its definition in
-`supabase/migrations`, signature `(uuid,text,text,integer,integer,text,text)`). Today's IP/UA logging: keep only if the
-existing call already passes them; Plan 1 adds no new personal data. `ERRORS.tool_failed.http` is 200; the outer catch
-returns that generic JSON-RPC error rather than a 500 with details. Run the edge test → PASS.
+`PROTOCOL`, `SERVER_VERSION`, `serverInfo.name` and the CORS headers above already match today's `index.ts` — if a
+later change to that file differs, copy its current values instead of the ones here. `log_api_usage`'s parameters
+above are today's real argument names and values (`p_endpoint: '/mcp-server/<method>'`, `p_method: 'POST'`,
+`p_request_ip` from `x-forwarded-for`, `p_user_agent` from the request) — signature
+`(uuid,text,text,integer,integer,text,text)`; Plan 1 adds no new personal data. `ERRORS.tool_failed.http` is 200; the
+outer catch returns that generic JSON-RPC error rather than a 500 with details. Run the edge test → PASS.
 
 - [ ] **Step 5: Enable the Task 10 E2E markers**
 
 In `tests/mcp-e2e/isolation.test.mjs` and `tests/mcp-e2e/auth.test.mjs`, remove `{ todo: 'Task 10' }` from the
-`site_id` denial, A1_NONE `-32004` and generic-error tests (and `{ todo: 'Task 9' }` from the poison test). Then:
+`site_id` denial, A1_NONE `-32004` and generic-error tests; `{ todo: 'Task 4/10' }` from the expired-key test; and
+`{ todo: 'Task 9' }` from the poison test. Then:
 ```bash
 bash scripts/mcp-test/apply-fixtures.sh
 supabase functions serve mcp-server --env-file supabase/.env.mcp-test &
@@ -2557,36 +2709,39 @@ import { loadEdge, mockDatabase } from './edge-harness.mjs';
 const KEY = 'ctq_' + 'b'.repeat(40);
 function db({ perms = ['analytics:read'], rate = true, fail = false } = {}) {
   const ops = [];
-  return { ops, client: mockDatabase((op) => {
+  const { client } = mockDatabase((op) => {
     ops.push(op);
-    if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', user_id: 'u1', site_id: 's1', permissions: perms, rate_limit_per_hour: 1000, expires_at: null }], error: null };
+    if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: perms, rate_limit: 1000, expires_at: null }], error: null };
     if (op.rpc === 'consume_rate_limit') return { data: rate, error: null };
     if (op.rpc === 'check_rate_limit') throw new Error('old rate limit must not be used');
     return fail ? { data: null, error: { message: 'column "secret_col" does not exist' } } : { data: [], error: null };
-  }) };
+  });
+  return { ops, client };
 }
 const get = (path) => new Request(`https://x.test/functions/v1/public-api/${path}`, { headers: { authorization: `Bearer ${KEY}` } });
 
 test('uses consume_rate_limit, not check_rate_limit', async () => {
-  const d = db(); const h = await loadEdge('supabase/functions/public-api/index.ts', { client: d.client });
+  const d = db(); const h = await loadEdge('public-api', d.client, {});
   await h(get('page-views'));
   assert.ok(d.ops.some((o) => o.rpc === 'consume_rate_limit'));
 });
 
 test('rate limited → 429', async () => {
-  const d = db({ rate: false }); const h = await loadEdge('supabase/functions/public-api/index.ts', { client: d.client });
+  const d = db({ rate: false }); const h = await loadEdge('public-api', d.client, {});
   assert.equal((await h(get('page-views'))).status, 429);
 });
 
 test('key without analytics:read → 403', async () => {
-  const d = db({ perms: ['ga4:read'] }); const h = await loadEdge('supabase/functions/public-api/index.ts', { client: d.client });
+  const d = db({ perms: ['ga4:read'] }); const h = await loadEdge('public-api', d.client, {});
   assert.equal((await h(get('page-views'))).status, 403);
 });
 
 test('unknown resource and DB errors are generic', async () => {
-  const d = db({ fail: true }); const h = await loadEdge('supabase/functions/public-api/index.ts', { client: d.client });
-  const unknown = await (await h(get('<script>x'))).text();
-  assert.ok(unknown.includes('Unknown resource') && !unknown.includes('<script>'));
+  const d = db({ fail: true }); const h = await loadEdge('public-api', d.client, {});
+  // A plain marker instead of '<script>x': the resource name is percent-encoded into the URL before the
+  // function ever sees it, so asserting the raw '<script>' substring is absent proves nothing either way.
+  const unknown = await (await h(get('UNKNOWN-RESOURCE-MARKER'))).text();
+  assert.ok(unknown.includes('Unknown resource') && !unknown.includes('UNKNOWN-RESOURCE-MARKER'));
   const failed = await (await h(get('page-views'))).text();
   assert.ok(!failed.includes('secret_col'));
   assert.ok(failed.includes('Internal server error'));
@@ -2601,21 +2756,25 @@ Replace `page-views` with a resource name that exists in the switch (Step 1). Ru
 import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
 // …
-const auth = await authenticate(supabase, req.headers.get('authorization') ?? (apiKeyHeader ? `Bearer ${apiKeyHeader}` : null));
-if (!auth.ok) return json({ error: auth.code === 'auth_unavailable' ? 'Service unavailable' : 'Invalid or missing API key' }, auth.code === 'auth_unavailable' ? 503 : 401);
-const principal = auth.principal;
+const auth = await authenticate(req, supabase);
+if ('error' in auth) return json({ error: auth.error === 'auth_unavailable' ? 'Service unavailable' : 'Invalid or missing API key' }, auth.error === 'auth_unavailable' ? 503 : 401);
+const { principal } = auth;
 if (!principal.permissions.has('analytics:read')) return json({ error: 'Forbidden' }, 403);
-const rate = await consumeRateLimit(supabase, principal, 1);
+const rate = await consumeRateLimit(supabase, principal.keyId, 1, principal.rateLimit);
 if (rate === 'rate_limited') return json({ error: 'Rate limit exceeded' }, 429);
 if (rate !== 'ok') return json({ error: 'Service unavailable' }, 503);
 ```
-   `apiKeyHeader` is whatever header the function reads today (for example `x-api-key`); keep accepting it so existing
-   integrations keep working. `json` is the function's existing response helper.
-2. Replace every place that sets the site from the request with `principal.siteIds[0]`; a `site_id` query parameter that
-   differs → 403 `{ error: 'Forbidden' }`.
+   `authenticate(req, client, now?)` (Task 8) reads the `Authorization` header itself and returns
+   `{ principal } | { error }` — public-api is Bearer-only today (confirmed in Step 1), so drop any `x-api-key`
+   fallback the function currently has rather than carrying it forward. `consumeRateLimit(client, keyId, cost, limit, timeoutMs?)`
+   (Task 8) is called with `principal.keyId` and `principal.rateLimit`, not the `principal` object itself.
+   `X-RateLimit-Limit` on the response (today built from `apiKey.rate_limit`) becomes `principal.rateLimit`.
+   `json` is the function's existing response helper.
+2. Replace every place that sets the site from the request with `principal.primarySiteId`; a `site_id` query parameter
+   that differs → 403 `{ error: 'Forbidden' }`.
 3. Unknown resource → `json({ error: 'Unknown resource' }, 404)` (no echo).
 4. Outer catch and every `error.message` return → `console.error(...)` + `json({ error: 'Internal server error' }, 500)`.
-5. Keep the `log_api_usage` call as it is.
+5. Keep the `log_api_usage` call as it is (same argument names as today — do not change it to Task 10's `index.ts` shape).
 
 Run the test → PASS. `npm run test:foundation` → PASS.
 
@@ -2660,8 +2819,11 @@ test('generated docs are in sync', () => {
 });
 
 test('dashboard list matches the catalog', () => {
-  assert.equal(MCP_TOOL_COUNT, CATALOG.filter((t) => t.status === 'live').length);
-  assert.deepEqual(MCP_TOOL_GROUPS.flatMap((g) => g.tools.map((t) => t.name)).sort(), CATALOG.map((t) => t.name).sort());
+  // Both sides filtered to status === 'live': the CATALOG can carry 'beta' tools that the generated docs and
+  // dashboard list intentionally omit, and an unfiltered right-hand side would break on the first one.
+  const liveNames = CATALOG.filter((t) => t.status === 'live').map((t) => t.name).sort();
+  assert.equal(MCP_TOOL_COUNT, liveNames.length);
+  assert.deepEqual(MCP_TOOL_GROUPS.flatMap((g) => g.tools.map((t) => t.name)).sort(), liveNames);
 });
 
 test('no SQL execution or unsourced pricing is advertised', () => {
@@ -2769,12 +2931,12 @@ Run → FAIL.
 
 - [ ] **Step 2: ApiKeyManager**
 
-Replace the permission choices with:
+No permission or expiry UI exists on disk today (Step 1's static test is new ground, not a replacement) — add:
 ```tsx
-const PERMISSION_OPTIONS = [
-  { value: 'analytics:read', label: 'Analytics (read)', disabled: false, note: '' },
-  { value: 'ga4:read', label: 'Google Analytics 4 (read)', disabled: true, note: 'Coming later' },
-] as const;
+// Global Constraint 10: the DB value stays 'read' (new keys included); this is the name it maps to for display
+// and for alignment with Task 8's permission names (ToolMeta.permission === 'analytics:read').
+const PERMISSION_NAME = 'analytics:read';
+const PERMISSION_LABEL = 'Analytics (read)';
 const EXPIRY_OPTIONS = [
   { value: 'never', label: 'Never', days: null },
   { value: '30', label: '30 days', days: 30 },
@@ -2782,34 +2944,48 @@ const EXPIRY_OPTIONS = [
   { value: '365', label: '1 year', days: 365 },
 ] as const;
 ```
-Default state `['analytics:read']` and expiry `'90'`. In the insert:
+There is no `PERMISSION_OPTIONS` selector: Plan 1 has exactly one permission, and `ga4:read` is hidden entirely (not
+shown as a disabled choice) until Plan 2 wires it up (spec §5.7 — it only appears once GA4 is connected). Render
+`PERMISSION_LABEL` as a fixed, non-editable line next to the expiry picker — nothing to choose from yet.
+Default expiry `'90'`. In the insert, keep the permission hardcoded exactly as it is today:
 ```ts
 const days = EXPIRY_OPTIONS.find((o) => o.value === expiry)?.days ?? null;
 const expires_at = days ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
-// .insert({ …existing fields…, permissions: selectedPermissions, expires_at })
+// .insert({ …existing fields…, permissions: ['read'], expires_at })
 ```
+`permissions: ['read']` is the existing hardcoded value, unchanged (Global Constraint 10: the stored value stays
+`'read'`, never renamed to `'analytics:read'` in the database).
 Show `expires_at` in the key list ("Expires 2027-03-07" / "No expiry"); an expired key gets an "Expired" badge.
-Existing keys with `['read']` display as "Analytics (read)" (Plan 1 keeps the stored value, Global Constraint 10).
+Existing keys with `['read']` display as `PERMISSION_LABEL` (same mapping, Global Constraint 10).
 
 - [ ] **Step 3: MCPServerConfig**
 
-1. Delete the local `TOOL_GROUPS` constant (around line 221) and `useState(22)` (around line 240); import
-   `MCP_TOOL_GROUPS`, `MCP_TOOL_COUNT` from `@/lib/mcp-tools.generated` and render each group's tools with
-   `{t.costUnits} unit(s)` (around lines 397–422).
-2. Add a "Recent calls" card:
+1. Delete the local `TOOL_GROUPS` constant (line 33 on disk, not ~221) and `useState(22)` (line 137 on disk, not
+   ~240); import `MCP_TOOL_GROUPS`, `MCP_TOOL_COUNT` from `@/lib/mcp-tools.generated` and render each group's tools
+   with `{t.costUnits} unit(s)` (re-locate the render block from today's file — the line numbers above shift once
+   the two deletions land).
+2. Add a "Recent calls" card. This component has no `selectedSite` prop — the site is derived from `selectedKey`
+   (the currently selected API key) — and does not import `useQuery` today, so add the import:
 ```tsx
+import { useQuery } from '@tanstack/react-query';
+// …
 const { data: recent } = useQuery({
-  queryKey: ['mcp-recent-calls', selectedSite?.id],
-  enabled: !!selectedSite?.id,
+  queryKey: ['mcp-recent-calls', selectedKey?.site_id],
+  enabled: !!selectedKey?.site_id,
   queryFn: async () => {
-    const { data, error } = await supabase.rpc('get_mcp_recent_calls', { p_site_id: selectedSite!.id, p_limit: 20 });
+    const { data, error } = await supabase.rpc('get_mcp_recent_calls', { p_site_id: selectedKey!.site_id, p_limit: 20 });
     if (error) throw error;
     return data ?? [];
   },
 });
 ```
+   If `selectedKey` is not the exact name holding the site id in this component, use the one it has (confirm in
+   Step 1's read of the file) — it is `selectedKey.site_id`, not a `selectedSite` prop. An existing direct
+   `supabase.rpc(...)` + local state pattern (no `useQuery`) is an acceptable alternative if that is what the rest
+   of the file already does — match the file's existing data-fetching style rather than introducing `useQuery` as
+   the only one of its kind.
    Table columns: time, tool, outcome (badge: ok green, denied_*/rate_limited amber, error red), duration ms, rows.
-   Empty state: "No MCP calls yet." If `selectedSite` is not the prop name in this component, use the one it has.
+   Empty state: "No MCP calls yet."
 3. Remove any remaining `execute_query` text.
 
 Run the test → PASS. `npx tsc --noEmit -p tsconfig.app.json` (the build skips tsc) → no new errors in the two files.
@@ -2838,18 +3014,24 @@ git commit -m "feat(dashboard): analytics:read keys with expiry, generated MCP t
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { SKIP_REASON } from '../../tests/mcp-e2e/env.mjs';
 
 const dirs = ['tests/mcp-e2e', 'supabase/tests/database'];
+// `todo_start(` is pgTAP's "mark every following test todo until todo_end()" call — the plain `todo` forms above
+// do not catch it. The one allowed skip reason comes from env.mjs itself (SKIP_REASON), not a hardcoded guess, so
+// this test cannot drift from what the "no local stack" guard actually says.
+function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+const forbidden = new RegExp(`\\btodo\\s*:|\\.todo\\(|SELECT\\s+todo\\(|todo_start\\(|\\bskip\\s*:\\s*'(?!${escapeRe(SKIP_REASON)})`, 'i');
 test('MCP security suites have no todo or skipped tests', () => {
   for (const d of dirs) for (const f of readdirSync(d)) {
     if (!/^(mcp|isolation|auth|rate-limit)/.test(f)) continue;
     const s = readFileSync(`${d}/${f}`, 'utf8');
-    assert.ok(!/\btodo\s*:|\.todo\(|SELECT\s+todo\(|\bskip\s*:\s*'(?!no local stack)/i.test(s), `${d}/${f}`);
+    assert.ok(!forbidden.test(s), `${d}/${f}`);
   }
 });
 ```
-(`skip` stays allowed only for the "no local stack" guard from `tests/mcp-e2e/env.mjs`, which is off in CI.) Remove
-the remaining markers, then run:
+(`skip` stays allowed only for exactly `SKIP_REASON`, the "no local stack" guard from `tests/mcp-e2e/env.mjs`, which
+is off in CI; any other skip reason fails the test.) Remove the remaining markers, then run:
 ```bash
 npm run test:foundation
 bash scripts/mcp-test/apply-fixtures.sh && supabase test db

@@ -95,6 +95,25 @@ CREATE INDEX idx_form_field_analytics_site_form ON public.form_field_analytics(s
 CREATE INDEX idx_form_sessions_site_form ON public.form_sessions(site_id, form_id);
 CREATE INDEX idx_form_field_interactions_session ON public.form_field_interactions(session_id);
 
+-- Local-replay ordering fix (see CLAUDE.md / MCP foundation task 1): this migration uses
+-- public.update_updated_at_column() as a trigger function below, but that function is not defined
+-- until the later migration 20250719130058_727f7cec-4148-40b0-a9cb-7134a7d6648e.sql. On a fresh
+-- `supabase start`/`db reset` the migrations replay in filename order, so the trigger creation below
+-- would fail with "function public.update_updated_at_column() does not exist". This does not affect
+-- prod (the function already exists there from the later migration having already run), because
+-- CREATE OR REPLACE FUNCTION is idempotent and this is byte-for-byte the same body as the later
+-- migration's definition.
+CREATE OR REPLACE FUNCTION public.update_updated_at_column()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path = ''
+AS $function$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$function$;
+
 -- Update triggers
 CREATE TRIGGER update_form_analytics_updated_at
     BEFORE UPDATE ON public.form_analytics

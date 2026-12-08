@@ -1,0 +1,110 @@
+-- Synthetic data only. Owners A and B; sites A1, A2 (owner A) and B1 (owner B). Keys are sha256 of the plaintexts in
+-- tests/mcp-e2e/fixtures.mjs. Poison markers must never appear in tool output: sess-SECRET, TEXT-SECRET, email=,
+-- #FRAG-SECRET, x%40y.z, ORDER-123456, MARKER-B (B's data must never appear for A's keys). The fragment and order
+-- markers are deliberately distinctive (not bare 'frag'/'123456') so legitimate prose — e.g. "query strings or
+-- fragments" in cortiq_describe_schema's own output — can never collide with them.
+--
+-- Deviation from the brief: public.page_views.session_id is a uuid FK to public.tracking_sessions.id (not the text
+-- client session id). tracking_sessions is seeded with fixed uuids so page_views can reference them; the
+-- 'sess-SECRET' poison marker stays on tracking_sessions.session_id (text) and ai_search_traffic.session_id (text,
+-- no FK), where a leaking tool could actually surface it.
+INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
+VALUES ('00000000-0000-4000-a000-00000000000a', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'owner-a@example.test', '', now(), now()),
+       ('00000000-0000-4000-a000-00000000000b', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'owner-b@example.test', '', now(), now())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.sites (id, domain, site_name, tracking_id, user_id) VALUES
+  ('00000000-0000-4000-b000-0000000000a1', 'a1.example.test', 'Site A1', 'trk-a1', '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-b000-0000000000a2', 'a2.example.test', 'Site A2', 'trk-a2', '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-b000-0000000000b1', 'b1.example.test', 'MARKER-B site', 'trk-b1', '00000000-0000-4000-a000-00000000000b')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.api_keys (id, site_id, key_hash, key_prefix, name, permissions, rate_limit, expires_at, is_active, created_by)
+SELECT k.id::uuid, k.site::uuid, encode(sha256(convert_to(k.plain, 'UTF8')), 'hex'), left(k.plain, 12), k.name,
+       k.perms::text[], k.rl, k.exp::timestamptz, k.active, '00000000-0000-4000-a000-00000000000a'
+FROM (VALUES
+  ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_READ_0000000000000001', 'A1 read',     '{read}',           1000, NULL,                    true),
+  ('00000000-0000-4000-c000-000000000002', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_NONE_0000000000000002', 'A1 none',     '{}',               1000, NULL,                    true),
+  ('00000000-0000-4000-c000-000000000003', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_EXPD_0000000000000003', 'A1 expired',  '{read}',           1000, '2020-01-01T00:00:00Z',  true),
+  ('00000000-0000-4000-c000-000000000004', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_INAC_0000000000000004', 'A1 inactive', '{read}',           1000, NULL,                    false),
+  ('00000000-0000-4000-c000-000000000005', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_LIM3_0000000000000005', 'A1 limit 3',  '{analytics:read}', 3,    NULL,                    true),
+  ('00000000-0000-4000-c000-000000000006', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_LIM5_0000000000000006', 'A1 limit 5',  '{analytics:read}', 5,    NULL,                    true),
+  ('00000000-0000-4000-c000-000000000007', '00000000-0000-4000-b000-0000000000a2', 'ctq_test_A2_READ_0000000000000007', 'A2 read',     '{read}',           1000, NULL,                    true),
+  ('00000000-0000-4000-c000-000000000008', '00000000-0000-4000-b000-0000000000b1', 'ctq_test_B1_READ_0000000000000008', 'B1 read',     '{read}',           1000, NULL,                    true)
+) AS k(id, site, plain, name, perms, rl, exp, active)
+ON CONFLICT (id) DO NOTHING;
+
+-- One tracking session per site, with a fixed uuid id so page_views can carry a valid FK.
+-- M4: every table a catalog tool reads has a B1 row with MARKER-B in a field that tool returns
+-- (tests/foundation/mcp-fixture-coverage.test.mjs). Here: device_type (cortiq_pageviews_by_device).
+INSERT INTO public.tracking_sessions (id, session_id, site_id, device_type) VALUES
+  ('00000000-0000-4000-d000-000000000001', 'a1-sess-SECRET', '00000000-0000-4000-b000-0000000000a1', 'desktop'),
+  ('00000000-0000-4000-d000-000000000002', 'a2-sess-SECRET', '00000000-0000-4000-b000-0000000000a2', 'desktop'),
+  ('00000000-0000-4000-d000-000000000003', 'b1-sess-SECRET', '00000000-0000-4000-b000-0000000000b1', 'MARKER-B')
+ON CONFLICT (id) DO NOTHING;
+
+-- Rows per site. B1 rows carry MARKER-B so any leak is visible in A's output.
+INSERT INTO public.page_views (session_id, site_id, url) VALUES
+  ('00000000-0000-4000-d000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/pricing?email=x%40y.z#FRAG-SECRET'),
+  ('00000000-0000-4000-d000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/orders/ORDER-123456'),
+  ('00000000-0000-4000-d000-000000000002', '00000000-0000-4000-b000-0000000000a2', 'https://a2.example.test/a2-only'),
+  ('00000000-0000-4000-d000-000000000003', '00000000-0000-4000-b000-0000000000b1', 'https://b1.example.test/MARKER-B');
+
+-- B1's marker sits in bot_name / ai_platform, which the AI tools return (url is never returned).
+INSERT INTO public.ai_bot_traffic (bot_name, bot_type, site_id, url)
+VALUES ('GPTBot', 'GPTBot', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/docs?token=abc#FRAG-SECRET'),
+       ('MARKER-B', 'GPTBot', '00000000-0000-4000-b000-0000000000b1', 'https://b1.example.test/MARKER-B');
+INSERT INTO public.ai_search_traffic (ai_platform, session_id, site_id, url)
+VALUES ('chatgpt', 'a1-sess-SECRET', '00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/guide?email=x%40y.z'),
+       ('MARKER-B', 'b1-sess-SECRET', '00000000-0000-4000-b000-0000000000b1', 'https://b1.example.test/MARKER-B');
+INSERT INTO public.link_click_counts (site_id, page_path, link_kind, link_key, link_label, device_type, day, click_count)
+VALUES ('00000000-0000-4000-b000-0000000000a1', '/pricing', 'link', 'partner.example.test/offer/ORDER-123456', 'TEXT-SECRET', 'desktop', current_date, 4),
+       ('00000000-0000-4000-b000-0000000000a1', '/pricing', 'button', 'TEXT-SECRET', 'TEXT-SECRET', 'desktop', current_date, 9),
+       ('00000000-0000-4000-b000-0000000000b1', '/', 'link', 'b1.example.test/MARKER-B', 'MARKER-B', 'desktop', current_date, 7);
+
+-- user_interactions has no site_id: B1 rows hang off B1's tracking session. element_tag is returned.
+INSERT INTO public.user_interactions (session_id, page_view_id, interaction_type, timestamp_ms, element_tag)
+SELECT s.sid::uuid, (SELECT id FROM public.page_views WHERE session_id = s.sid::uuid ORDER BY url LIMIT 1), 'click', 1, s.tag
+FROM (VALUES ('00000000-0000-4000-d000-000000000001', 'button'),
+             ('00000000-0000-4000-d000-000000000003', 'MARKER-B')) AS s(sid, tag);
+
+-- cortiq_heatmap_grid returns integer grid cells only, so B1's row uses A1's own URL and a distinctive cell
+-- (97, 13) that must never show up in A1's grid (tests/mcp-e2e/isolation.test.mjs).
+INSERT INTO public.heatmap_data (site_id, url, interaction_type, device_type, x_coordinate, y_coordinate, grid_x, grid_y)
+VALUES ('00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/pricing', 'click', 'desktop', 100, 200, 10, 20),
+       ('00000000-0000-4000-b000-0000000000b1', 'https://a1.example.test/pricing', 'click', 'desktop', 970, 130, 97, 13);
+
+-- cortiq_top_rage_clicks returns the path of incident_data.url.
+INSERT INTO public.behavioral_incidents (site_id, alert_id, incident_type, severity, incident_data)
+VALUES ('00000000-0000-4000-b000-0000000000a1', '00000000-0000-4000-f000-000000000001', 'rage_clicks', 'medium', '{"url": "https://a1.example.test/checkout"}'),
+       ('00000000-0000-4000-b000-0000000000b1', '00000000-0000-4000-f000-000000000003', 'rage_clicks', 'medium', '{"url": "https://b1.example.test/MARKER-B"}');
+
+-- cortiq_web_vitals only lists a page with >= 3 LCP samples, so each site gets three.
+INSERT INTO public.web_vitals (site_id, page_url, lcp, cls)
+SELECT v.site::uuid, v.url, l.lcp, 0.01
+FROM (VALUES ('00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/pricing'),
+             ('00000000-0000-4000-b000-0000000000b1', 'https://b1.example.test/MARKER-B')) AS v(site, url),
+     (VALUES (1200), (1500), (1800)) AS l(lcp);
+
+-- cortiq_form_analytics returns form_id and form_type.
+INSERT INTO public.form_sessions (site_id, session_id, form_id, form_type)
+VALUES ('00000000-0000-4000-b000-0000000000a1', 'a1-form-sess', 'a1-contact', 'contact'),
+       ('00000000-0000-4000-b000-0000000000b1', 'b1-form-sess', 'MARKER-B', 'MARKER-B');
+
+-- cortiq_funnel_completion returns step_name.
+INSERT INTO public.funnels (id, site_id, funnel_name, steps)
+VALUES ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'A1 signup', '[]'),
+       ('00000000-0000-4000-9000-000000000003', '00000000-0000-4000-b000-0000000000b1', 'MARKER-B funnel', '[]')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.funnel_analytics (funnel_id, site_id, step_index, step_name, date)
+VALUES ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-b000-0000000000a1', 0, 'a1-landing', current_date - 1),
+       ('00000000-0000-4000-9000-000000000003', '00000000-0000-4000-b000-0000000000b1', 0, 'MARKER-B', current_date - 1);
+
+-- cortiq_ai_agent_journey returns journey step paths, or bot_name from ai_agent_sessions when steps are missing.
+INSERT INTO public.ai_agent_sessions (id, site_id, session_id, bot_type, bot_name)
+VALUES ('00000000-0000-4000-e000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'a1-agent-sess', 'agentic', 'ChatGPT-User'),
+       ('00000000-0000-4000-e000-000000000003', '00000000-0000-4000-b000-0000000000b1', 'b1-agent-sess', 'agentic', 'MARKER-B')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.ai_agent_journey_steps (session_id, site_id, step_number, url, time_on_page_ms)
+VALUES ('00000000-0000-4000-e000-000000000001', '00000000-0000-4000-b000-0000000000a1', 1, 'https://a1.example.test/docs', 3000),
+       ('00000000-0000-4000-e000-000000000003', '00000000-0000-4000-b000-0000000000b1', 1, 'https://b1.example.test/MARKER-B', 3000);
