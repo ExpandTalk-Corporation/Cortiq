@@ -1,6 +1,6 @@
 // tests/foundation/customer-value.test.mjs
 // Customer value tab (`user-ltv`): conversions from conversion_events for the global date range ×
-// a manual average customer value (20261225000001_customer_value.sql). Replaces the dead
+// a manual average customer value (20261225000002_customer_value.sql). Replaces the dead
 // user-lifetime-value path (user_identities has no writer).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

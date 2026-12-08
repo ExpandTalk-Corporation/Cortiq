@@ -1,5 +1,5 @@
 -- Run only in an EMPTY, disposable database. All fixtures roll back.
--- Customer value tab: get_customer_value + sites.avg_customer_value (20261225000001_customer_value.sql).
+-- Customer value tab: get_customer_value + sites.avg_customer_value (20261225000002_customer_value.sql).
 BEGIN;
 CREATE ROLE anon;
 CREATE ROLE authenticated;
@@ -11,7 +11,7 @@ CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL);
 CREATE TABLE public.conversion_events (
   site_id uuid, session_id uuid, event_name text, element_selector text, event_value numeric, created_at timestamptz);
 
-\ir ../../supabase/migrations/20261225000001_customer_value.sql
+\ir ../../supabase/migrations/20261225000002_customer_value.sql
 
 INSERT INTO public.sites VALUES
   ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
