@@ -293,7 +293,7 @@ export function GoogleAdsSourceStatus({ connected, code, onConnect, onNavigate }
   onConnect?: () => void;
   onNavigate?: (tab: string) => void;
 }) {
-  const { data: isAdmin } = usePlatformAdmin();
+  const isAdmin = usePlatformAdmin();
   if (connected) {
     return (
       <span className="inline-flex items-center gap-1.5">

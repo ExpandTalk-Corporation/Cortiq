@@ -1,20 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
 
 /**
- * Whether the signed-in user is a platform admin (user_roles 'admin'), i.e. the person who
- * runs this CortIQ instance. Used to show instance setup details customers cannot act on.
+ * Whether the signed-in user has the platform 'admin' role (user_roles, readable for one's own
+ * rows). Only hides admin-only controls; the Edge Functions check the role themselves.
  */
-export function usePlatformAdmin() {
-  return useQuery({
-    queryKey: ['platform-admin'],
+export function usePlatformAdmin(): boolean {
+  const { user } = useAuth();
+  const { data } = useQuery({
+    queryKey: ['platform-admin', user?.id],
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return false;
-      const { data, error } = await supabase.rpc('has_role', { _user_id: user.id, _role: 'admin' });
+      const { data, error } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user!.id)
+        .eq('role', 'admin')
+        .maybeSingle();
       if (error) return false;
-      return data === true;
+      return !!data;
     },
-    staleTime: 10 * 60 * 1000,
   });
+  return data === true;
 }
