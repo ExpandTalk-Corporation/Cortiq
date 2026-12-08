@@ -14,13 +14,6 @@ const walk = (dir) => readdirSync(dir).flatMap((f) => {
   return statSync(p).isDirectory() ? walk(p) : [p];
 });
 
-// sitekit-sync upserts Site Kit data into three tables no migration creates; the dashboard reads
-// Search Console data from the gsc_* tables. sitekit-sync is out of scope for the data-truth track:
-// remove these writes there, then empty this list. The test fails when an entry is no longer needed.
-const PENDING_SITEKIT_SYNC = new Set([
-  'search_console_data', 'analytics_daily_summary', 'pagespeed_metrics',
-]);
-
 function definedRelations() {
   const sql = walk(fileURLToPath(new URL('supabase/migrations', ROOT)))
     .filter((f) => f.endsWith('.sql')).map((f) => readFileSync(f, 'utf8')).join('\n');
@@ -49,9 +42,7 @@ test('every table an Edge Function uses is created by a migration', () => {
   const defined = definedRelations();
   const used = functionTables();
   assert.ok(used.size > 50, 'scanner found too few tables; the .from() pattern changed');
-  const missing = [...used.keys()].filter((t) => !defined.has(t.toLowerCase()));
-  const fresh = missing.filter((t) => !PENDING_SITEKIT_SYNC.has(t)).map((t) => `${t} (${[...used.get(t)].join(', ')})`);
-  const fixed = [...PENDING_SITEKIT_SYNC].filter((t) => !missing.includes(t));
-  assert.deepEqual(fresh, [], 'Edge Functions use tables no migration creates');
-  assert.deepEqual(fixed, [], 'no longer missing: remove these from PENDING_SITEKIT_SYNC');
+  const missing = [...used.keys()].filter((t) => !defined.has(t.toLowerCase()))
+    .map((t) => `${t} (${[...used.get(t)].join(', ')})`);
+  assert.deepEqual(missing, [], 'Edge Functions use tables no migration creates');
 });

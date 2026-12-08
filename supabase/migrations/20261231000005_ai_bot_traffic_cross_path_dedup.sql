@@ -59,7 +59,7 @@ BEGIN
 END$$;
 
 COMMENT ON COLUMN public.ai_bot_traffic.seen_by IS
-  'Ingest channels that reported this request (js_tag, server_hit, cloudflare). NULL on rows from before 20261204230001: use ai_bot_channel(source, url).';
+  'Ingest channels that reported this request (js_tag, server_hit, cloudflare). NULL on rows from before 20261231000005: use ai_bot_channel(source, url).';
 
 -- ── 2. Merge trigger ───────────────────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.ai_bot_traffic_merge_cross_path()
