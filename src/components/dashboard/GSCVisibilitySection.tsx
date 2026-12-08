@@ -12,6 +12,9 @@ import { useGSCData, useGSCMonthly } from '@/hooks/useGSCData';
 
 interface GSCVisibilitySectionProps {
   siteId: string;
+  /** Global date range (YYYY-MM-DD). Data is monthly, so every overlapping month counts. */
+  startDate?: string;
+  endDate?: string;
   onNavigateToIntegrations?: () => void;
 }
 
@@ -23,9 +26,16 @@ function fmt(n: number) {
 
 const PAGE_SIZE = 25;
 
-export function GSCVisibilitySection({ siteId, onNavigateToIntegrations }: GSCVisibilitySectionProps) {
-  const { isConnected, needsProperty, brandKeywords, queries, pages, summary, loading, lastSync } = useGSCData(siteId);
+export function GSCVisibilitySection({ siteId, startDate, endDate, onNavigateToIntegrations }: GSCVisibilitySectionProps) {
+  const range = useMemo(
+    () => (startDate && endDate ? { from: startDate, to: endDate } : undefined),
+    [startDate, endDate],
+  );
+  const { isConnected, needsProperty, brandKeywords, queries, pages, summary, loading, lastSync } = useGSCData(siteId, range);
   const monthly = useGSCMonthly(siteId);
+  // Months (YYYY-MM) the range touches; rows are stored per calendar month.
+  const fromMonth = range?.from.slice(0, 7);
+  const toMonth   = range?.to.slice(0, 7);
 
   const [activeTab,      setActiveTab]      = useState<'keywords' | 'pages'>('keywords');
   const [kwPage,         setKwPage]         = useState(0);
@@ -47,6 +57,7 @@ export function GSCVisibilitySection({ siteId, onNavigateToIntegrations }: GSCVi
 
     for (const row of monthly.data) {
       const month = row.period_start.slice(0, 7);
+      if ((fromMonth && month < fromMonth) || (toMonth && month > toMonth)) continue;
       const entry = map.get(month) ?? { branded: 0, organic: 0, impressions: 0, posWeightedSum: 0, posWeightTotal: 0 };
       const isBranded = brandTerms.length > 0 && brandTerms.some((t) => row.value.toLowerCase().includes(t));
       if (isBranded) entry.branded += row.clicks;
@@ -69,7 +80,7 @@ export function GSCVisibilitySection({ siteId, onNavigateToIntegrations }: GSCVi
         Impressions: d.impressions,
         Position: d.posWeightTotal > 0 ? +(d.posWeightedSum / d.posWeightTotal).toFixed(1) : null,
       }));
-  }, [monthly.data, brandKeywords]);
+  }, [monthly.data, brandKeywords, fromMonth, toMonth]);
 
   const brandTerms       = brandKeywords
     ? brandKeywords.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean)
@@ -114,7 +125,7 @@ export function GSCVisibilitySection({ siteId, onNavigateToIntegrations }: GSCVi
     );
   }
 
-  if (monthlyChart.length === 0) {
+  if (!monthly.data?.length) {
     return (
       <Card>
         <CardContent className="p-4 flex items-center justify-between">
@@ -130,6 +141,24 @@ export function GSCVisibilitySection({ siteId, onNavigateToIntegrations }: GSCVi
       </Card>
     );
   }
+
+  if (monthlyChart.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-4 flex items-center gap-3">
+          <Search className="h-5 w-5 text-muted-foreground" />
+          <div>
+            <p className="text-sm font-medium">No Search Console data for the selected months</p>
+            <p className="text-xs text-muted-foreground">Pick a date range that covers synced months (up to the last 16).</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const monthSpan = fromMonth && toMonth
+    ? fromMonth === toMonth ? fromMonth : `${fromMonth} to ${toMonth}`
+    : null;
 
   return (
     <div className="space-y-4">
@@ -154,7 +183,7 @@ export function GSCVisibilitySection({ siteId, onNavigateToIntegrations }: GSCVi
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Top 200 queries across all synced months (up to 16). Google leaves out rare queries for privacy,
+        Top 200 queries {monthSpan ? `for ${monthSpan} (whole months)` : 'across all synced months (up to 16)'}. Google leaves out rare queries for privacy,
         so these totals are lower than the property total in Search Console. Synced automatically every day.
       </p>
 

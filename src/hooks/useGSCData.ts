@@ -71,16 +71,23 @@ export function useGSCMonthly(siteId: string | null) {
   });
 }
 
+/** Optional date range (YYYY-MM-DD). GSC data is monthly: every month that overlaps the range counts. */
+export interface GSCRange {
+  from: string;
+  to: string;
+}
+
 // Aggregated by RPC — each keyword/page appears exactly once (no per-period duplicates)
-function useGSCRows(siteId: string | null, dimension: 'query' | 'page', limit = 200) {
+function useGSCRows(siteId: string | null, dimension: 'query' | 'page', limit = 200, range?: GSCRange) {
   return useQuery({
-    queryKey: ['gsc-data', siteId, dimension, limit],
+    queryKey: ['gsc-data', siteId, dimension, limit, range?.from ?? null, range?.to ?? null],
     enabled: !!siteId,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_gsc_aggregated', {
         p_site_id: siteId!,
         p_dimension: dimension,
         p_limit: limit,
+        ...(range ? { p_from: range.from, p_to: range.to } : {}),
       });
       if (error) throw error;
       return (data as GSCQuery[]) ?? [];
@@ -89,10 +96,10 @@ function useGSCRows(siteId: string | null, dimension: 'query' | 'page', limit = 
   });
 }
 
-export function useGSCData(siteId: string | null) {
+export function useGSCData(siteId: string | null, range?: GSCRange) {
   const credential = useGSCCredential(siteId);
-  const queries    = useGSCRows(siteId, 'query', 200);
-  const pages      = useGSCRows(siteId, 'page',  200);
+  const queries    = useGSCRows(siteId, 'query', 200, range);
+  const pages      = useGSCRows(siteId, 'page',  200, range);
 
   const active        = credential.data?.active ?? null;
   const isConnected   = !!active;

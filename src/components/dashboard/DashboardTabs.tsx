@@ -64,7 +64,7 @@ const DATE_AWARE = new Set([
   'analytics', 'geolocation', 'campaigns', 'content-performance', 'content-tracking', 'navigation',
   'click-fraud', 'cookiefree', 'heatmap', 'forms', 'agent-ops', 'ip-segments',
   'server-logs', 'ai-bots', 'ai', 'ai-visibility', 'zero-click-risk', 'kpi-catalog', 'segments',
-  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution',
+  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution', 'google-search',
 ]);
 
 // Tabs whose RPCs also apply the URL and segment filters (public.session_matches_filters).
@@ -91,6 +91,7 @@ const FILTER_NOTES: Record<string, FilterScopeNotes> = {
     segment: 'Click fraud scores every paid visit against the Google Ads clicks for the period; a subset would read as missing visits.',
   },
   'content-performance': { partial: 'Tagged blocks use the date range only; scroll depth is hidden while a segment is selected.' },
+  'google-search': { date: 'Search Console data is stored per month, so the date range is rounded out to whole months.' },
   attribution: { partial: 'Pixel readiness always covers the last 30 days without filters. AI influence uses the date range only.' },
 };
 
@@ -181,7 +182,11 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="google-search" className="space-y-6">
         <TabErrorBoundary tabName="Google Search">
-          <GSCVisibilitySection siteId={selectedSite.id} onNavigateToIntegrations={() => setActiveTab('integrations')} />
+          <GSCVisibilitySection
+            siteId={selectedSite.id}
+            startDate={filters.from}
+            endDate={filters.to}
+            onNavigateToIntegrations={() => setActiveTab('integrations')} />
         </TabErrorBoundary>
       </TabsContent>
 
