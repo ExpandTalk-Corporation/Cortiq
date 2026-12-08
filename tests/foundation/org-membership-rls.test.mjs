@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const migration = name => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8');
 const ORGS = migration('20251216064711_5bd57a07-fb90-4c17-ad58-9ec1b5d3506d.sql');
-const FIX = migration('20261226000001_org_membership_insert_policy.sql');
+const FIX = migration('20261230000001_org_membership_insert_policy.sql');
 
 const ALICE = '00000000-0000-4000-8000-00000000000a';
 const MALLORY = '00000000-0000-4000-8000-00000000000b';
