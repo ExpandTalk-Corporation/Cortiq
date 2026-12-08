@@ -267,8 +267,8 @@ test('PostgreSQL: sealed columns are service-only and the drop migration refuses
       INSERT INTO public.site_google_credentials (refresh_token, access_token) VALUES ('rt', 'at');
       INSERT INTO public.company_secrets (company_id, anthropic_api_key) VALUES (gen_random_uuid(), 'sk-ant-xyz1');
     `);
-    await db.exec(read('supabase/migrations/20261204220001_company_api_key_hash.sql'));
-    await db.exec(read('supabase/migrations/20261204220002_sealed_secret_columns.sql'));
+    await db.exec(read('supabase/migrations/20261231000003_company_api_key_hash.sql'));
+    await db.exec(read('supabase/migrations/20261231000004_sealed_secret_columns.sql'));
 
     const priv = await db.query(`SELECT
       has_column_privilege('authenticated', 'public.site_google_credentials', 'refresh_token_sealed', 'SELECT') AS gsc,
@@ -283,7 +283,7 @@ test('PostgreSQL: sealed columns are service-only and the drop migration refuses
     const ads = await db.query(`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'sites' AND column_name = 'google_ads_access_token'`);
     assert.equal(ads.rows[0].n, 0);
 
-    const drop = read('supabase/migrations-after-sealing/20261204220003_drop_plaintext_secrets.sql');
+    const drop = read('supabase/migrations-after-sealing/20261231900001_drop_plaintext_secrets.sql');
     await assert.rejects(db.exec(drop), /still have a plaintext api_key/);
 
     await db.exec(`

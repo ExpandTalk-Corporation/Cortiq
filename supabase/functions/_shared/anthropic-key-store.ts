@@ -4,7 +4,7 @@
 // purpose 'anthropic-api-key'), with the last four characters in anthropic_api_key_last4 for the
 // settings hint. The key is never returned to a client.
 //
-// Lazy migration: keys saved before 20261204220002 sit in the plaintext anthropic_api_key
+// Lazy migration: keys saved before 20261231000004 sit in the plaintext anthropic_api_key
 // column. This is the only module that reads or writes it: the first read seals the key and
 // nulls the plaintext. The legacy read tolerates the column being gone. Never log the key.
 

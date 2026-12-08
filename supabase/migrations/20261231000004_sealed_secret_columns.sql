@@ -4,7 +4,7 @@
 -- SECRETS_SEAL_KEY, format 'v1:' + base64). SQL cannot seal them, so there is no SQL backfill:
 -- the functions seal a legacy plaintext value the first time they read it (lazy migration) and
 -- the one-off seal-legacy-secrets function seals whatever is left. The plaintext columns are
--- dropped by supabase/migrations-after-sealing/20261204220003_drop_plaintext_secrets.sql, which
+-- dropped by supabase/migrations-after-sealing/20261231900001_drop_plaintext_secrets.sql, which
 -- refuses to run while any plaintext remains.
 --
 -- None of the sealed columns is readable by anon or authenticated:

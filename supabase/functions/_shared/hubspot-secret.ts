@@ -5,7 +5,7 @@
 // carry it. The secret is write-only from the browser: the wizard sends it to
 // hubspot-lead-webhook (_configure) and it is never returned.
 //
-// Lazy migration: sites set up before 20261204220002 still hold sites.hubspot_webhook_secret in
+// Lazy migration: sites set up before 20261231000004 still hold sites.hubspot_webhook_secret in
 // plaintext. This is the only module that reads or writes that column: the first webhook seals
 // it into site_secrets and nulls the plaintext. The legacy reads tolerate the column being gone.
 // Never log the secret.

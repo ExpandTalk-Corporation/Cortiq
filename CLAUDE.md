@@ -407,7 +407,7 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
 - Legacy plaintext columns are named only in `gsc-credentials.ts`, `hubspot-secret.ts`, `anthropic-key-store.ts` and
   `seal-legacy.ts` (lazy seal on first read; `tests/foundation/sealed-secrets.test.mjs`). The one-off
   `seal-legacy-secrets` function (service-role bearer) sweeps the rest; then
-  `supabase/migrations-after-sealing/20261204220003_drop_plaintext_secrets.sql` drops them (it refuses while plaintext remains).
+  `supabase/migrations-after-sealing/20261231900001_drop_plaintext_secrets.sql` drops them (it refuses while plaintext remains). Rename it with `node scripts/next-migration.mjs` when you move it into `migrations/`.
 
 ---
 

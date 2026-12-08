@@ -1,4 +1,4 @@
--- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261204220001 + 20261204220002).
+-- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261231000003 + 20261231000004).
 --
 -- This file lives outside supabase/migrations on purpose, so `db push` does not apply it early.
 -- Apply it only when:
