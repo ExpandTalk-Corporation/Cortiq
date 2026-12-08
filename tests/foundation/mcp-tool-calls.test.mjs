@@ -94,3 +94,29 @@ test('service_role has exactly SELECT + INSERT on mcp_tool_calls (no DELETE/UPDA
   assert.deepEqual(Object.fromEntries(rows.map((r) => [r.p, r.has])),
     { SELECT: true, INSERT: true, UPDATE: false, DELETE: false, TRUNCATE: false, REFERENCES: false, TRIGGER: false });
 });
+
+// M2 (20261229000001): one rate_limited row per key and UTC hour, written the way recordToolCall's upsert does it
+// (INSERT … ON CONFLICT (api_key_id, rate_window) DO NOTHING) with service_role's INSERT-only grant.
+test('rate_limited rows are kept once per key and hour; other outcomes are never deduplicated', async () => {
+  const db = await setup();
+  const once = read('../../supabase/migrations/20261229000001_mcp_rate_limited_once.sql');
+  await db.exec(once); await db.exec(once);
+  await db.exec('ALTER ROLE service_role BYPASSRLS');          // as on Supabase
+  const K = '00000000-0000-4000-c000-000000000001';
+  const write = (outcome, extra = '') => db.exec(`SET ROLE service_role;
+    INSERT INTO public.mcp_tool_calls (api_key_id, site_id, tool, permission, outcome, cost_units${extra ? ', rate_window' : ''})
+    VALUES ('${K}', '${SA}', 'cortiq_top_pages', 'analytics:read', '${outcome}', 1${extra})
+    ON CONFLICT (api_key_id, rate_window) DO NOTHING; RESET ROLE;`);
+  for (let i = 0; i < 3; i++) await write('rate_limited');
+  await write('rate_limited', `, '2000-01-01T00:00:00Z'`);   // a caller-sent window is overwritten
+  for (let i = 0; i < 3; i++) await write('denied_site');
+  const { rows } = await db.query(`SELECT outcome, count(*)::int AS n, count(rate_window)::int AS w,
+      bool_and(rate_window IS NULL OR rate_window = date_trunc('hour', now(), 'UTC')) AS hour
+    FROM public.mcp_tool_calls WHERE api_key_id = '${K}' AND outcome <> 'ok' GROUP BY outcome ORDER BY outcome`);
+  assert.deepEqual(rows, [
+    { outcome: 'denied_site', n: 3, w: 0, hour: true },
+    { outcome: 'rate_limited', n: 1, w: 1, hour: true },
+  ]);
+  const { rows: [fn] } = await db.query(`SELECT has_function_privilege('anon', 'public.mcp_tool_calls_rate_window()', 'execute') AS anon`);
+  assert.equal(fn.anon, false);
+});

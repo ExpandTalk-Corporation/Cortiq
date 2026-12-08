@@ -26,11 +26,14 @@ export async function readAll(build: () => Pageable, max = 100_000): Promise<Pag
   return { data: rows, error: null };
 }
 
-/** readAll for an `.in(column, ids)` filter, split into chunks so each request URL stays short. */
-export async function readAllIn(ids: string[], build: (chunk: string[]) => Pageable, chunkSize = 200): Promise<Page> {
+/**
+ * readAll for an `.in(column, ids)` filter, split into chunks so each request URL stays short.
+ * `max` caps the rows across all chunks.
+ */
+export async function readAllIn(ids: string[], build: (chunk: string[]) => Pageable, chunkSize = 200, max = 100_000): Promise<Page> {
   const rows: Row[] = [];
-  for (let i = 0; i < ids.length; i += chunkSize) {
-    const { data, error } = await readAll(() => build(ids.slice(i, i + chunkSize)));
+  for (let i = 0; i < ids.length && rows.length < max; i += chunkSize) {
+    const { data, error } = await readAll(() => build(ids.slice(i, i + chunkSize)), max - rows.length);
     if (error) return { data: null, error };
     rows.push(...(data ?? []));
   }

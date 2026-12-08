@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
 import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
+import { urlPath } from '../_shared/mcp/privacy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -18,7 +19,7 @@ async function logUsage(
   method: string,
   statusCode: number,
   responseTimeMs: number,
-  requestIp: string,
+  requestIp: string | null,
   userAgent: string,
   supabase: any
 ) {
@@ -72,6 +73,20 @@ function convertToCSV(data: any[]): string {
 }
 
 /**
+ * Output privacy (M8, same rules as the MCP tools in _shared/mcp/privacy.ts): page URLs become masked paths,
+ * referrers become a hostname, and no session id or element selector leaves the API.
+ */
+function referrerHost(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    return new URL(raw.trim()).hostname || null;
+  } catch {
+    return /^[a-z0-9.-]+$/i.test(raw.trim()) ? raw.trim().toLowerCase() : null;   // already a bare host
+  }
+}
+const pathOrNull = (raw: unknown) => (typeof raw === 'string' && raw.trim() ? urlPath(raw) : null);
+
+/**
  * Hosted Supabase caps every PostgREST response at 1,000 rows (max_rows), so
  * `limit` is clamped to 1..1000. Use `offset` to page through larger ranges.
  */
@@ -102,13 +117,14 @@ async function handleGetSites(siteId: string, supabase: any) {
 }
 
 /**
- * GET /sites/{id}/visits - Sessions (tracking_sessions). IP and raw user agent are not exposed.
+ * GET /sites/{id}/visits - Sessions (tracking_sessions). IP, raw user agent and session id are not exposed;
+ * referrer and referrer_url are hostnames only.
  */
 async function handleGetVisits(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('tracking_sessions')
-    .select('id, session_id, site_id, started_at, last_activity, duration_seconds, page_views, device_type, browser, os, referrer, referrer_url, utm_source, utm_medium, utm_campaign, utm_term, utm_content, screen_width, screen_height, viewport_width, viewport_height')
+    .select('id, site_id, started_at, last_activity, duration_seconds, page_views, device_type, browser, os, referrer, referrer_url, utm_source, utm_medium, utm_campaign, utm_term, utm_content, screen_width, screen_height, viewport_width, viewport_height')
     .eq('site_id', siteId)
     .gte('started_at', dateFrom)
     .lte('started_at', dateTo)
@@ -116,17 +132,17 @@ async function handleGetVisits(siteId: string, params: Record<string, string>, s
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, referrer: referrerHost(r.referrer), referrer_url: referrerHost(r.referrer_url) }));
 }
 
 /**
- * GET /sites/{id}/pages - Page views (page_views)
+ * GET /sites/{id}/pages - Page views (page_views). url is a masked path, referrer a hostname, no session id.
  */
 async function handleGetPages(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('page_views')
-    .select('id, site_id, session_id, url, title, referrer, time_on_page, scroll_depth, exit_page, is_conversion_page, viewed_at')
+    .select('id, site_id, url, title, referrer, time_on_page, scroll_depth, exit_page, is_conversion_page, viewed_at')
     .eq('site_id', siteId)
     .gte('viewed_at', dateFrom)
     .lte('viewed_at', dateTo)
@@ -134,7 +150,7 @@ async function handleGetPages(siteId: string, params: Record<string, string>, su
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, url: urlPath(r.url), referrer: referrerHost(r.referrer) }));
 }
 
 /**
@@ -173,13 +189,14 @@ async function handleGetReferrers(siteId: string, params: Record<string, string>
 }
 
 /**
- * GET /sites/{id}/agents - AI agent sessions (ai_agent_sessions). Device fingerprint is not exposed.
+ * GET /sites/{id}/agents - AI agent sessions (ai_agent_sessions). Device fingerprint and session id are not
+ * exposed; conversion_page and exit_page are masked paths.
  */
 async function handleGetAgents(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('ai_agent_sessions')
-    .select('id, site_id, session_id, bot_type, bot_name, browser_type, is_visual_browser, started_at, last_activity_at, total_requests, total_pages_viewed, total_assets_loaded, reached_conversion, conversion_page, conversion_at, exit_page')
+    .select('id, site_id, bot_type, bot_name, browser_type, is_visual_browser, started_at, last_activity_at, total_requests, total_pages_viewed, total_assets_loaded, reached_conversion, conversion_page, conversion_at, exit_page')
     .eq('site_id', siteId)
     .gte('started_at', dateFrom)
     .lte('started_at', dateTo)
@@ -187,17 +204,18 @@ async function handleGetAgents(siteId: string, params: Record<string, string>, s
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, conversion_page: pathOrNull(r.conversion_page), exit_page: pathOrNull(r.exit_page) }));
 }
 
 /**
- * GET /sites/{id}/conversions - Conversion events. Form data and hashed email are not exposed.
+ * GET /sites/{id}/conversions - Conversion events. Form data, hashed email, session id and element selector are
+ * not exposed.
  */
 async function handleGetConversions(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('conversion_events')
-    .select('id, site_id, session_id, page_view_id, event_type, event_name, event_value, element_selector, lead_quality, quality_value, upload_status, created_at')
+    .select('id, site_id, page_view_id, event_type, event_name, event_value, lead_quality, quality_value, upload_status, created_at')
     .eq('site_id', siteId)
     .gte('created_at', dateFrom)
     .lte('created_at', dateTo)
@@ -209,14 +227,15 @@ async function handleGetConversions(siteId: string, params: Record<string, strin
 }
 
 /**
- * GET /sites/{id}/heatmaps - Click/scroll heatmap points (heatmap_data). IP is not exposed.
+ * GET /sites/{id}/heatmaps - Click/scroll heatmap points (heatmap_data). IP and element selector are not exposed;
+ * url is a masked path. page_url still filters on the full stored URL.
  */
 async function handleGetHeatmaps(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
 
   let query = supabase
     .from('heatmap_data')
-    .select('id, site_id, url, interaction_type, device_type, x_coordinate, y_coordinate, grid_x, grid_y, viewport_width, viewport_height, element_selector, created_at')
+    .select('id, site_id, url, interaction_type, device_type, x_coordinate, y_coordinate, grid_x, grid_y, viewport_width, viewport_height, created_at')
     .eq('site_id', siteId)
     .gte('created_at', dateFrom)
     .lte('created_at', dateTo);
@@ -230,7 +249,7 @@ async function handleGetHeatmaps(siteId: string, params: Record<string, string>,
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, url: urlPath(r.url) }));
 }
 
 /**
@@ -358,7 +377,7 @@ serve(async (req) => {
     // rate-limit quota (even if it later 404s or fails); only successful (2xx) requests are
     // logged here via log_api_usage.
     const responseTime = Date.now() - startTime;
-    const requestIp = req.headers.get('x-forwarded-for') || 'unknown';
+    const requestIp = null;                                   // M8: the raw x-forwarded-for is never stored
     const userAgent = req.headers.get('user-agent') || 'unknown';
 
     await logUsage(

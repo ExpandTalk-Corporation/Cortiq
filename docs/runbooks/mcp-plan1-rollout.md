@@ -48,6 +48,13 @@ Shared production database: other apps use it. Every step is reversible except w
       logging the raw IP.
     - **M10:** `readAll` defaults to 100,000 rows. Give every handler an explicit `max`, as `cortiq_heatmap_grid` does.
 
+    Fixed on branch `fix/mcp-external-gates` (not deployed yet): M2 = charge 1 unit first, then the rest after
+    authorize; migration `20261229000001` (trigger + unique index) keeps one `rate_limited` row per key and UTC hour.
+    M8 = public-api drops `session_id`/`element_selector`, returns paths and referrer hostnames, logs no IP. M10 =
+    `MAX_ROWS` (20,000) on every handler read and on `bySessions`; `read-all.test.mjs` fails on a call without a max.
+    Deploy order: `supabase db push --remote` (20261229000001) **before** `supabase functions deploy mcp-server
+    public-api` (the audit upsert names the new index), then the dist FTP (swagger.json).
+
 Rollback: `supabase functions deploy mcp-server public-api` from the previous commit restores both functions (step
 7.2 deployed both); the new tables and functions can stay (nothing else reads them). `validate_api_key` v2 keeps the old columns, so old callers work.
 Rolling back migration `20261224000004` would restore `authenticated`'s direct INSERT/UPDATE on `api_keys` — do this

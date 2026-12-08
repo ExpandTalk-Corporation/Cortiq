@@ -1,5 +1,7 @@
 // One row per tools/call (spec §5.4). No arguments or output are stored. A failed insert is logged, never thrown:
 // the call already happened and the caller's answer must not depend on the audit store.
+// M2: rate_limited rows get rate_window from a trigger (20261229000001) and a unique index on (api_key_id,
+// rate_window), so ON CONFLICT DO NOTHING keeps one such row per key and hour. Other outcomes never conflict.
 import type { AuditDetail, DbClient, Permission } from './types.ts';
 
 export type AuditOutcome = 'ok' | 'denied_permission' | 'denied_site' | 'rate_limited' | 'rate_limit_unavailable'
@@ -19,7 +21,8 @@ export interface AuditRow extends AuditDetail {
 
 export async function recordToolCall(client: DbClient, row: AuditRow): Promise<void> {
   try {
-    const { error } = await client.from('mcp_tool_calls').insert(row);
+    const { error } = await client.from('mcp_tool_calls')
+      .upsert(row, { onConflict: 'api_key_id,rate_window', ignoreDuplicates: true });
     if (error) console.error('mcp audit insert failed');
   } catch {
     console.error('mcp audit insert failed');

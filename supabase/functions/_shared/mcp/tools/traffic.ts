@@ -1,12 +1,12 @@
 import { readAll } from '../../read-all.ts';
 import { likePrefix, urlPath } from '../privacy.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, limitOf, pct, windowOf } from './common.ts';
+import { avg, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_sessions_summary: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const [sessRes, pvRes] = await Promise.all([
-    readAll(() => ctx.db.select('tracking_sessions', 'session_id, duration_seconds, page_views').gte('started_at', since).lt('started_at', until)),
+    readAll(() => ctx.db.select('tracking_sessions', 'session_id, duration_seconds, page_views').gte('started_at', since).lt('started_at', until), MAX_ROWS),
     ctx.db.select('page_views', 'id', { count: 'exact', head: true }).gte('viewed_at', since).lt('viewed_at', until),
   ]);
   if (sessRes.error) throw new Error('tracking_sessions read failed');
@@ -28,7 +28,7 @@ export const cortiq_sessions_summary: ToolHandler = async (ctx, input) => {
 
 export const cortiq_daily_visitors: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'session_id, started_at').gte('started_at', since).lt('started_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'session_id, started_at').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('tracking_sessions read failed');
   const byDay = new Map<string, number>();
   for (const s of data ?? []) {
@@ -45,7 +45,7 @@ export const cortiq_daily_visitors: ToolHandler = async (ctx, input) => {
 
 export const cortiq_bounce_rate: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'page_views').gte('started_at', since).lt('started_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'page_views').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('tracking_sessions read failed');
   const sessions = data ?? [];
   const total = sessions.length;
@@ -59,7 +59,7 @@ export const cortiq_top_pages: ToolHandler = async (ctx, input) => {
   const { data, error } = await readAll(() => {
     const query = ctx.db.select('page_views', 'url, session_id').gte('viewed_at', since).lt('viewed_at', until);
     return input.url_prefix ? query.like('url', likePrefix(String(input.url_prefix))) : query;
-  });
+  }, MAX_ROWS);
   if (error) throw new Error('page_views read failed');
   const urlMap = new Map<string, { pv: number; sessions: Set<string> }>();
   for (const pv of data ?? []) {
@@ -81,7 +81,7 @@ export const cortiq_top_pages: ToolHandler = async (ctx, input) => {
 export const cortiq_top_sources: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('page_views', 'referrer, session_id').gte('viewed_at', since).lt('viewed_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('page_views', 'referrer, session_id').gte('viewed_at', since).lt('viewed_at', until), MAX_ROWS);
   if (error) throw new Error('page_views read failed');
   const srcMap = new Map<string, { pv: number; visitors: Set<string> }>();
   for (const pv of data ?? []) {
@@ -107,7 +107,7 @@ export const cortiq_top_entry_pages: ToolHandler = async (ctx, input) => {
   // Keyed by id: that's tracking_sessions' uuid primary key, which page_views.session_id (below)
   // actually references. tracking_sessions.session_id is a separate client-generated TEXT value and
   // would never match — see F1 in task-9-fixes-r1.md.
-  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'id, page_views').gte('started_at', since).lt('started_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'id, page_views').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('tracking_sessions read failed');
   // Derive entry page from first page_view per session. The 500-cap session ids come straight from
   // siteSessionIds and are passed into bySessions unmodified — a .slice() copy would not be the same
@@ -115,7 +115,7 @@ export const cortiq_top_entry_pages: ToolHandler = async (ctx, input) => {
   const sids = await ctx.db.siteSessionIds(since, until, 500);
   const pvData = (await ctx.db.bySessions('page_views', 'url, session_id, viewed_at', sids)).data ?? [];
   const firstPagePerSession = new Map<string, string>();
-  for (const pv of [...pvData].sort((a: Record<string, string>, b: Record<string, string>) => String(a.viewed_at).localeCompare(String(b.viewed_at)))) {
+  for (const pv of [...pvData].sort((a: Record<string, unknown>, b: Record<string, unknown>) => String(a.viewed_at).localeCompare(String(b.viewed_at)))) {
     if (!firstPagePerSession.has(String(pv.session_id))) firstPagePerSession.set(String(pv.session_id), urlPath(pv.url));
   }
   const sessionPageViews = new Map<string, number>();
@@ -142,7 +142,7 @@ export const cortiq_top_entry_pages: ToolHandler = async (ctx, input) => {
 export const cortiq_top_exit_pages: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('page_views', 'url').eq('exit_page', true).gte('viewed_at', since).lt('viewed_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('page_views', 'url').eq('exit_page', true).gte('viewed_at', since).lt('viewed_at', until), MAX_ROWS);
   if (error) throw new Error('page_views read failed');
   const exitMap = new Map<string, number>();
   for (const pv of data ?? []) {
@@ -160,7 +160,7 @@ export const cortiq_top_exit_pages: ToolHandler = async (ctx, input) => {
 
 export const cortiq_pageviews_by_device: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'device_type, session_id').gte('started_at', since).lt('started_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'device_type, session_id').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('tracking_sessions read failed');
   const devMap = new Map<string, { sessions: number; visitors: Set<string> }>();
   for (const s of data ?? []) {

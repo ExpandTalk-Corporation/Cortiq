@@ -29,18 +29,48 @@ test('happy path: rate limit before data, one ok audit row on the own site', asy
   assert.equal(audits(s.calls).length, 1);
 });
 
-test('unknown tool: generic error, no rate charge', async () => {
+// M2 (runbook step 10): every call is charged one unit before lookup and authorize.
+const charges = (calls) => calls.filter((c) => c.rpc === 'consume_rate_limit').map((c) => c.args.p_cost);
+
+test('unknown tool: generic error, charged one unit, no audit row', async () => {
   const s = setup();
   const r = await callTool(s, 'cortiq_execute_query', { sql: 'select 1' });
   assert.deepEqual([r.ok, r.code], [false, 'unknown_tool']);
-  assert.ok(!order(s.calls).includes('consume_rate_limit'));
+  assert.deepEqual(charges(s.calls), [1]);
+  assert.equal(audits(s.calls).length, 0);
 });
 
-test('site_id of another site is denied before rate limit and data', async () => {
+test('unknown tool over the limit: rate_limited, no audit row', async () => {
+  const s = setup({ rate: false });
+  const r = await callTool(s, 'cortiq_execute_query', {});
+  assert.equal(r.code, 'rate_limited');
+  assert.equal(audits(s.calls).length, 0);
+});
+
+test('denied call over the limit is rate_limited, not denied (charge comes first)', async () => {
+  const s = setup({ rate: false });
+  const r = await callTool(s, 'cortiq_top_pages', { site_id: 's2' });
+  assert.equal(r.code, 'rate_limited');
+  assert.deepEqual(audits(s.calls).map((a) => [a.outcome, a.site_id]), [['rate_limited', 's1']]);
+});
+
+test('a tool costing 3 units is charged 1 before authorize and 2 after', async () => {
+  const s = setup();
+  const lookup = () => ({ meta: { name: 'cortiq_fake', permission: 'analytics:read', costUnits: 3, tables: [],
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false } }, handler: async () => ({ rows: [] }) });
+  const r = await callTool({ ...s, lookup }, 'cortiq_fake', {});
+  assert.equal(r.ok, true);
+  assert.deepEqual(charges(s.calls), [1, 2]);
+  const denied = setup();
+  await callTool({ ...denied, lookup }, 'cortiq_fake', { site_id: 's2' });
+  assert.deepEqual(charges(denied.calls), [1]);                  // denied: the rest is never charged
+});
+
+test('site_id of another site is charged one unit, then denied before data', async () => {
   const s = setup();
   const r = await callTool(s, 'cortiq_top_pages', { site_id: 's2' });
   assert.deepEqual([r.ok, r.code], [false, 'denied_site']);
-  assert.deepEqual(order(s.calls), ['mcp_tool_calls']);
+  assert.deepEqual(order(s.calls), ['consume_rate_limit', 'mcp_tool_calls']);
   assert.equal(audits(s.calls)[0].site_id, 's1');
   assert.ok(!JSON.stringify(r).includes('s2'));
 });

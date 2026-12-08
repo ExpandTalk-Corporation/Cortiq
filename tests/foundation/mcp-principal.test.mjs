@@ -67,7 +67,7 @@ test('audit row always carries the key\'s own site, never a site id from caller 
   // or the principal's own site on any denial — args.site_id is never trusted directly.
   const auditSiteId = 'siteId' in result ? result.siteId : principal.primarySiteId;
   const inserted = [];
-  const client = { from: (t) => ({ insert: async (r) => { inserted.push([t, r]); return { error: null }; } }) };
+  const client = { from: (t) => ({ upsert: async (r) => { inserted.push([t, r]); return { error: null }; } }) };
   await recordToolCall(client, {
     api_key_id: principal.keyId, site_id: auditSiteId, tool: 'cortiq_top_pages',
     permission: meta.permission, outcome: 'denied_site', cost_units: 0,
@@ -86,11 +86,13 @@ test('consumeRateLimit: true/false/error/timeout/garbage', async () => {
   assert.equal(await consumeRateLimit(c(() => new Promise(() => {})), 'k', 1, 5, 20), 'rate_limit_unavailable');
 });
 
-test('recordToolCall never throws', async () => {
+test('recordToolCall never throws; writes with ON CONFLICT DO NOTHING on the rate-window index (M2)', async () => {
   const inserted = [];
-  const ok = { from: (t) => ({ insert: async (r) => { inserted.push([t, r]); return { error: null }; } }) };
+  const ok = { from: (t) => ({ upsert: async (r, o) => { inserted.push([t, r, o]); return { error: null }; } }) };
   await recordToolCall(ok, { api_key_id: 'k', site_id: 's', tool: 'cortiq_top_pages', permission: 'analytics:read', outcome: 'ok', cost_units: 1, duration_ms: 3, rows_returned: 1, bytes_returned: 10 });
   assert.equal(inserted[0][0], 'mcp_tool_calls');
-  const bad = { from: () => ({ insert: async () => { throw new Error('down'); } }) };
+  assert.deepEqual(inserted[0][2], { onConflict: 'api_key_id,rate_window', ignoreDuplicates: true });
+  assert.ok(!('rate_window' in inserted[0][1]));   // set by the trigger, never by the caller
+  const bad = { from: () => ({ upsert: async () => { throw new Error('down'); } }) };
   await recordToolCall(bad, { api_key_id: 'k', site_id: 's', tool: 'cortiq_x', permission: null, outcome: 'error', cost_units: 1 });
 });
