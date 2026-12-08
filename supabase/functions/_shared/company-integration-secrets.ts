@@ -1,7 +1,7 @@
 // company_integrations secrets: credentials (JSON) and OAuth access/refresh tokens, sealed
 // together as one JSON document in company_integrations.secrets_sealed (AES-GCM under
 // SECRETS_SEAL_KEY, purpose 'company-integration-secrets'). authenticated can SELECT only the
-// non-secret columns (migration 20261204240001). No function reads these yet; a future
+// non-secret columns (migration 20261231000009). No function reads these yet; a future
 // integration opens them with openCompanyIntegrationSecrets after its own owner check.
 // Legacy plaintext columns are sealed by the seal-legacy-secrets sweep. Never log the values.
 

@@ -407,8 +407,8 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
 - Legacy plaintext columns are named only in `gsc-credentials.ts`, `hubspot-secret.ts`, `anthropic-key-store.ts` and
   `seal-legacy.ts` (lazy seal on first read; `tests/foundation/sealed-secrets.test.mjs`). The one-off
   `seal-legacy-secrets` function (service-role bearer) sweeps the rest; then
-  `supabase/migrations-after-sealing/20261204220003_drop_plaintext_secrets.sql` drops them (it refuses while plaintext remains).
-- Second round (`20261204240001`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
+  `supabase/migrations-after-sealing/20261231900001_drop_plaintext_secrets.sql` drops them (it refuses while plaintext remains). Rename the after-sealing files with `node scripts/next-migration.mjs` when you move them into `migrations/`.
+- Second round (`20261231000009`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
   `bing-webmaster-data` function (status/connect/data/disconnect, owner check) touches it — the browser never sees it;
   `site_integrations` is service role only. `company_integrations` secrets are one sealed JSON in `secrets_sealed`
   (authenticated reads non-secret columns only). `remarketing_settings.meta_access_token` is dropped.
@@ -416,7 +416,7 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
   `encode(sha256(convert_to(x,'UTF8')),'hex')`): Tracking Check `share_token_hash` (the link is shown once; replace or
   revoke) and `canary_hits.token_hash`. `agent-telemetry` replaces credential-like span attributes with `sha256:` + hex
   (`_shared/redact-attributes.ts`; token counts stay). Legacy columns are also named in `bing-key.ts` and
-  `company-integration-secrets.ts`; `migrations-after-sealing/20261204240002_drop_plaintext_secrets_2.sql` drops them
+  `company-integration-secrets.ts`; `migrations-after-sealing/20261231900002_drop_plaintext_secrets_2.sql` drops them
   after the sweep reports 0 (`tests/foundation/hashed-tokens.test.mjs`).
 
 ---

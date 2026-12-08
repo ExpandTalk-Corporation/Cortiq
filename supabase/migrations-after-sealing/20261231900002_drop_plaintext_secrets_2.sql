@@ -1,4 +1,4 @@
--- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261204240001).
+-- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261231000009).
 --
 -- Lives outside supabase/migrations on purpose, so `db push` does not apply it early. Apply it
 -- only when:
@@ -6,11 +6,11 @@
 --      canary-tracker and agent-telemetry from this change are deployed, and the dist with the
 --      new Bing setup and Tracking Check share UI is live;
 --   2. seal-legacy-secrets reports 0 for bing and company_integrations.
--- Then move it into supabase/migrations/ (after 20261204220003) and push. The guard refuses to
+-- Then move it into supabase/migrations/ (after 20261231900001) and push. The guard refuses to
 -- drop anything while a secret would be lost.
 
 -- Share and canary tokens are hashed in SQL; hash anything written by old function versions
--- between 20261204240001 and the deploy.
+-- between 20261231000009 and the deploy.
 UPDATE public.tracking_check_runs
    SET share_token_hash = encode(sha256(convert_to(share_token, 'UTF8')), 'hex')
  WHERE share_token IS NOT NULL AND share_token_hash IS NULL;

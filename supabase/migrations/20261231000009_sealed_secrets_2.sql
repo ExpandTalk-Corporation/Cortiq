@@ -4,7 +4,7 @@
 -- Functions; SQL cannot seal, so legacy plaintext is sealed lazily on first read and by the
 -- one-off seal-legacy-secrets sweep. Tokens that are only ever compared are hashed here
 -- (SHA-256 hex, built-in sha256(), no pgcrypto). The plaintext columns are dropped by
--- supabase/migrations-after-sealing/20261204240002_drop_plaintext_secrets_2.sql, which refuses
+-- supabase/migrations-after-sealing/20261231900002_drop_plaintext_secrets_2.sql, which refuses
 -- to run while any plaintext remains.
 
 -- 1. Bing Webmaster Tools API key: the browser wrote it in plaintext to

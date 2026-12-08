@@ -5,7 +5,7 @@
 // (integration_type 'bing_webmaster', is_active) so the connection shows up without the key.
 // Only bing-webmaster-data reads or writes the key, after an owner check; it is never returned.
 //
-// Lazy migration: keys saved before 20261204240001 sit in plaintext in
+// Lazy migration: keys saved before 20261231000009 sit in plaintext in
 // site_integrations.encrypted_credentials (the browser wrote them there). This is the only
 // module that reads or writes that column: the first read seals the key into site_secrets and
 // nulls the plaintext. The legacy read tolerates the column being gone. Never log the key.

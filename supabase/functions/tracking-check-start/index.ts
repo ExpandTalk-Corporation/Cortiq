@@ -209,7 +209,7 @@ async function share(body: Body, userId: string, service: Db) {
   const run = await ownRun(body.runId, userId, service);
   if (!run) return json({ error: 'Not found' }, 404);
   const days = shareExpiryDays(body.expiresInDays);
-  // Only the hash is stored (20261204240001): the token is returned once and replaces any earlier link.
+  // Only the hash is stored (20261231000009): the token is returned once and replaces any earlier link.
   const token = randomToken();
   const { error } = await service.from('tracking_check_runs')
     .update({ share_token_hash: await tokenHash(token), share_expires_at: new Date(Date.now() + days * 86400000).toISOString() }).eq('id', run.id);

@@ -4,7 +4,7 @@
 // split, lower-cased, split on . _ -) is in SENSITIVE_SEGMENTS, or 'api' is followed by 'key'.
 // 'tokens' is not a segment match and 'token' followed by 'count' is a usage counter, so
 // gen_ai.usage.input_tokens and llm.token_count.prompt stay. The value becomes
-// 'sha256:' + hex so equal values can still be correlated. Migration 20261204240001 applies the
+// 'sha256:' + hex so equal values can still be correlated. Migration 20261231000009 applies the
 // same rule to stored rows (top-level keys); here nested objects are redacted too.
 
 import { tokenHash } from './token-hash.ts';
