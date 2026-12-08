@@ -7491,6 +7491,8 @@ export type Database = {
           agent_config: Json | null
           aggregate_measurement: boolean
           auto_categorize_cookies: boolean | null
+          avg_customer_value: number | null
+          avg_customer_value_currency: string | null
           cloudflare_enabled: boolean
           cloudflare_zone_id: string | null
           conversion_goals: Json | null
@@ -7565,6 +7567,8 @@ export type Database = {
           agent_config?: Json | null
           aggregate_measurement?: boolean
           auto_categorize_cookies?: boolean | null
+          avg_customer_value?: number | null
+          avg_customer_value_currency?: string | null
           cloudflare_enabled?: boolean
           cloudflare_zone_id?: string | null
           conversion_goals?: Json | null
@@ -7639,6 +7643,8 @@ export type Database = {
           agent_config?: Json | null
           aggregate_measurement?: boolean
           auto_categorize_cookies?: boolean | null
+          avg_customer_value?: number | null
+          avg_customer_value_currency?: string | null
           cloudflare_enabled?: boolean
           cloudflare_zone_id?: string | null
           conversion_goals?: Json | null
@@ -10237,6 +10243,10 @@ export type Database = {
           sessions: number
           value: string
         }[]
+      }
+      get_customer_value: {
+        Args: { p_from: string; p_site_id: string; p_to: string }
+        Returns: Json
       }
       get_event_property_keys: {
         Args: { p_from: string; p_site_id: string; p_to: string }
