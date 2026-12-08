@@ -1,5 +1,5 @@
 // Customer value tab: conversions per goal and an estimated value.
-// Data: get_customer_value (20261225000001_customer_value.sql) + sites.avg_customer_value.
+// Data: get_customer_value (20261225000002_customer_value.sql) + sites.avg_customer_value.
 // No '@/' imports: the foundation tests import this file directly.
 import { matchesGoal } from './goalMatching.ts';
 
