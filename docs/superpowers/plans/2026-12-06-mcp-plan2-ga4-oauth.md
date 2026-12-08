@@ -1,5 +1,16 @@
 # MCP Plan 2 — GA4 OAuth Implementation Plan
 
+> **Amended 2026-12-08** (`docs/superpowers/specs/2026-12-08-mcp-gap-analysis.md`, P2 GA4):
+> - Retiring the shared service account (Task 11) is a required outcome, not a follow-up: no service-account branch,
+>   secret deleted, account removed from every property, `sites.ga_property_id` dropped. A static test fails on any
+>   `GA4_SERVICE_ACCOUNT_KEY` reference.
+> - `cortiq_ga4_report` output is privacy-reviewed: dimension whitelist without sub-country geography, query strings or
+>   user-scoped dimensions; small-cell suppression; Plan 5 response envelope (`method: 'ga4'`, sampling/thresholding
+>   in `quality.reasons`).
+> - Audit findings F1–F5 (org self-owner insert, `ga4-import` writes, debug functions in the UI, error leaks, date
+>   validation) are fixed in a separate small security PR **before** this plan; F6–F12 are folded into the
+>   `_shared/ga4.ts` migration here.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to carry this plan out task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

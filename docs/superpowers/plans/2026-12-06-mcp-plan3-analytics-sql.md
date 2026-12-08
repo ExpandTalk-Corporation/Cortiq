@@ -1,5 +1,12 @@
 # MCP Plan 3: Advanced Analytics & SQL, Implementation Plan
 
+> **Amended 2026-12-08 — subordinated (P3)** (`docs/superpowers/specs/2026-12-08-mcp-gap-analysis.md`):
+> - The analytics layer and rollups in the **main** database (Task 7, and curated tools on rollups, Task 15) move to
+>   Plan 5 and are done first, reusing existing dashboard RPCs; they do not wait for database B.
+> - Database B, per-site roles and `cortiq_execute_query` (all other tasks) start only after (1) a verified customer
+>   need for ad-hoc SQL that curated tools cannot answer, recorded here, and (2) a separate security approval of
+>   database B. Until then `sql:execute` stays hidden and unmapped.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to carry out this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
