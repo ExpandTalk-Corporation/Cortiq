@@ -4,7 +4,7 @@
 // in that zone, like a GA4 property timezone. The browser reads this file through
 // src/lib/siteTime.ts; never a copy. Dependency-free so node --test can import it.
 //
-// SQL twin: public.site_tz / site_day / use_site_timezone (migration 20261204233001).
+// SQL twin: public.site_tz / site_day / use_site_timezone (migration 20261231000007).
 
 export const DEFAULT_TIME_ZONE = 'UTC';
 
