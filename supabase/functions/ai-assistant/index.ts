@@ -53,8 +53,8 @@ const TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        since: { type: 'string', description: 'YYYY-MM-DD, a day in the site's time zone, or a full timestamp (default: 7 days ago)' },
-        until: { type: 'string', description: 'YYYY-MM-DD (exclusive), a day in the site's time zone, or a full timestamp (default: end of today)' },
+        since: { type: 'string', description: 'YYYY-MM-DD, a day in the site time zone, or a full timestamp (default: 7 days ago)' },
+        until: { type: 'string', description: 'YYYY-MM-DD (exclusive), a day in the site time zone, or a full timestamp (default: end of today)' },
       },
     },
   },
