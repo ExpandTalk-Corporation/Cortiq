@@ -1,12 +1,12 @@
 import { readAll } from '../../read-all.ts';
 import { urlPath } from '../privacy.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, isMissingTableError, limitOf, pct, windowOf } from './common.ts';
+import { avg, isMissingTableError, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_ai_agent_traffic: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('ai_search_traffic', 'ai_platform, session_id, created_at').gte('created_at', since).lt('created_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('ai_search_traffic', 'ai_platform, session_id, created_at').gte('created_at', since).lt('created_at', until), MAX_ROWS);
   if (error) throw new Error('ai_search_traffic read failed');
   const platMap = new Map<string, { sessions: number }>();
   for (const s of data ?? []) {
@@ -28,7 +28,7 @@ export const cortiq_ai_agent_traffic: ToolHandler = async (ctx, input) => {
 export const cortiq_ai_bot_analysis: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('ai_bot_traffic', 'bot_name, bot_type, request_type, js_executed, probe_triggered').gte('created_at', since).lt('created_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('ai_bot_traffic', 'bot_name, bot_type, request_type, js_executed, probe_triggered').gte('created_at', since).lt('created_at', until), MAX_ROWS);
   if (error) throw new Error('ai_bot_traffic read failed');
   // request_type is the authoritative 3-way classification written at ingest
   // (training|agentic|citation, fallback 'unknown'). The old bot_category column
@@ -68,7 +68,7 @@ export const cortiq_ai_bot_analysis: ToolHandler = async (ctx, input) => {
 export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('ai_agent_journey_steps', 'url, time_on_page_ms').gte('created_at', since).lt('created_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('ai_agent_journey_steps', 'url, time_on_page_ms').gte('created_at', since).lt('created_at', until), MAX_ROWS);
   // M5 (final-fixes.md): fall back only when the journey table itself is missing (F4); any other error throws.
   if (error && !isMissingTableError(error)) throw new Error('ai_agent_journey_steps read failed');
   if (error) {
@@ -109,8 +109,8 @@ export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
 export const cortiq_ai_vs_human: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const [aiRes, sessRes] = await Promise.all([
-    readAll(() => ctx.db.select('ai_search_traffic', 'ai_platform, session_id').gte('created_at', since).lt('created_at', until)),
-    readAll(() => ctx.db.select('tracking_sessions', 'duration_seconds, page_views').gte('started_at', since).lt('started_at', until)),
+    readAll(() => ctx.db.select('ai_search_traffic', 'ai_platform, session_id').gte('created_at', since).lt('created_at', until), MAX_ROWS),
+    readAll(() => ctx.db.select('tracking_sessions', 'duration_seconds, page_views').gte('started_at', since).lt('started_at', until), MAX_ROWS),
   ]);
   if (aiRes.error) throw new Error('ai_search_traffic read failed');
   if (sessRes.error) throw new Error('tracking_sessions read failed');

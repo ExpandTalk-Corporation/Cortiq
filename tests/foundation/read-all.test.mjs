@@ -1,7 +1,7 @@
 // tests/foundation/read-all.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { PAGE_SIZE, readAll, readAllIn } from '../../supabase/functions/_shared/read-all.ts';
 
 /** A fake PostgREST query over `rows` that, like Supabase, never returns more than PAGE_SIZE rows. */
@@ -54,6 +54,38 @@ test('readAllIn splits the id list into chunks', async () => {
   const { data } = await readAllIn(ids, (chunk) => { chunks.set(chunk[0], chunk.length); return t((r) => chunk.includes(r.session_id)); });
   assert.deepEqual([...chunks.values()], [200, 200, 50]);
   assert.equal(data.length, 3000);
+});
+
+test('readAllIn stops at max across chunks', async () => {
+  const t = table(rows(3000));
+  const ids = Array.from({ length: 450 }, (_, i) => `s${i}`);
+  let builds = 0;
+  const { data } = await readAllIn(ids, (chunk) => { builds++; return t((r) => chunk.includes(r.session_id)); }, 200, 1500);
+  assert.equal(data.length, 1500);
+  assert.equal(builds, 2, 'no request once the cap is reached');
+});
+
+test('M10: every readAll/readAllIn in the MCP handlers and scoped db passes an explicit max', () => {
+  const dir = new URL('../../supabase/functions/_shared/mcp/', import.meta.url);
+  const files = ['scoped-db.ts', ...readdirSync(new URL('tools/', dir)).filter((f) => f.endsWith('.ts')).map((f) => `tools/${f}`)];
+  const missing = [];
+  for (const f of files) {
+    const src = readFileSync(new URL(f, dir), 'utf8');
+    for (const m of src.matchAll(/\breadAll(In)?\(/g)) {
+      // Walk to the matching close paren and count top-level arguments.
+      let depth = 1, args = 1, i = m.index + m[0].length, quote = null;
+      for (; depth > 0; i++) {
+        const c = src[i];
+        if (quote) { if (c === quote && src[i - 1] !== '\\') quote = null; }
+        else if (c === "'" || c === '"' || c === '`') quote = c;
+        else if ('([{'.includes(c)) depth++;
+        else if (')]}'.includes(c)) depth--;
+        else if (c === ',' && depth === 1) args++;
+      }
+      if (args < (m[1] ? 4 : 2)) missing.push(`${f}:${src.slice(0, m.index).split('\n').length}`);
+    }
+  }
+  assert.deepEqual(missing, []);
 });
 
 test('mcp-server has no single-request .limit() above the response cap', () => {

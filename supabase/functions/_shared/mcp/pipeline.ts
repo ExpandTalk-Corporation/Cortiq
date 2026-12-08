@@ -1,4 +1,6 @@
-// One path for every tools/call (spec §5.1): tool → authorize → rate limit → input → handler → audit.
+// One path for every tools/call (spec §5.1): charge 1 unit → tool → authorize → charge the rest → input → handler →
+// audit. M2 (runbook step 10): the first unit is charged before lookup and authorize, so unknown tools and denied
+// calls count against the key's hourly limit and every audit row they write is bounded by it.
 import { authorize } from './principal.ts';
 import { consumeRateLimit } from './rate-limit.ts';
 import { recordToolCall, type AuditOutcome } from './audit.ts';
@@ -17,10 +19,11 @@ const fail = (code: ErrorCode): Result => ({ ok: false, code, message: ERRORS[co
 
 export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Promise<Result> {
   const started = Date.now();
-  const tool = (deps.lookup ?? getTool)(name);
-  if (!tool) return fail('unknown_tool');
-  const { meta, handler } = tool;
   const { client, principal } = deps;
+  const first = await consumeRateLimit(client, principal.keyId, 1, principal.rateLimit, deps.timeoutMs);
+  const tool = (deps.lookup ?? getTool)(name);
+  if (!tool) return fail(first === 'ok' ? 'unknown_tool' : first);   // no tool, no audit row to write
+  const { meta, handler } = tool;
   let detail: AuditDetail = {};
 
   const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...(rawArgs as Record<string, unknown>) } : {};
@@ -34,10 +37,13 @@ export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Pro
       permission: meta.permission, outcome, cost_units: meta.costUnits, duration_ms: Date.now() - started,
       rows_returned: extra.rows ?? undefined, bytes_returned: extra.bytes });
 
+  if (first !== 'ok') { await audit(first); return fail(first); }
   if ('error' in authResult) { await audit(authResult.error); return fail(authResult.error); }
 
-  const rate = await consumeRateLimit(client, principal.keyId, meta.costUnits, principal.rateLimit, deps.timeoutMs);
-  if (rate !== 'ok') { await audit(rate); return fail(rate); }
+  if (meta.costUnits > 1) {
+    const rate = await consumeRateLimit(client, principal.keyId, meta.costUnits - 1, principal.rateLimit, deps.timeoutMs);
+    if (rate !== 'ok') { await audit(rate); return fail(rate); }
+  }
 
   delete args.site_id;                                       // checked above; never reaches a handler
   const checked = validateInput(meta.inputSchema, args);

@@ -31,8 +31,11 @@ export function likePrefix(s: string): string {
   return `${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
+// Where a caller gets a key: shown on 401 and on a non-POST request (someone opening the URL in a browser).
+export const KEY_HINT = 'Sign in at https://cortiq.se and create a key under Settings → Agent API (MCP), then send it as "Authorization: Bearer <key>".';
+
 export const ERRORS: Record<ErrorCode, { http: number; rpc: number; message: string }> = {
-  unauthorized:           { http: 401, rpc: -32001, message: 'Invalid or missing API key' },
+  unauthorized:           { http: 401, rpc: -32001, message: `Invalid or missing API key. ${KEY_HINT}` },
   auth_unavailable:       { http: 503, rpc: -32003, message: 'Authentication temporarily unavailable' },
   rate_limited:           { http: 429, rpc: -32002, message: 'Rate limit exceeded' },
   rate_limit_unavailable: { http: 503, rpc: -32003, message: 'Rate limit temporarily unavailable' },

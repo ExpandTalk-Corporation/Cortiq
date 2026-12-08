@@ -4,7 +4,7 @@ import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
 import { callTool } from '../_shared/mcp/pipeline.ts';
 import { listTools } from '../_shared/mcp/registry.ts';
-import { ERRORS } from '../_shared/mcp/privacy.ts';
+import { ERRORS, KEY_HINT } from '../_shared/mcp/privacy.ts';
 import type { ErrorCode } from '../_shared/mcp/types.ts';
 
 const CORS = {
@@ -43,7 +43,7 @@ function allowlisted(siteId: string): boolean {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
-  if (req.method !== 'POST') return error(null, 'invalid_request');
+  if (req.method !== 'POST') return error(null, 'invalid_request', `This is an MCP endpoint: send JSON-RPC 2.0 over POST. ${KEY_HINT}`);
   // F5 (task-10-fixes-r1.md): reject an oversized body before doing any auth/DB work when the client
   // declares its size; the actual-length check below (after reading) is the backstop when it does not.
   const contentLength = req.headers.get('content-length');
@@ -68,24 +68,27 @@ Deno.serve(async (req) => {
     let res: Response;
     if (msg.method === 'tools/call') {
       const out = await callTool({ client, principal }, msg.params?.name, msg.params?.arguments);
+      // M2: over the limit nothing more is written (callTool keeps one audit row per key and hour).
+      if (!out.ok && out.code === 'rate_limited') return error(id, out.code);
       res = out.ok
         ? reply(id, { content: [{ type: 'text', text: JSON.stringify(out.result) }] })
         : error(id, out.code, out.message);
-    } else if (['initialize', 'ping', 'tools/list', 'notifications/initialized'].includes(msg.method)) {
+    } else {
+      // M2: every other method is charged one unit too, method_not_found included, so the usage log below is
+      // bounded by the key's hourly limit.
       const rate = await consumeRateLimit(client, principal.keyId, 1, principal.rateLimit);
       if (rate !== 'ok') return error(id, rate);
       if (msg.method === 'initialize') res = reply(id, { protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'cortiq-analytics', version: SERVER_VERSION } });
       else if (msg.method === 'tools/list') res = reply(id, { tools: listTools(principal).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema })) });
       else if (msg.method === 'notifications/initialized') res = new Response(null, { status: 202, headers: CORS });
-      else res = reply(id, {});
-    } else {
-      res = error(id, 'method_not_found');
+      else if (msg.method === 'ping') res = reply(id, {});
+      else res = error(id, 'method_not_found');
     }
 
-    // Existing per-request usage log (shared with sentrisk-api); never blocks the reply.
+    // Existing per-request usage log (shared with sentrisk-api); never blocks the reply. M8: no IP is stored.
     const usage = client.rpc('log_api_usage', { p_api_key_id: principal.keyId, p_endpoint: endpointFor(msg.method), p_method: 'POST',
       p_status_code: res.status, p_response_time_ms: Date.now() - started,
-      p_request_ip: req.headers.get('x-forwarded-for') ?? '', p_user_agent: req.headers.get('user-agent') ?? '' });
+      p_request_ip: null, p_user_agent: req.headers.get('user-agent') ?? '' });
     (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(Promise.resolve(usage).catch(() => {}));
     return res;
   } catch (err) {

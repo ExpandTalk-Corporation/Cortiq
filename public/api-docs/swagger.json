@@ -307,7 +307,6 @@
         "type": "object",
         "properties": {
           "id": { "type": "string", "format": "uuid" },
-          "session_id": { "type": "string" },
           "site_id": { "type": "string", "format": "uuid" },
           "started_at": { "type": "string", "format": "date-time" },
           "last_activity": { "type": "string", "format": "date-time" },
@@ -316,8 +315,8 @@
           "device_type": { "type": "string", "nullable": true },
           "browser": { "type": "string", "nullable": true },
           "os": { "type": "string", "nullable": true },
-          "referrer": { "type": "string", "nullable": true },
-          "referrer_url": { "type": "string", "nullable": true },
+          "referrer": { "type": "string", "nullable": true, "description": "Hostname only (no path or query)." },
+          "referrer_url": { "type": "string", "nullable": true, "description": "Hostname only (no path or query)." },
           "utm_source": { "type": "string", "nullable": true },
           "utm_medium": { "type": "string", "nullable": true },
           "utm_campaign": { "type": "string", "nullable": true },
@@ -334,10 +333,9 @@
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "site_id": { "type": "string", "format": "uuid" },
-          "session_id": { "type": "string" },
-          "url": { "type": "string" },
+          "url": { "type": "string", "description": "Path only: no host, query or fragment; identifying segments are masked." },
           "title": { "type": "string", "nullable": true },
-          "referrer": { "type": "string", "nullable": true },
+          "referrer": { "type": "string", "nullable": true, "description": "Hostname only (no path or query)." },
           "time_on_page": { "type": "integer", "nullable": true },
           "scroll_depth": { "type": "number", "nullable": true },
           "exit_page": { "type": "boolean", "nullable": true },
@@ -357,7 +355,6 @@
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "site_id": { "type": "string", "format": "uuid" },
-          "session_id": { "type": "string" },
           "bot_type": { "type": "string" },
           "bot_name": { "type": "string", "nullable": true },
           "browser_type": { "type": "string", "nullable": true },
@@ -368,9 +365,9 @@
           "total_pages_viewed": { "type": "integer", "nullable": true },
           "total_assets_loaded": { "type": "integer", "nullable": true },
           "reached_conversion": { "type": "boolean", "nullable": true },
-          "conversion_page": { "type": "string", "nullable": true },
+          "conversion_page": { "type": "string", "nullable": true, "description": "Path only: no host, query or fragment; identifying segments are masked." },
           "conversion_at": { "type": "string", "format": "date-time", "nullable": true },
-          "exit_page": { "type": "string", "nullable": true }
+          "exit_page": { "type": "string", "nullable": true, "description": "Path only: no host, query or fragment; identifying segments are masked." }
         }
       },
       "Conversion": {
@@ -378,12 +375,10 @@
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "site_id": { "type": "string", "format": "uuid" },
-          "session_id": { "type": "string", "nullable": true },
           "page_view_id": { "type": "string", "nullable": true },
           "event_type": { "type": "string" },
           "event_name": { "type": "string" },
           "event_value": { "type": "number", "nullable": true },
-          "element_selector": { "type": "string", "nullable": true },
           "lead_quality": { "type": "string", "nullable": true },
           "quality_value": { "type": "number", "nullable": true },
           "upload_status": { "type": "string", "nullable": true },
@@ -395,7 +390,7 @@
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "site_id": { "type": "string", "format": "uuid" },
-          "url": { "type": "string" },
+          "url": { "type": "string", "description": "Path only: no host, query or fragment; identifying segments are masked." },
           "interaction_type": { "type": "string", "description": "e.g. click or scroll" },
           "device_type": { "type": "string", "nullable": true },
           "x_coordinate": { "type": "integer", "nullable": true },
@@ -404,7 +399,6 @@
           "grid_y": { "type": "integer", "nullable": true },
           "viewport_width": { "type": "integer", "nullable": true },
           "viewport_height": { "type": "integer", "nullable": true },
-          "element_selector": { "type": "string", "nullable": true },
           "created_at": { "type": "string", "format": "date-time" }
         }
       },

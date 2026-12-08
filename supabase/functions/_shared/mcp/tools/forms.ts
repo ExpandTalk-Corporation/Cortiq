@@ -1,11 +1,11 @@
 import { readAll } from '../../read-all.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, limitOf, pct, windowOf } from './common.ts';
+import { avg, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_form_analytics: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('form_sessions', 'form_id, form_type, completed_at, completion_time').gte('started_at', since).lt('started_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('form_sessions', 'form_id, form_type, completed_at, completion_time').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('form_sessions read failed');
   const formMap = new Map<string, { type: string; starts: number; completions: number; times: number[] }>();
   for (const s of data ?? []) {

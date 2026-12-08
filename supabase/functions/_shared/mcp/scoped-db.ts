@@ -1,6 +1,7 @@
 // The only data access a tool handler gets (spec §5.2). Site comes from the key, handlers never see the client.
 import { readAll, readAllIn } from '../read-all.ts';
 import type { DbClient, QueryBuilder, ScopedDb, SiteRow } from './types.ts';
+import { MAX_ROWS } from './tools/common.ts';
 
 // Tables without a site_id column: reachable only through site() / bySessions().
 const NOT_SITE_SCOPED = new Set(['sites', 'user_interactions']);
@@ -50,7 +51,7 @@ export function scopedDb(client: DbClient, siteId: string, tables: readonly stri
         let q = client.from(table).select(columns).in('session_id', chunk);
         if (!NOT_SITE_SCOPED.has(table)) q = q.eq('site_id', siteId);
         return extra ? extra(q) : q;
-      });
+      }, 200, MAX_ROWS);
       if (res.error) throw new Error(`${table} read failed`);
       return res;
     },

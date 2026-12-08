@@ -34,7 +34,9 @@ test('invalid key → 401 with the generic message', async () => {
   const d = db({ valid: false }); const h = await serve(d);
   const res = await h(req(rpc('tools/list')));
   assert.equal(res.status, 401);
-  assert.equal((await res.json()).error.code, -32001);
+  const body = await res.json();
+  assert.equal(body.error.code, -32001);
+  assert.ok(body.error.message.includes('Settings → Agent API (MCP)'), 'tells the caller where to create a key');
 });
 
 test('site not in MCP_SITE_ALLOWLIST → 403 not_enabled', async () => {
@@ -218,5 +220,38 @@ test('a non-POST method is invalid_request', async () => {
   const d = db(); const h = await serve(d);
   const res = await h(new Request('https://x.test/functions/v1/mcp-server', { method: 'GET', headers: { authorization: `Bearer ${KEY}` } }));
   assert.equal(res.status, 400);
-  assert.equal((await res.json()).error.data.code, 'invalid_request');
+  const body = await res.json();
+  assert.equal(body.error.data.code, 'invalid_request');
+  assert.ok(body.error.message.includes('POST') && body.error.message.includes('Settings → Agent API (MCP)'), 'a browser visit explains the endpoint and the key');
+});
+
+// M2 (runbook step 10): no call is free, and over the limit nothing but the one audit row per hour is written.
+test('an unknown method is charged one unit and still answers method_not_found', async () => {
+  const d = db(); const h = await serve(d);
+  const body = await (await h(req(rpc('resources/list')))).json();
+  assert.equal(body.error.data.code, 'method_not_found');
+  assert.deepEqual(d.ops.filter((o) => o.rpc === 'consume_rate_limit').map((o) => o.args.p_cost), [1]);
+});
+
+test('over the limit: no usage log for tools/call, unknown tools or unknown methods', async () => {
+  for (const body of [rpc('tools/call', { name: 'cortiq_top_pages', arguments: {} }),
+    rpc('tools/call', { name: 'cortiq_nope', arguments: {} }), rpc('resources/list'), rpc('tools/list')]) {
+    const d = db({ rate: false }); const h = await serve(d);
+    const res = await h(req(body));
+    assert.equal(res.status, 429);
+    assert.equal((await res.json()).error.data.code, 'rate_limited');
+    assert.ok(!d.ops.some((o) => o.rpc === 'log_api_usage'), body);
+    assert.ok(d.ops.filter((o) => o.table === 'mcp_tool_calls').length <= 1, body);
+  }
+});
+
+// M8 (runbook step 10): the raw x-forwarded-for is never logged.
+test('log_api_usage stores no IP', async () => {
+  const d = db(); const h = await serve(d);
+  const r = new Request('https://x.test/functions/v1/mcp-server', { method: 'POST', body: rpc('tools/list'),
+    headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7, 10.0.0.1' } });
+  await h(r);
+  const usage = d.ops.find((o) => o.rpc === 'log_api_usage');
+  assert.equal(usage.args.p_request_ip, null);
+  assert.ok(!JSON.stringify(d.ops).includes('203.0.113.7'));
 });

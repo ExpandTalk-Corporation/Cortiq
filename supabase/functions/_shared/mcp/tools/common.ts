@@ -1,6 +1,9 @@
 // Small helpers shared by every handler. Moved verbatim from the legacy mcp-server/index.ts.
 import type { ToolContext } from '../types.ts';
 
+// Row cap for every readAll in a handler (M10): readAll's own default is 100,000 rows, too much for one call.
+export const MAX_ROWS = 20_000;
+
 function defaultSince(): string {
   const d = new Date();
   d.setDate(d.getDate() - 7);

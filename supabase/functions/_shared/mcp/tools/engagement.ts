@@ -1,7 +1,7 @@
 import { readAll } from '../../read-all.ts';
 import { likePrefix, linkTarget, urlPath } from '../privacy.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, isMissingTableError, limitOf, windowOf } from './common.ts';
+import { avg, isMissingTableError, limitOf, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_avg_engagement_time: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
@@ -9,7 +9,7 @@ export const cortiq_avg_engagement_time: ToolHandler = async (ctx, input) => {
   const { data, error } = await readAll(() => {
     const query = ctx.db.select('page_views', 'url, time_on_page, scroll_depth').gte('viewed_at', since).lt('viewed_at', until).not('time_on_page', 'is', null);
     return input.url_prefix ? query.like('url', likePrefix(String(input.url_prefix))) : query;
-  });
+  }, MAX_ROWS);
   if (error) throw new Error('page_views read failed');
   const urlMap = new Map<string, { times: number[]; scrolls: number[] }>();
   for (const pv of data ?? []) {
@@ -61,7 +61,7 @@ export const cortiq_heatmap_grid: ToolHandler = async (ctx, input) => {
   const { data, error } = await readAll(() => {
     const query = ctx.db.select('heatmap_data', 'grid_x, grid_y').like('url', likePrefix(String(input.url))).gte('created_at', since).lt('created_at', until);
     return input.device_type ? query.eq('device_type', input.device_type) : query;
-  }, 20000);
+  }, MAX_ROWS);
   if (error) throw new Error('heatmap_data read failed');
   const gridMap = new Map<string, number>();
   for (const h of data ?? []) {
@@ -90,7 +90,7 @@ export const cortiq_top_rage_clicks: ToolHandler = async (ctx, input) => {
   const { data, error } = await readAll(() => ctx.db.select('behavioral_incidents', 'incident_data')
     .eq('incident_type', 'rage_clicks')
     .gte('created_at', since)
-    .lt('created_at', until));
+    .lt('created_at', until), MAX_ROWS);
   if (error) throw new Error('behavioral_incidents read failed');
   const byPath = new Map<string, number>();
   for (const row of (data ?? []) as Array<{ incident_data: Record<string, unknown> | null }>) {
@@ -113,7 +113,7 @@ export const cortiq_top_outbound: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('link_click_counts', 'link_key, click_count')
-    .eq('link_kind', 'link').gte('day', since.slice(0, 10)).lt('day', until.slice(0, 10)));
+    .eq('link_kind', 'link').gte('day', since.slice(0, 10)).lt('day', until.slice(0, 10)), MAX_ROWS);
   if (error) throw new Error('link_click_counts read failed');
   const byTarget = new Map<string, number>();
   for (const r of data ?? []) {
@@ -136,7 +136,7 @@ export const cortiq_top_outbound: ToolHandler = async (ctx, input) => {
 export const cortiq_web_vitals: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('web_vitals', 'page_url, lcp, cls').not('lcp', 'is', null).gte('measured_at', since).lt('measured_at', until));
+  const { data, error } = await readAll(() => ctx.db.select('web_vitals', 'page_url, lcp, cls').not('lcp', 'is', null).gte('measured_at', since).lt('measured_at', until), MAX_ROWS);
   if (error) {
     // "Not available" is only true when the table itself is missing — any other error (permission,
     // timeout, ...) must surface, not be mistaken for a feature that was never enabled (F4).
