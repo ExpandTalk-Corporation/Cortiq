@@ -8353,6 +8353,8 @@ export type Database = {
           aggregate_enabled_at: string | null
           aggregate_measurement: boolean
           auto_categorize_cookies: boolean | null
+          avg_customer_value: number | null
+          avg_customer_value_currency: string | null
           banner_language: string
           cloudflare_enabled: boolean
           cloudflare_zone_id: string | null
@@ -8434,6 +8436,8 @@ export type Database = {
           aggregate_enabled_at?: string | null
           aggregate_measurement?: boolean
           auto_categorize_cookies?: boolean | null
+          avg_customer_value?: number | null
+          avg_customer_value_currency?: string | null
           banner_language?: string
           cloudflare_enabled?: boolean
           cloudflare_zone_id?: string | null
@@ -8514,6 +8518,8 @@ export type Database = {
           aggregate_enabled_at?: string | null
           aggregate_measurement?: boolean
           auto_categorize_cookies?: boolean | null
+          avg_customer_value?: number | null
+          avg_customer_value_currency?: string | null
           banner_language?: string
           cloudflare_enabled?: boolean
           cloudflare_zone_id?: string | null
@@ -11531,6 +11537,8 @@ export type Database = {
           value: string
         }[]
       }
+      get_customer_value: {
+        Args: { p_from: string; p_site_id: string; p_to: string }
       get_data_coverage: {
         Args: {
           p_from: string
