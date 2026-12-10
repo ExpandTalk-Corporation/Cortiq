@@ -79,7 +79,9 @@ async function setupCompanies() {
     } else {
       console.log(`✅ ${data.name}`);
       console.log(`   Company ID: ${data.id}`);
-      console.log(`   API Key: ${data.api_key.substring(0, 8)}...`);
+      // The account key is stored only as a hash: issue one and show it once.
+      const { data: key, error: keyError } = await supabase.rpc('issue_company_api_key', { p_company_id: data.id });
+      console.log(keyError ? '   Account key: not issued (' + keyError.message + ')' : `   Account key (shown once): ${key}`);
       console.log('');
     }
   }

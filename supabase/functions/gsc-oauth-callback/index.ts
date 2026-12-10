@@ -1,5 +1,6 @@
 import { createClient } from '../_shared/supabase.ts';
 import { corsHeaders } from '../_shared/validateRequest.ts';
+import { clearLegacyGscTokens, sealGscRefreshToken } from '../_shared/gsc-credentials.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -136,11 +137,12 @@ Deno.serve(async (req) => {
     // Reconnecting must refresh tokens without un-selecting the property the owner
     // already chose, so existing rows only get new tokens and new properties are
     // inserted inactive (the column default is true, so it is set explicitly).
-    const tokens = {
-      refresh_token:    refreshToken,
-      access_token:     accessToken,
-      token_expires_at: expiresAt.toISOString(),
-    };
+    // Only the sealed refresh token is stored; the access token is used above and dropped.
+    // Google may omit the refresh token on a reconnect: existing rows then keep theirs.
+    const tokens: Record<string, string> = { token_expires_at: expiresAt.toISOString() };
+    if (typeof refreshToken === 'string' && refreshToken) {
+      tokens.refresh_token_sealed = await sealGscRefreshToken(refreshToken);
+    }
     const { data: existing } = await supabase
       .from('site_google_credentials')
       .select('property_url')
@@ -153,16 +155,19 @@ Deno.serve(async (req) => {
         .from('site_google_credentials')
         .update(tokens)
         .eq('site_id', state));
+      if (!upsertError && tokens.refresh_token_sealed) await clearLegacyGscTokens(supabase, 'site_id', state);
     }
     const fresh = properties.filter((p) => !known.has(p.siteUrl));
-    if (!upsertError && fresh.length > 0) {
+    if (!upsertError && fresh.length > 0 && !tokens.refresh_token_sealed) {
+      upsertError = { message: 'Google returned no refresh token. Remove CortIQ under myaccount.google.com/permissions and connect again.' };
+    } else if (!upsertError && fresh.length > 0) {
       ({ error: upsertError } = await supabase
         .from('site_google_credentials')
         .insert(fresh.map((p) => ({ site_id: state, property_url: p.siteUrl, is_active: false, ...tokens }))));
     }
 
     if (upsertError) {
-      console.error('Failed to store credentials:', upsertError);
+      console.error('Failed to store credentials:', upsertError.message ?? upsertError);
       throw upsertError;
     }
 

@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts';
+import { loadAnthropicKey } from '../_shared/anthropic-key-store.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -642,13 +643,9 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
-    const { data: secret } = await serviceClient
-      .from('company_secrets')
-      .select('anthropic_api_key, ai_model')
-      .eq('company_id', site.company_id)
-      .maybeSingle();
+    const secret = await loadAnthropicKey(serviceClient, site.company_id);
 
-    if (!secret?.anthropic_api_key) {
+    if (!secret.key) {
       return new Response(
         JSON.stringify({ error: 'No Anthropic API key configured. Add it in Settings → Integrations.' }),
         { status: 422, headers: { 'Content-Type': 'application/json', ...corsHeaders } },
@@ -684,10 +681,10 @@ Deno.serve(async (req: Request) => {
       { role: 'user', content: message },
     ];
 
-    const model = secret.ai_model ?? 'claude-sonnet-5';
+    const model = secret.aiModel ?? 'claude-sonnet-5';
     const { response, toolsUsed, inputTokens, outputTokens } = await runConversation(
       messages,
-      secret.anthropic_api_key,
+      secret.key,
       model,
       siteId,
       serviceClient,

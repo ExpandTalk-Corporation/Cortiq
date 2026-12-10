@@ -25,6 +25,7 @@
  */
 
 import { createClient } from '../_shared/supabase.ts';
+import { findCompanyByAccountKey } from '../_shared/account-key.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -266,13 +267,9 @@ Deno.serve(async (req) => {
     }
 
     const apiKey = authHeader.replace('Bearer ', '');
-    const { data: company, error: companyError } = await supabase
-      .from('companies')
-      .select('id, is_active')
-      .eq('api_key', apiKey)
-      .single();
+    const company = await findCompanyByAccountKey<{ id: string; is_active: boolean }>(supabase, apiKey, 'id, is_active');
 
-    if (companyError || !company?.is_active) {
+    if (!company?.is_active) {
       return new Response(JSON.stringify({ error: 'Invalid or inactive API key' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
