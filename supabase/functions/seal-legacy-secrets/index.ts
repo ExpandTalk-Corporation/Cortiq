@@ -4,8 +4,8 @@
 //   curl -X POST -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
 //        https://<project>.supabase.co/functions/v1/seal-legacy-secrets
 //
-// Run until every count is 0, then apply the files in supabase/migrations-after-sealing/
-// (20261204220003_drop_plaintext_secrets.sql, 20261204240002_drop_plaintext_secrets_2.sql).
+// Swept to 0 on 2026-12-10; 20261231200010 + 20261231200011 then dropped the legacy columns, so
+// this function now fails on its first query. Kept only until it is deleted.
 
 import { createClient } from '../_shared/supabase.ts';
 import { sealLegacySecrets, timingSafeEqualString } from '../_shared/seal-legacy.ts';

@@ -1,13 +1,8 @@
--- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261231200009).
+-- Step 2 of 20261231200009: drop the remaining plaintext columns.
 --
--- Lives outside supabase/migrations on purpose, so `db push` does not apply it early. Apply it
--- only when:
---   1. bing-webmaster-data, seal-legacy-secrets, tracking-check-start, tracking-check-report,
---      canary-tracker and agent-telemetry from this change are deployed, and the dist with the
---      new Bing setup and Tracking Check share UI is live;
---   2. seal-legacy-secrets reports 0 for bing and company_integrations.
--- Then move it into supabase/migrations/ (after 20261231900001) and push. The guard refuses to
--- drop anything while a secret would be lost.
+-- Kept in supabase/migrations-after-sealing/ until the functions and dist were live and
+-- seal-legacy-secrets reported 0 for bing and company_integrations (2026-12-10), then moved here
+-- after 20261231200010. The guard refuses to drop anything while a secret would be lost.
 
 -- Share and canary tokens are hashed in SQL; hash anything written by old function versions
 -- between 20261231200009 and the deploy.

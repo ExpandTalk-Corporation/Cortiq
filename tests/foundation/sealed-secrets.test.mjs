@@ -433,7 +433,7 @@ test('PostgreSQL: sealed columns are service-only and the drop migration refuses
     const ads = await db.query(`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'sites' AND column_name = 'google_ads_access_token'`);
     assert.equal(ads.rows[0].n, 0);
 
-    const drop = read('supabase/migrations-after-sealing/20261231900001_drop_plaintext_secrets.sql');
+    const drop = read('supabase/migrations/20261231200010_drop_plaintext_secrets.sql');
     await assert.rejects(db.exec(drop), /still have a plaintext api_key/);
 
     await db.exec(`

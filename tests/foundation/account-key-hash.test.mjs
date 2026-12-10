@@ -61,6 +61,18 @@ test('PostgreSQL: backfill + trigger match the JS hash; issue_company_api_key st
     const grants = await db.query(`SELECT has_function_privilege('authenticated', 'public.issue_company_api_key(uuid)', 'EXECUTE') AS a,
                                           has_function_privilege('service_role', 'public.issue_company_api_key(uuid)', 'EXECUTE') AS s`);
     assert.deepEqual(grants.rows[0], { a: false, s: true });
+
+    // After the drop migration (account-key part) api_key is gone and the function still works.
+    const drop = read('supabase/migrations/20261231200010_drop_plaintext_secrets.sql');
+    const accountPart = drop.slice(drop.indexOf('-- Account keys: only the hash remains.'), drop.indexOf('-- Search Console:'));
+    await db.exec(accountPart);
+    const cols = await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'companies' AND column_name = 'api_key'`);
+    assert.equal(cols.rows.length, 0, 'api_key dropped');
+    const reissued = await db.query(`SELECT public.issue_company_api_key('11111111-1111-4111-8111-111111111111') AS k`);
+    const hashAfterDrop = await db.query(`SELECT api_key_hash FROM companies WHERE name = 'A'`);
+    assert.equal(hashAfterDrop.rows[0].api_key_hash, await accountKeyHash(reissued.rows[0].k));
+    const grantsAfterDrop = await db.query(`SELECT has_function_privilege('authenticated', 'public.issue_company_api_key(uuid)', 'EXECUTE') AS a`);
+    assert.equal(grantsAfterDrop.rows[0].a, false);
   } finally {
     await db.close();
   }

@@ -1,8 +1,8 @@
 // tests/foundation/hashed-tokens.test.mjs
 // Tokens that are only compared (Tracking Check share links, canary tokens) are stored as their
 // SHA-256 hex; credentials in agent-telemetry span attributes are replaced by 'sha256:' + hex.
-// The JS hash must equal the SQL backfill, and migration 20261231200009 + the after-sealing drop
-// 20261231900002 must keep every link working while removing the plaintext.
+// The JS hash must equal the SQL backfill, and migration 20261231200009 + the drop
+// 20261231200011 must keep every link working while removing the plaintext.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -124,7 +124,7 @@ test('PostgreSQL: 20261231200009 hashes, seals-to-be and redacts; the drop refus
       INSERT INTO canary_hits (token_hash) VALUES ('${sha('new-canary')}');
       INSERT INTO site_integrations (site_id, integration_type, is_active) VALUES (gen_random_uuid(), 'bing_webmaster', true);`);
 
-    const drop = read('supabase/migrations-after-sealing/20261231900002_drop_plaintext_secrets_2.sql');
+    const drop = read('supabase/migrations/20261231200011_drop_plaintext_secrets_2.sql');
     await assert.rejects(db.exec(drop), /site_integrations: 1 rows still hold a plaintext key/);
     await db.exec(`UPDATE site_integrations SET encrypted_credentials = NULL`);
     await assert.rejects(db.exec(drop), /company_integrations: 1 rows still hold plaintext secrets/);
