@@ -327,6 +327,21 @@ export const TRACKING_VENDORS: Vendor[] = [
     sriNote: 'The Optimizely snippet is rebuilt every time an experiment is published, so it cannot carry a fixed hash.',
   },
   {
+    // Matomo Cloud (<name>.matomo.cloud, script on cdn.matomo.cloud) and On-Premise (any host, matomo.php/piwik.php).
+    id: 'matomo', name: 'Matomo', category: 'analytics', googleTag: false, sriPossible: /(^|\.)matomo\.cloud$/,
+    requests: [
+      { host: /(^|\.)matomo\.cloud$/ },
+      { host: ANY, path: /\/(matomo|piwik)\.(js|php)$/ },
+      // Matomo Tag Manager container on an On-Premise install.
+      { host: ANY, path: /\/js\/container_[A-Za-z0-9]+\.js$/ },
+    ],
+    cookies: cookiePatterns('matomo'),
+    idFrom: (u) => (/\/(matomo|piwik)\.php$/.test(u.pathname) ? u.searchParams.get('idsite') : null),
+    csp: { 'script-src': ['cdn.matomo.cloud'], 'connect-src': ['*.matomo.cloud'], 'img-src': ['*.matomo.cloud'] },
+    impact: 'Matomo records no visits or goals from these pages.',
+    note: 'Matomo can run with cookies or with cookies disabled. Without cookies it still receives the IP address and browser data, so whether it may load before consent depends on how it is configured and on the market. On-Premise installs need their own host in the CSP.',
+  },
+  {
     id: 'cortiq', name: 'CortIQ', category: 'analytics', googleTag: false,
     requests: [
       { host: /\.supabase\.co$/, path: /^\/functions\/v1\/(track-event|track-navigation|visitor-identification|link-click-counter|track-web-vitals|ai-bot-tracker|record-conversion|pixel-tracking)/ },
