@@ -297,7 +297,6 @@ pixel-tracking          -- Pixel tracking
 ```
 ga4-import              -- Import GA4 data
 ga4-kpi-dashboard       -- GA4 KPI aggregation
-funnel-analyzer         -- Funnel calculations
 behavioral-analysis     -- Behavior patterns
 user-lifetime-value     -- LTV calculation
 ...
@@ -305,7 +304,6 @@ user-lifetime-value     -- LTV calculation
 
 #### Integration Functions (10)
 ```
-geolocation-lookup     -- IP to location
 send-export-email      -- Email exports
 ...
 ```
@@ -314,7 +312,6 @@ send-export-email      -- Email exports
 ```
 consent-check          -- Check cookie consent
 cookie-scanner         -- Scan site cookies
-data-retention         -- Data cleanup
 ...
 ```
 

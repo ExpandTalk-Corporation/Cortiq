@@ -20,3 +20,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:foundation
+      - run: npm run typecheck
+      - run: npm run test:unit

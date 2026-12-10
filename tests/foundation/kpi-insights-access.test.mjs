@@ -25,11 +25,11 @@ function endpoint({ validUser = true, allowedSite = true, kpiError = false, curr
     return q;
   };
   const service = {
-    auth: { getUser: async () => ({ data: { user: validUser ? { id: 'u1' } : null }, error: null }) },
     from: query,
     rpc: () => { throw new Error('get_kpi_monthly must run with the caller\'s token'); },
   };
   const userClient = {
+    auth: { getUser: async () => ({ data: { user: validUser ? { id: 'u1' } : null }, error: null }) },
     from(table) {
       assert.equal(table, 'sites');
       const q = { select() { return q; }, eq() { return q; },
@@ -53,7 +53,8 @@ function endpoint({ validUser = true, allowedSite = true, kpiError = false, curr
       return new Response(JSON.stringify({ content: [{ type: 'text', text }], usage: {} }), { status: 200 });
     },
     mocks: {
-      '_shared/supabase.ts': { createClient: (_u, key, options) => {
+      // '/supabase.ts' also matches _shared/site-access.ts's own './supabase.ts' import.
+      '/supabase.ts': { createClient: (_u, key, options) => {
         if (key === 'service') return service;
         assert.equal(key, 'anon');
         calls.userAuthHeaders.push(options?.global?.headers?.Authorization);

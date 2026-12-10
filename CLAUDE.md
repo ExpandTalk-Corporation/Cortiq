@@ -60,6 +60,7 @@ All Edge Functions live in `supabase/functions/`. They use `Deno.env.get()` for 
 
 ### Database
 All tables have Row Level Security enabled. Company isolation is enforced at the DB level — never rely solely on application-layer filtering. Use `site_id` and `company_id` consistently.
+New migration versions come from `node scripts/next-migration.mjs [name]` (today UTC, after the latest) — never "latest + 1 day"; `tests/foundation/migration-dates.test.mjs` rejects invalid or duplicate versions and, from 2027, future-dated ones (the applied chain up to 2026-12-31 is never renamed).
 
 ### Environment variables
 Frontend vars are prefixed `VITE_`. Only the anon/publishable key goes in the browser — the service role key is Edge Function only.
@@ -143,7 +144,7 @@ Upload function: `google-ads-quality-upload` — requires a Google Ads connectio
 | `form_registry` | Auto-discovered forms with provider GUIDs and user-assigned labels |
 | New columns on `unified_visitors` | `gclid`, `fbclid`, `msclkid`, `ttclid`, `li_fat_id`, `click_id_consent_given` |
 | New columns on `conversion_events` | `gclid`, `hashed_email`, `lead_quality`, `quality_value`, `upload_status` |
-| New columns on `sites` | `hubspot_webhook_secret`, `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` |
+| New columns on `sites` | `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` (the webhook secret is sealed in `site_secrets`) |
 
 ### RLS convention
 All new tables use: `site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid())`. Edge Function writes use `SUPABASE_SERVICE_ROLE_KEY` (bypasses RLS).
@@ -392,6 +393,30 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
   do not name it — the settings card says so. Jurist-agent check of the banner texts before any customer turns it on.
 - Copy: "self-reported source", "what buyers say", "answer rate", "recall, not fact". Never "true source/attribution",
   "dark funnel revealed", "AI assistants drove X", "anonymous", consent-free or compliance claims, or anything about one lead (full list in the spec).
+
+---
+
+## Sealed secrets (added 2026-12-04)
+
+- Secrets that must be recovered later are stored AES-256-GCM sealed (`_shared/sealed-secret.ts`, `v1:` + base64,
+  purpose bound as AAD) under `SECRETS_SEAL_KEY` (32 bytes, base64): GSC refresh tokens
+  (`site_google_credentials.refresh_token_sealed`; access tokens are not stored), HubSpot webhook secrets
+  (`site_secrets`, service only; the wizard sends the secret to `hubspot-lead-webhook` `_configure`, never returned) and
+  Anthropic BYOK keys (`company_secrets.anthropic_api_key_sealed` + `_last4`). Google Ads keeps `GOOGLE_ADS_TOKEN_KEY`.
+- Account keys are looked up by `companies.api_key_hash` (`_shared/account-key.ts`); `issue_company_api_key()` hands a
+  new key out once.
+- The plaintext columns were sealed by a one-off sweep and dropped on 2026-12-10
+  (`20261231200010_drop_plaintext_secrets.sql`, `20261231200011_drop_plaintext_secrets_2.sql`). The helpers read
+  only the sealed columns; `tests/foundation/sealed-secrets.test.mjs` fails if code names a dropped column again.
+- Second round (`20261231200009`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
+  `bing-webmaster-data` function (status/connect/data/disconnect, owner check) touches it — the browser never sees it;
+  `site_integrations` is service role only. `company_integrations` secrets are one sealed JSON in `secrets_sealed`
+  (authenticated reads non-secret columns only). `remarketing_settings.meta_access_token` is dropped.
+- Compare-only tokens are stored as SHA-256 hex (`_shared/token-hash.ts`, same as SQL
+  `encode(sha256(convert_to(x,'UTF8')),'hex')`): Tracking Check `share_token_hash` (the link is shown once; replace or
+  revoke) and `canary_hits.token_hash`. `agent-telemetry` replaces credential-like span attributes with `sha256:` + hex
+  (`_shared/redact-attributes.ts`; token counts stay). The plaintext token columns were
+  dropped by `20261231200011` (`tests/foundation/hashed-tokens.test.mjs`).
 
 ---
 

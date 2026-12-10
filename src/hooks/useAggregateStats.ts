@@ -30,7 +30,7 @@ export function useLastAggregateDay(siteId: string, enabled: boolean) {
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<string | null> => {
       // aggregate_pages_daily is newer than the generated Supabase types; owner-read RLS applies.
-      const { data, error } = await (supabase as any).from('aggregate_pages_daily')
+      const { data, error } = await supabase.from('aggregate_pages_daily')
         .select('day').eq('site_id', siteId).order('day', { ascending: false }).limit(1).maybeSingle();
       if (error) throw new Error(error.message);
       return (data?.day as string | undefined) ?? null;

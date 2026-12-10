@@ -11,8 +11,7 @@ function useEverHadData(siteId?: string) {
     queryFn: async (): Promise<boolean> => {
       const [pv, agg] = await Promise.all([
         supabase.from('page_views').select('id').eq('site_id', siteId!).limit(1),
-        // aggregate_pages_daily is newer than the generated types.
-        (supabase as any).from('aggregate_pages_daily').select('day').eq('site_id', siteId!).limit(1),
+        supabase.from('aggregate_pages_daily').select('day').eq('site_id', siteId!).limit(1),
       ]);
       return (pv.data?.length ?? 0) > 0 || (agg.data?.length ?? 0) > 0;
     },

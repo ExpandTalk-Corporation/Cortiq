@@ -3,7 +3,7 @@ import type { ContentPageData } from './types';
 // CortIQ's own privacy policy (GDPR art. 13/14). The Swedish version in privacy-sv.ts must say the same
 // thing: change both in the same commit. Wording in sections 6.1–6.5 went through jurist review
 // (2026-10-30, 2026-11-20, 2026-11-21); tests/foundation pins the parts that must not drift.
-export const PRIVACY_UPDATED = '4 December 2026';
+export const PRIVACY_UPDATED = '10 December 2026';
 
 export const PRIVACY: ContentPageData = {
   path: '/privacy/',
@@ -76,7 +76,8 @@ export const PRIVACY: ContentPageData = {
             ['Account', 'Email address, password (stored only as a hash by our provider Supabase), name if you give one, the version of the terms you accepted and when', 'Create and run your account, log you in, contact you about the service', 'Contract (art. 6(1)(b)), or legitimate interest (art. 6(1)(f)) when you act for a company', 'While the account exists; deleted within 30 days after you close it, unless the law requires us to keep it longer'],
             ['Sites, settings and integrations', 'Website addresses, settings, goals, alerts, saved reports, AI insight runs, and access tokens for services you connect', 'Provide the features you use', 'Contract (art. 6(1)(b))', 'Until you delete the item or the site; deleting a site deletes all of its data immediately'],
             ['Service emails', 'Your email address; for large report exports a download link that expires after one hour', 'Send exports, alerts and notices about the service', 'Contract (art. 6(1)(b))', 'Not stored beyond the delivery log at our email provider'],
-            ['API and MCP requests', 'API key, endpoint, response time, IP address and User-Agent', 'Secure the service and enforce rate limits', 'Legitimate interest (art. 6(1)(f))', 'IP address and User-Agent cleared after 90 days; the rest is deleted with the API key'],
+            ['API and MCP requests', 'API key, endpoint, method, status code, response time and User-Agent. The IP address is not stored.', 'Secure the service and enforce rate limits', 'Legitimate interest (art. 6(1)(f))', 'User-Agent (and IP addresses logged before 8 December 2026) cleared after 90 days; the rest is deleted with the API key'],
+            ['MCP tool calls', 'API key, site, tool, permission, outcome (for example denied or rate limited), cost units, duration, number of rows and bytes returned, and time. Not the query results.', 'Audit agent access, enforce permissions and limits, show you recent calls', 'Legitimate interest (art. 6(1)(f))', '400 days. Deleting the API key removes the link to the key, not the log row; deleting the site deletes its rows'],
             ['Tracking Check', 'The addresses you check (page paths without query strings), policy settings, results, schedules and share links. Quotas are counted per account, not per IP address.', 'Run the checks you ask for and show the results', 'Contract (art. 6(1)(b))', 'Detailed observations 90 days; runs, findings and schedules until you delete them or the account. Share links expire after at most 90 days.'],
           ],
         },
@@ -330,7 +331,8 @@ export const PRIVACY: ContentPageData = {
             ['Aggregate measurement: daily totals', 'The site\'s retention period (default 365 days)'],
             ['Consent records (proof of consent)', '2 years. A consent choice itself expires earlier: 12 months after accepting, 6 months after choosing necessary only by default'],
             ['Account data', 'While the account exists; deleted within 30 days after closing'],
-            ['API and MCP request logs', 'IP address and User-Agent 90 days; the rest until the API key is deleted'],
+            ['API and MCP request logs', 'User-Agent 90 days; the rest until the API key is deleted. The IP address is not stored'],
+            ['MCP tool-call log', '400 days, or until the site is deleted'],
             ['Tracking Check', 'Detailed observations 90 days; runs, findings and schedules until deleted'],
             ['Enterprise contact form', '12 months after your last contact with us'],
             ['Requests to exercise your rights', '1 year after the request is completed, at the latest 3 years'],

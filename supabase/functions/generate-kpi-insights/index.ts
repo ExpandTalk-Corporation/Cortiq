@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts';
+import { accessDeniedResponse, requireSiteAccessForRequest, userClientFor } from '../_shared/site-access.ts';
 import { factLine, factTokenRules, renderFactTokens, validateInsight, type Fact } from '../_shared/insight-facts.ts';
 import { keepValid } from '../_shared/grounding.ts';
 import { buildKpiFacts, kpiRange, KPI_INSIGHT_TYPES, type KpiMonthRow } from '../_shared/kpi-facts.ts';
@@ -94,13 +95,22 @@ Deno.serve(async (req) => {
   );
 
   try {
-    const authHeader = req.headers.get('Authorization') ?? '';
+    let body: { siteId?: unknown; year?: unknown } | null;
+    try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
+    // Only siteId and year are read. monthlyData/channelData from older clients are ignored: the
+    // numbers come from the database, never from the request.
+    const siteId = body?.siteId;
+    const year = Number(body?.year);
 
-    // Verify user is authenticated
-    const { data: { user }, error: authError } = await supabase.auth.getUser(
-      authHeader.replace('Bearer ', '')
-    );
-    if (authError || !user) return json({ error: 'Unauthorized' }, 401);
+    // Signed in is not enough: the caller must have access to the site (site RLS through their own
+    // session) before any service-role write or AI call. 401 invalid session, 400 bad siteId,
+    // 403 other tenant, 503 lookup failure.
+    const access = await requireSiteAccessForRequest(req, siteId);
+    if (!access.ok) return accessDeniedResponse(access, corsHeaders);
+    if (typeof siteId !== 'string' || !Number.isInteger(year) || year < 2020 || year > 2100) {
+      return json({ error: 'A valid siteId and year (2020-2100) are required' }, 400);
+    }
+    const userClient = userClientFor(req);
 
     const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
     if (!anthropicKey) return json({ error: 'ANTHROPIC_API_KEY not configured' }, 500);
@@ -120,28 +130,6 @@ Deno.serve(async (req) => {
           .eq('key_name', 'ANTHROPIC_API_KEY');
       }
     }
-
-    let body: { siteId?: unknown; year?: unknown } | null;
-    try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
-    // Only siteId and year are read. monthlyData/channelData from older clients are ignored: the
-    // numbers come from the database, never from the request.
-    const siteId = body?.siteId;
-    const year = Number(body?.year);
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (typeof siteId !== 'string' || !UUID_RE.test(siteId) || !Number.isInteger(year) || year < 2020 || year > 2100) {
-      return json({ error: 'A valid siteId and year (2020-2100) are required' }, 400);
-    }
-    // Signed in is not enough: the caller must own the site (site RLS through a user-scoped client)
-    // before any service-role write or AI call.
-    const userClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const { data: site, error: siteError } = await userClient
-      .from('sites').select('id').eq('id', siteId).maybeSingle();
-    if (siteError) return json({ error: 'Unable to verify site access' }, 503);
-    if (!site) return json({ error: 'Site not found or access denied' }, 403);
 
     // Same RPC and definitions as the KPI tab's first-party view. It checks auth.uid() owns the site,
     // so it runs with the caller's token.

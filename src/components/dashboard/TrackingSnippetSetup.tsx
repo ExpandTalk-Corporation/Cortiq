@@ -102,9 +102,9 @@ export function TrackingSnippetSetup({
   const [installStatus, setInstallStatus] = useState<{ missing: boolean; last_hit_day: string | null } | null>(null);
   useEffect(() => {
     let live = true;
-    // get_aggregate_install_status is newer than the generated types.
-    (supabase as any).rpc('get_aggregate_install_status', { p_site_id: siteId }).then(({ data }: { data: unknown }) => {
-      if (live && data) setInstallStatus(data as { missing: boolean; last_hit_day: string | null });
+    supabase.rpc('get_aggregate_install_status', { p_site_id: siteId }).then(({ data }) => {
+      // jsonb RPC: the shape is defined by get_aggregate_install_status.
+      if (live && data) setInstallStatus(data as unknown as { missing: boolean; last_hit_day: string | null });
     });
     return () => { live = false; };
   }, [siteId, aggregateOn]);

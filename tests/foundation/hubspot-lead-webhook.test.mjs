@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadEdge } from './edge-harness.mjs';
+import { sealSecret } from '../../supabase/functions/_shared/sealed-secret.ts';
 
 const site = '11111111-1111-4111-8111-111111111111';
 const secret = 'hubspot-secret';
+const sealKey = Buffer.alloc(32, 7).toString('base64');
+const sealedSecret = await sealSecret(secret, 'hubspot-webhook-secret', sealKey);
+const env = { env: { SECRETS_SEAL_KEY: sealKey } };
 const email = 'Lead@Example.com ';
 const hashed = createHash('sha256').update(email.toLowerCase().trim()).digest('hex');
 const source = readFileSync(new URL('../../supabase/functions/hubspot-lead-webhook/index.ts', import.meta.url), 'utf8');
@@ -27,7 +31,8 @@ function database(matches) {
         then(yes, no) {
           calls.push(op);
           const data = table === 'sites'
-            ? { id: site, hubspot_webhook_secret: secret, hubspot_quality_property: 'lead_quality' }
+            ? { id: site, hubspot_quality_property: 'lead_quality' }
+            : table === 'site_secrets' ? { hubspot_webhook_secret_sealed: sealedSecret }
             : op.type === 'select' ? matches : null;
           return Promise.resolve({ data, error: null }).then(yes, no);
         },
@@ -50,7 +55,7 @@ const event = { propertyName: 'lead_quality', propertyValue: 'Qualified', email 
 
 test('unmatched contact: 200 matched:false and no write of any kind', async () => {
   const { client, calls } = database([]);
-  const res = await loadEdge('hubspot-lead-webhook', client)(signedRequest([event]));
+  const res = await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([event]));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).matched, false);
   assert.equal(calls.some(c => c.type !== 'select'), false);
@@ -58,7 +63,7 @@ test('unmatched contact: 200 matched:false and no write of any kind', async () =
 
 test('lookup is by hash, site and click_id_consent_given = true; plaintext never sent to DB', async () => {
   const { client, calls } = database([{ id: 'ce-1', gclid: 'g-1' }]);
-  const res = await loadEdge('hubspot-lead-webhook', client)(signedRequest([event]));
+  const res = await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([event]));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).matched, true);
   const lookup = calls.find(c => c.table === 'conversion_events' && c.type === 'select');
@@ -75,7 +80,7 @@ test('invalid signature is rejected before any conversion lookup', async () => {
   const req = new Request(`https://example.test/hubspot-lead-webhook?site_id=${site}`, {
     method: 'POST', body: JSON.stringify([event]), headers: { 'x-hubspot-signature': 'bad' },
   });
-  assert.equal((await loadEdge('hubspot-lead-webhook', client)(req)).status, 401);
+  assert.equal((await loadEdge('hubspot-lead-webhook', client, env)(req)).status, 401);
   assert.equal(calls.some(c => c.table === 'conversion_events'), false);
 });
 

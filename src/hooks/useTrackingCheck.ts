@@ -4,7 +4,8 @@ import type { Finding, Mode, PolicyTemplate } from '../../supabase/functions/_sh
 import type { ReportSummary } from '../../supabase/functions/_shared/tracking-check/report.ts';
 import type { SuggestedPage } from '../../supabase/functions/_shared/tracking-check/pages.ts';
 
-// The generated Supabase types do not include the tracking_check_* tables yet.
+// The row types below narrow the tracking_check_* jsonb and CHECK-limited text columns,
+// which the generated types leave as Json and string.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (table: string) => any };
 
@@ -12,7 +13,8 @@ export type RunStatus = 'running' | 'assessing' | 'done' | 'failed';
 export interface RunRow {
   id: string; mode: Mode; baseline_url: string | null; target_url: string; status: RunStatus; error: string | null;
   summary: ReportSummary | null; pages: { pages: string[]; legacy: string[] }; policy: PolicyTemplate | null;
-  share_token: string | null; share_expires_at: string | null; created_at: string; finished_at: string | null;
+  /** Set while a share link exists. Only the token's hash is stored, so the link itself is shown once. */
+  share_expires_at: string | null; created_at: string; finished_at: string | null;
   /** Absent until the schedules migration is applied. */
   schedule_id?: string | null; trigger?: 'manual' | 'scheduled'; requires_auth?: boolean;
 }
@@ -33,7 +35,7 @@ export interface SharedReport {
 }
 
 // Explicit columns: auth_ciphertext is not readable by clients, so select('*') fails.
-const RUN_COLUMNS = 'id, mode, baseline_url, target_url, status, error, summary, pages, policy, share_token, share_expires_at, created_at, finished_at, schedule_id, trigger, requires_auth';
+const RUN_COLUMNS = 'id, mode, baseline_url, target_url, status, error, summary, pages, policy, share_expires_at, created_at, finished_at, schedule_id, trigger, requires_auth';
 const SCHEDULE_COLUMNS = 'id, mode, baseline_url, target_url, frequency, enabled, next_run_at, last_run_id, last_run_at, alert_run_id, source_run_id';
 const FINDING_COLUMNS = 'id, scope, check_key, title, status, priority, explanation, fix, typical_owner, evidence, verified_at, sort_order';
 
