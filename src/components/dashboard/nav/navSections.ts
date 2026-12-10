@@ -37,7 +37,7 @@ export const NAV_SECTIONS: NavSection[] = [
   ] },
   { id: 'conversions', label: 'Conversions', items: [
     { value: 'conversion-goals', label: 'Goals' },
-    { value: 'user-ltv', label: 'LTV & cohorts' },
+    { value: 'user-ltv', label: 'Customer value' },
   ] },
   { id: 'reports', label: 'Reports', items: [
     { value: 'kpi', label: 'KPI dashboard' },

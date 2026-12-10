@@ -103,7 +103,7 @@ The consent banner is required for visitor analytics in both modes:
 ### Advanced Features
 
 - **Visitor countries** — Leaflet.js world map and table of sessions per country, estimated from the browser time zone (no IP lookup)
-- **User LTV & cohort analysis** — lifetime value with cohort grouping by first-visit month
+- **Customer value estimate** — conversions per goal for a date range, multiplied by an average customer value the site owner enters
 - **Tag manager** — event, pixel, script and HTML tags without code deployment
 - **WordPress plugin** (v5.4.0, same version as the tracking script) — download the zip from the dashboard; choose Cookieless or Full tracking mode
 
