@@ -3,6 +3,7 @@ import { createClient } from '../_shared/supabase.ts';
 import {
   GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
 } from '../_shared/ga4-guard.ts';
+import { requireSiteAccess } from '../_shared/site-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -21,14 +22,6 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
-    const authHeader = req.headers.get('Authorization') ?? '';
-    const token = authHeader.replace('Bearer ', '');
-    const { data: user } = await supabaseClient.auth.getUser(token);
-    
-    if (!user.user) {
-      return new Response('Unauthorized', { status: 401, headers: corsHeaders });
-    }
-
     let body: { siteId?: string; startDate?: unknown; endDate?: unknown };
     try { body = await req.json(); } catch { throw new GA4Error('invalid_request', 400); }
     const { siteId } = body ?? {};
@@ -39,10 +32,23 @@ serve(async (req) => {
     if (!range) throw new GA4Error('invalid_date_range', 400);
     const { startDate, endDate } = range;
 
+    // Caller must be signed in and have access to the site (owner or organization member, RLS on sites).
+    const authorization = req.headers.get('Authorization');
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authorization ?? '' } } },
+    );
+    const access = await requireSiteAccess(userClient, authorization, siteId);
+    if (!access.ok) {
+      if (access.status === 401) return new Response('Unauthorized', { status: 401, headers: corsHeaders });
+      throw new GA4Error(access.status === 400 ? 'invalid_request' : 'forbidden', access.status);
+    }
+
     // Get site with GA Property ID
     const { data: site, error: siteError } = await supabaseClient
       .from('sites')
-      .select('ga_property_id, site_name, user_id')
+      .select('ga_property_id, site_name')
       .eq('id', siteId)
       .single();
 
@@ -50,8 +56,6 @@ serve(async (req) => {
       console.error('[ga4-traffic-sources] site lookup failed', siteError?.code ?? '');
       throw new GA4Error('site_not_found', 404);
     }
-
-    if (site.user_id !== user.user.id) throw new GA4Error('forbidden', 403);
 
     if (!site.ga_property_id) {
       return new Response(JSON.stringify(ga4ErrorBody('ga4_not_configured', { needsConfiguration: true })), {
