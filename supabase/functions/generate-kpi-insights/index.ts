@@ -126,6 +126,26 @@ Deno.serve(async (req) => {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
+    // Signed in is not enough: the caller must own the site (site RLS through a user-scoped client)
+    // before any service-role write or AI call.
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } },
+    );
+    const { data: site, error: siteError } = await userClient
+      .from('sites').select('id').eq('id', siteId).maybeSingle();
+    if (siteError) {
+      return new Response(JSON.stringify({ error: 'Unable to verify site access' }), {
+        status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+    if (!site) {
+      return new Response(JSON.stringify({ error: 'Site not found or access denied' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
     // Clamp year to reasonable range to prevent prompt injection via year field
     const safeYear = Math.max(2020, Math.min(2100, Number(year)));
     const model = Deno.env.get('CLAUDE_MODEL') ?? 'claude-sonnet-4-6';
