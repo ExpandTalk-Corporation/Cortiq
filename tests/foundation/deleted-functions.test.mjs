@@ -51,7 +51,7 @@ test('no frontend code invokes a deleted function', () => {
 });
 
 test('gdpr-data-cleanup cron is replaced by the database-only retention job', () => {
-  const sql = readFileSync('supabase/migrations/20261231000002_gdpr_log_retention.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/20261231200002_gdpr_log_retention.sql', 'utf8');
   assert.match(sql, /cron\.unschedule\('gdpr-data-cleanup'\)/);
   assert.match(sql, /FROM cron\.job WHERE jobname = 'gdpr-data-cleanup'/);
   assert.match(sql, /CREATE OR REPLACE FUNCTION public\.run_gdpr_log_retention\(\)/);
@@ -65,14 +65,14 @@ test('gdpr-data-cleanup cron is replaced by the database-only retention job', ()
 });
 
 test('no migration after the replacement schedules gdpr-data-cleanup again', () => {
-  const later = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql') && f > '20261231000002');
+  const later = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql') && f > '20261230000001' && f !== '20261231200002_gdpr_log_retention.sql');
   for (const f of later) {
     assert.doesNotMatch(readFileSync(`supabase/migrations/${f}`, 'utf8'), /cron\.schedule\(\s*'gdpr-data-cleanup'/, f);
   }
 });
 
 test('permissive write policies are dropped and direct writes revoked', () => {
-  const sql = readFileSync('supabase/migrations/20261231000001_drop_permissive_write_policies.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/20261231200001_drop_permissive_write_policies.sql', 'utf8');
   for (const policy of [
     'bot_hourly_stats_service_insert',
     'bot_hourly_stats_service_update',
