@@ -1,5 +1,5 @@
 // tests/foundation/visitor-erasure.test.mjs
-// erase_visitor() (migration 20261231000006) must reach every table that holds visitor-level data,
+// erase_visitor() (migration 20261231200006) must reach every table that holds visitor-level data,
 // only for the caller's own site, and log counts without identifiers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
 const MIGRATIONS = new URL('../../supabase/migrations/', import.meta.url);
-const ERASE_FILE = '20261231000006_erase_visitor.sql';
+const ERASE_FILE = '20261231200006_erase_visitor.sql';
 const ERASE = readFileSync(new URL(ERASE_FILE, MIGRATIONS), 'utf8');
 
 // Columns that identify one visitor (or one of its sessions).

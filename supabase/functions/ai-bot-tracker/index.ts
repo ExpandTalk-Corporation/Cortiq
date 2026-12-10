@@ -218,7 +218,7 @@ serve(async (req) => {
     }
 
     // No row back = a server path already stored this request: the merge trigger (migration
-    // 20261231000005) added js_executed/probe/session to that row instead of counting it twice.
+    // 20261231200005) added js_executed/probe/session to that row instead of counting it twice.
     // Find it so the probe signal still links to the request.
     let trafficId: string | null = trafficData?.id ?? null;
     if (!trafficId && probeData && sessionId) {

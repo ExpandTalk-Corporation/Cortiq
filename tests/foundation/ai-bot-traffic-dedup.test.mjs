@@ -1,13 +1,13 @@
 // tests/foundation/ai-bot-traffic-dedup.test.mjs
 // One AI-bot request seen by several ingest paths (browser layer, server-hit, cloudflare-ingest)
-// must be one ai_bot_traffic row (migration 20261231000005).
+// must be one ai_bot_traffic row (migration 20261231200005).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const MIGRATION = read('../../supabase/migrations/20261231000005_ai_bot_traffic_cross_path_dedup.sql');
+const MIGRATION = read('../../supabase/migrations/20261231200005_ai_bot_traffic_cross_path_dedup.sql');
 const S1 = '11111111-1111-4111-8111-111111111111';
 const S2 = '22222222-2222-4222-8222-222222222222';
 
