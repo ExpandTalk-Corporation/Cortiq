@@ -1,6 +1,6 @@
 import { createClient } from '../_shared/supabase.ts';
 import { corsHeaders } from '../_shared/validateRequest.ts';
-import { clearLegacyGscTokens, sealGscRefreshToken } from '../_shared/gsc-credentials.ts';
+import { sealGscRefreshToken } from '../_shared/gsc-credentials.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -155,7 +155,6 @@ Deno.serve(async (req) => {
         .from('site_google_credentials')
         .update(tokens)
         .eq('site_id', state));
-      if (!upsertError && tokens.refresh_token_sealed) await clearLegacyGscTokens(supabase, 'site_id', state);
     }
     const fresh = properties.filter((p) => !known.has(p.siteUrl));
     if (!upsertError && fresh.length > 0 && !tokens.refresh_token_sealed) {

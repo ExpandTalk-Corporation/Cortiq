@@ -405,11 +405,9 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
   Anthropic BYOK keys (`company_secrets.anthropic_api_key_sealed` + `_last4`). Google Ads keeps `GOOGLE_ADS_TOKEN_KEY`.
 - Account keys are looked up by `companies.api_key_hash` (`_shared/account-key.ts`); `issue_company_api_key()` hands a
   new key out once.
-- Legacy plaintext columns are named only in `gsc-credentials.ts`, `hubspot-secret.ts`, `anthropic-key-store.ts` and
-  `seal-legacy.ts` (lazy seal on first read; `tests/foundation/sealed-secrets.test.mjs`). The one-off
-  `seal-legacy-secrets` function (service-role bearer) sweeps the rest; then
-  `20261231200010_drop_plaintext_secrets.sql` dropped them after the sweep reached 0 (2026-12-10). The legacy
-  reads in these helpers now return null; `seal-legacy-secrets` and `seal-legacy.ts` are dead and can be deleted.
+- The plaintext columns were sealed by a one-off sweep and dropped on 2026-12-10
+  (`20261231200010_drop_plaintext_secrets.sql`, `20261231200011_drop_plaintext_secrets_2.sql`). The helpers read
+  only the sealed columns; `tests/foundation/sealed-secrets.test.mjs` fails if code names a dropped column again.
 - Second round (`20261231200009`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
   `bing-webmaster-data` function (status/connect/data/disconnect, owner check) touches it — the browser never sees it;
   `site_integrations` is service role only. `company_integrations` secrets are one sealed JSON in `secrets_sealed`
@@ -417,9 +415,8 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
 - Compare-only tokens are stored as SHA-256 hex (`_shared/token-hash.ts`, same as SQL
   `encode(sha256(convert_to(x,'UTF8')),'hex')`): Tracking Check `share_token_hash` (the link is shown once; replace or
   revoke) and `canary_hits.token_hash`. `agent-telemetry` replaces credential-like span attributes with `sha256:` + hex
-  (`_shared/redact-attributes.ts`; token counts stay). Legacy columns are also named in `bing-key.ts` and
-  `company-integration-secrets.ts`; `20261231200011_drop_plaintext_secrets_2.sql` dropped them
-  after the sweep reported 0 (`tests/foundation/hashed-tokens.test.mjs`).
+  (`_shared/redact-attributes.ts`; token counts stay). The plaintext token columns were
+  dropped by `20261231200011` (`tests/foundation/hashed-tokens.test.mjs`).
 
 ---
 

@@ -93,32 +93,3 @@ export async function openSecret(
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12), additionalData: aad(purpose) }, key, buf.slice(12));
   return new TextDecoder().decode(pt);
 }
-
-export interface LazySecret {
-  /** The usable plaintext, or null when neither column holds a value. */
-  value: string | null;
-  /**
-   * Set when the value came from the legacy plaintext column and could be sealed: the caller
-   * writes it to the sealed column and nulls the plaintext column in the same update.
-   */
-  upgrade: string | null;
-}
-
-/**
- * Lazy migration read. Prefers the sealed value; falls back to the legacy plaintext column and,
- * when the key is usable, returns a freshly sealed copy for the caller to write back. Without a
- * usable key the plaintext still works (nothing breaks before SECRETS_SEAL_KEY is set), it just
- * is not upgraded. A sealed value that cannot be opened throws: that is a key problem, and
- * silently falling back to an old plaintext would hide it.
- */
-export async function readLazySecret(
-  input: { sealed: unknown; plain: unknown },
-  purpose: SecretPurpose,
-  keyB64: string = sealKeyFromEnv(),
-): Promise<LazySecret> {
-  if (isSealed(input.sealed)) return { value: await openSecret(input.sealed, purpose, keyB64), upgrade: null };
-  const plain = typeof input.plain === 'string' && input.plain ? input.plain : null;
-  if (!plain) return { value: null, upgrade: null };
-  if (!isUsableKey(keyB64)) return { value: plain, upgrade: null };
-  return { value: plain, upgrade: await sealSecret(plain, purpose, keyB64) };
-}
