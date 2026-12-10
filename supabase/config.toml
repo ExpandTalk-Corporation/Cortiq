@@ -83,6 +83,9 @@ verify_jwt = true
 [functions.anthropic-key]
 verify_jwt = true
 
+[functions.bing-webmaster-data]
+verify_jwt = true
+
 [functions.record-conversion]
 verify_jwt = false
 

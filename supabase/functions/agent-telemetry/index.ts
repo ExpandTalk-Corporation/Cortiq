@@ -22,10 +22,14 @@
  *   export OTEL_LOGS_EXPORTER=otlp
  *   export OTEL_EXPORTER_OTLP_ENDPOINT=https://<project>.supabase.co/functions/v1/agent-telemetry
  *   export OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer <api_key>
+ *
+ * Credentials in span attributes (authorization headers, API keys, passwords, cookies) are
+ * replaced by 'sha256:' + hex before storage (_shared/redact-attributes.ts).
  */
 
 import { createClient } from '../_shared/supabase.ts';
 import { findCompanyByAccountKey } from '../_shared/account-key.ts';
+import { redactAttributes } from '../_shared/redact-attributes.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -346,8 +350,8 @@ Deno.serve(async (req) => {
         escalated:                  s.escalated,
         has_hallucination_flag:     s.has_hallucination_flag,
         web_session_id:             s.web_session_id,
-        attributes:                 s.attributes,
-        resource_attributes:        s.resource_attributes,
+        attributes:                 await redactAttributes(s.attributes),
+        resource_attributes:        await redactAttributes(s.resource_attributes),
       });
 
       // Collect affected hours for stats refresh

@@ -15,7 +15,13 @@
 export const SEALED_PREFIX = 'v1:';
 
 /** Purposes sealed under SECRETS_SEAL_KEY. Each one is its own AAD. */
-export const SECRET_PURPOSES = ['gsc-refresh-token', 'hubspot-webhook-secret', 'anthropic-api-key'] as const;
+export const SECRET_PURPOSES = [
+  'gsc-refresh-token',
+  'hubspot-webhook-secret',
+  'anthropic-api-key',
+  'bing-api-key',
+  'company-integration-secrets',
+] as const;
 export type SecretPurpose = (typeof SECRET_PURPOSES)[number] | 'google-ads-refresh-token';
 
 const toB64 = (bytes: Uint8Array) => {

@@ -1,11 +1,11 @@
-// One-off: seal or clear plaintext secrets left from before 20261231200004 (see
+// One-off: seal or clear plaintext secrets left from before 20261231200004/20261231200009 (see
 // _shared/seal-legacy.ts). Service role only; returns counts, never a secret.
 //
 //   curl -X POST -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
 //        https://<project>.supabase.co/functions/v1/seal-legacy-secrets
 //
-// Run until every count is 0, then apply
-// supabase/migrations-after-sealing/20261231900001_drop_plaintext_secrets.sql.
+// Run until every count is 0, then apply the files in supabase/migrations-after-sealing/
+// (20261204220003_drop_plaintext_secrets.sql, 20261204240002_drop_plaintext_secrets_2.sql).
 
 import { createClient } from '../_shared/supabase.ts';
 import { sealLegacySecrets, timingSafeEqualString } from '../_shared/seal-legacy.ts';

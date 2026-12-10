@@ -326,7 +326,7 @@ test('revoke: clears token and expiry', async () => {
   const res = await post(edge('tracking-check-start', db).handler, { action: 'revoke', runId: 'r' });
   assert.equal(res.status, 200);
   const update = db.calls.updates.find((u) => u.table === 'tracking_check_runs').payload;
-  assert.deepEqual(update, { share_token: null, share_expires_at: null });
+  assert.deepEqual(update, { share_token_hash: null, share_expires_at: null });
 });
 
 test('worker: accepts the cron secret only when the database confirms it', async () => {

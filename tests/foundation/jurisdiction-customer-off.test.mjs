@@ -3,6 +3,7 @@
 // and the market rules stay shadow. Sites without an Off keep the shadow path off the response.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { loadEdge, mockDatabase } from './edge-harness.mjs';
 import { signGeo, GEO_HEADER } from '../../supabase/functions/_shared/geo-token.js';
 import { gateAdsUpload, jurisdictionGate, resetPolicyCache, STRICT_POLICY, POLICY_TIMEOUT_MS } from '../../supabase/functions/_shared/jurisdiction-edge.ts';
@@ -413,6 +414,10 @@ test('canary-tracker: customer Off for agent_measurement drops the hit without t
   appliedOff(off.d, 'agent_measurement');
   const optIn = await canary({ policy: tighten({ agent_measurement: 'opt_in' }) });
   assert.equal(inserts(optIn.d, 'canary_hits').length, 1);
+  // Only the SHA-256 of the canary token is stored.
+  const row = inserts(optIn.d, 'canary_hits')[0].payload;
+  assert.equal('token' in row, false);
+  assert.equal(row.token_hash, createHash('sha256').update('tok12345').digest('hex'));
 });
 
 // track-web-vitals (no caller in this repo; per-page-load id, no ledger read)
