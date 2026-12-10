@@ -1,6 +1,6 @@
 // tests/foundation/site-timezone.test.mjs
-// sites.timezone + the SQL helpers (migration 20261231000007) and the read RPCs that switch to the
-// site's zone (20261231000008). Spec: docs/superpowers/specs/2026-12-04-site-timezone-design.md.
+// sites.timezone + the SQL helpers (migration 20261231200007) and the read RPCs that switch to the
+// site's zone (20261231200008). Spec: docs/superpowers/specs/2026-12-04-site-timezone-design.md.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -8,8 +8,8 @@ import { PGlite } from '@electric-sql/pglite';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const MIG = '../../supabase/migrations/';
-const TZ_MIG = read(`${MIG}20261231000007_site_timezone.sql`);
-const RPC_MIG = read(`${MIG}20261231000008_site_timezone_read_rpcs.sql`);
+const TZ_MIG = read(`${MIG}20261231200007_site_timezone.sql`);
+const RPC_MIG = read(`${MIG}20261231200008_site_timezone_read_rpcs.sql`);
 
 const STO_SITE = '11111111-1111-4111-8111-111111111111';
 const UTC_SITE = '22222222-2222-4222-8222-222222222222';
@@ -79,7 +79,7 @@ test('use_site_timezone switch is scoped to an RPC that sets TimeZone in its hea
   } finally { await pg.close(); }
 });
 
-// Function names redefined by 20261231000008.
+// Function names redefined by 20261231200008.
 const RPCS = [...RPC_MIG.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_]+)\(/gm)].map((m) => m[1]);
 
 test('every timezone-aware read RPC switches safely', () => {
@@ -97,8 +97,9 @@ test('every timezone-aware read RPC switches safely', () => {
   }
 });
 
-// Future-dated migrations that already existed when 20261231000008 was written (fix/future-migrations
-// renames them to versions before it, so they apply first). 20261231000008 copies their latest bodies.
+// Future-dated migrations that already existed when 20261231200008 was written. They sort before it, so
+// 20261231200008 copies their latest bodies. Every other migration after main's latest at rebase time
+// (20261230000001) is checked, including ones that sort before 20261231200008: that file would overwrite them.
 const PRE_EXISTING_FUTURE = new Set([
   '20261205000001_banner_languages.sql', '20261206000001_uptime_snippet_version.sql',
   '20261206000002_conversion_alerts.sql', '20261206000003_measurement_health.sql',
@@ -117,7 +118,8 @@ const PRE_EXISTING_FUTURE = new Set([
 
 test('no later migration redefines a timezone-aware RPC without the switch', () => {
   const later = readdirSync(new URL(MIG, import.meta.url))
-    .filter((f) => f.endsWith('.sql') && f > '20261231000008' && !PRE_EXISTING_FUTURE.has(f));
+    .filter((f) => f.endsWith('.sql') && f > '20261230000001' && f !== '20261231200008_site_timezone_read_rpcs.sql'
+      && !PRE_EXISTING_FUTURE.has(f));
   for (const f of later) {
     const sql = read(MIG + f);
     for (const name of RPCS) {

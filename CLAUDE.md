@@ -403,7 +403,7 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
   zone. Setup → Site settings → "Report time zone"; new sites default to the browser zone.
 - **Read RPCs:** header `SET "TimeZone" = 'UTC'` + first initialiser `v_site_tz text := public.use_site_timezone(p_site_id);`
   — then `::date`, `date_trunc('day')` and `p_from::timestamptz` are local. Copy this pattern when redefining any RPC
-  in `20261231000008`; `tests/foundation/site-timezone.test.mjs` fails otherwise.
+  in `20261231200008`; `tests/foundation/site-timezone.test.mjs` fails otherwise.
 - **TS:** `_shared/site-time.ts` (`dayInZone`, `todayInZone`, `rangeBoundsInZone`, `windowInZone`, `siteTimeZone`),
   reused by `src/lib/siteTime.ts` and the dashboard filters (`timeZone`, `bounds` in the filters context). Never cut
   `toISOString()` to a day in `supabase/functions` for a report day — `site-day-static.test.mjs` has an allow-list

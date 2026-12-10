@@ -13,9 +13,9 @@ in that zone, as a GA4 property time zone does. Until now every day was a UTC da
   trigger `sites_validate_timezone`, which calls `is_valid_timezone()` (`pg_timezone_names`, full `Area/City`
   names or `UTC`; abbreviations such as `CET`, offsets and `posix/` names are rejected with 22023). Existing
   sites keep UTC, so nothing changes for them until the owner picks a zone.
-- **SQL helpers** (`20261231000007_site_timezone.sql`): `site_tz(site)`, `site_day(site, ts)` and
+- **SQL helpers** (`20261231200007_site_timezone.sql`): `site_tz(site)`, `site_day(site, ts)` and
   `use_site_timezone(site)`, which runs `set_config('TimeZone', tz, true)`.
-- **Read RPC pattern** (`20261231000008_site_timezone_read_rpcs.sql`): the header has `SET "TimeZone" = 'UTC'`,
+- **Read RPC pattern** (`20261231200008_site_timezone_read_rpcs.sql`): the header has `SET "TimeZone" = 'UTC'`,
   and the first DECLARE initialiser is `v_site_tz text := public.use_site_timezone(p_site_id);`. Inside the
   function, `p_from::timestamptz`, `ts::date` and `date_trunc('day', ts)` all use local days. The caller's zone
   is restored when the function returns, which the PGlite test proves. A test fails if a later migration
@@ -123,9 +123,10 @@ they are.
 
 ## Deploy order
 
-1. `fix/future-migrations` must merge first. It renames the future-dated migrations (20261205… to
-   20261219…) to versions before `20261231000007`, so `20261231000008` replaces their latest RPC bodies.
-2. `supabase db push --remote` for `20261231000007` and `20261231000008`.
+1. The future-dated migrations already on main (20261205… to 20261230…) keep their versions and sort before
+   `20261231200007`, so `20261231200008` replaces their latest RPC bodies. A migration added later that sorts
+   before `20261231200008` and redefines one of these RPCs must be folded into it (the test fails otherwise).
+2. `supabase db push --remote` for `20261231200007` and `20261231200008`.
 3. Functions: mcp-server, ai-assistant, content-tracking, funnel-analyzer, track-navigation, pixel-tracking,
    import-server-logs, ab-test-calculator.
 4. dist FTP (settings UI, filters, labels).
