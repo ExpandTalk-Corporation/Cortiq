@@ -8,7 +8,7 @@ import type { ConsentCategory } from './tracking-check/types.ts';
 import type { Purpose } from './jurisdiction/types.ts';
 import type { Method } from './jurisdiction/methods.ts';
 
-export const COOKIE_REGISTRY_VERSION = '2026.12.03-1';
+export const COOKIE_REGISTRY_VERSION = '2026.12.10-1';
 
 export interface DocumentedLifetime { seconds: number | 'session'; source: string; checked: string }
 export interface CookieEntry {
@@ -21,7 +21,8 @@ const CHECKED = '2026-12-03';
 const GA_COOKIES = 'https://support.google.com/analytics/answer/11397207';
 const GOOGLE_ADS_COOKIES = 'https://business.safety.google/adscookies/';
 const META_FBC = 'https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc/';
-const doc = (seconds: number, source: string): DocumentedLifetime => ({ seconds, source, checked: CHECKED });
+const MATOMO_COOKIES = 'https://matomo.org/faq/general/faq_146/';
+const doc =(seconds: number, source: string): DocumentedLifetime => ({ seconds, source, checked: CHECKED });
 
 const PURPOSES_BY_CATEGORY: Record<ConsentCategory, readonly Purpose[]> = {
   necessary: [], preferences: [], analytics: ['statistics'], marketing: ['ad_measurement', 'ad_personalization'],
@@ -78,6 +79,19 @@ export const COOKIE_REGISTRY: readonly CookieEntry[] = [
   ...vendor('contentsquare', 'analytics', [/^_cs_/]),
   ...vendor('hotjar', 'analytics', [/^_hj/]),
   ...vendor('optimizely', 'analytics', [/^optimizely/]),
+  // Consent and opt-out records are necessary like the CMP cookies below; must stay before the matomo vendor entries.
+  other(/^mtm_(cookie_)?consent(_removed)?$/, 'necessary', 'Matomo', 'Remembers the consent or opt-out choice'),
+  other(/^matomo_sessid$/i, 'necessary', 'Matomo', 'CSRF nonce for the opt-out form'),
+  // Names carry a site id and domain hash (_pk_id.1.1fff). Matomo Cloud and On-Premise set the same cookies.
+  ...vendor('matomo', 'analytics', [
+    [/^_pk_id[._]/, { documented: doc(395 * DAY, MATOMO_COOKIES), description: 'Stores a unique visitor ID' }],
+    [/^_pk_ses[._]/, { documented: doc(30 * 60, MATOMO_COOKIES), description: 'Temporary data for the visit' }],
+    [/^_pk_ref[._]/, { documented: doc(183 * DAY, MATOMO_COOKIES), description: 'Stores the referrer that brought the visitor' }],
+    [/^_pk_cvar[._]/, { documented: doc(30 * 60, MATOMO_COOKIES), description: 'Custom variables for the visit' }],
+    [/^_pk_hsr[._]/, { documented: doc(30 * 60, MATOMO_COOKIES), description: 'Heatmap session data' }],
+    [/^_pk_uid[._]?/, { documented: doc(395 * DAY, MATOMO_COOKIES), description: 'Recognises users across domains' }],
+    [/^_pk_testcookie/, { description: 'Checks cookie support' }],
+  ]),
   // heatmap_consent stores the visitor's consent choice: necessary like the CMP cookies below, so not under the
   // analytics vendor 'cortiq'. Must stay before /^heatmap_/.
   other(/^heatmap_consent$/, 'necessary', 'CortIQ', 'Remembers the consent choice'),
