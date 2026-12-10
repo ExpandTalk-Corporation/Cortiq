@@ -7,11 +7,11 @@
 //   callback refuses a state that was tampered with, has expired, or belongs to another user, so
 //   a code obtained by one account can never be attached to a site the caller does not own.
 //
-// No imports and no Deno-only APIs at module level, so foundation tests can import this file
-// directly in Node.
+// Only a relative import and no Deno-only APIs at module level, so foundation tests can import
+// this file directly in Node.
 
-const SEAL_PREFIX = 'v1:';
-const SEAL_AAD = new TextEncoder().encode('cortiq-google-ads-refresh-token-v1');
+import { openSecret, sealSecret } from './sealed-secret.ts';
+
 const STATE_INFO = 'cortiq-google-ads-oauth-state-v1';
 export const STATE_TTL_SECONDS = 10 * 60;
 
@@ -44,23 +44,16 @@ function rawKey(keyB64: string): Uint8Array<ArrayBuffer> {
   return raw;
 }
 
-export async function sealToken(plain: string, keyB64: string = tokenKeyFromEnv()): Promise<string> {
-  if (!plain) throw new Error('nothing to seal');
-  const key = await crypto.subtle.importKey('raw', rawKey(keyB64), 'AES-GCM', false, ['encrypt']);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: SEAL_AAD }, key, new TextEncoder().encode(plain)));
-  const out = new Uint8Array(iv.length + ct.length);
-  out.set(iv);
-  out.set(ct, iv.length);
-  return SEAL_PREFIX + toB64(out);
+// Sealing uses the shared primitives in sealed-secret.ts with this file's own key and the
+// purpose 'google-ads-refresh-token' (AAD 'cortiq-google-ads-refresh-token-v1', unchanged), so
+// tokens sealed before the refactor still open.
+export function sealToken(plain: string, keyB64: string = tokenKeyFromEnv()): Promise<string> {
+  return sealSecret(plain, 'google-ads-refresh-token', keyB64, 'GOOGLE_ADS_TOKEN_KEY');
 }
 
-export async function openToken(sealed: string, keyB64: string = tokenKeyFromEnv()): Promise<string> {
-  if (typeof sealed !== 'string' || !sealed.startsWith(SEAL_PREFIX)) throw new Error('unknown token format');
-  const key = await crypto.subtle.importKey('raw', rawKey(keyB64), 'AES-GCM', false, ['decrypt']);
-  const buf = fromB64(sealed.slice(SEAL_PREFIX.length));
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12), additionalData: SEAL_AAD }, key, buf.slice(12));
-  return new TextDecoder().decode(pt);
+export function openToken(sealed: string, keyB64: string = tokenKeyFromEnv()): Promise<string> {
+  if (typeof sealed !== 'string' || !sealed.startsWith('v1:')) return Promise.reject(new Error('unknown token format'));
+  return openSecret(sealed, 'google-ads-refresh-token', keyB64, 'GOOGLE_ADS_TOKEN_KEY');
 }
 
 // The state key is derived from the token key (HMAC with a fixed label), so one secret serves

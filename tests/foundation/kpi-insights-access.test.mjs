@@ -21,11 +21,9 @@ function endpoint({ validUser = true, allowedSite = true } = {}) {
     };
     return q;
   };
-  const service = {
-    auth: { getUser: async () => ({ data: { user: validUser ? { id: 'u1' } : null }, error: null }) },
-    from: query,
-  };
+  const service = { from: query };
   const userClient = {
+    auth: { getUser: async () => ({ data: { user: validUser ? { id: 'u1' } : null }, error: null }) },
     from(table) {
       assert.equal(table, 'sites');
       const q = { select() { return q; }, eq() { return q; },
@@ -34,28 +32,37 @@ function endpoint({ validUser = true, allowedSite = true } = {}) {
     },
   };
   const env = { SUPABASE_URL: 'https://example.invalid', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', ANTHROPIC_API_KEY: 'k' };
-  const url = new URL('../../supabase/functions/generate-kpi-insights/index.ts', import.meta.url);
-  const code = ts.transpileModule(readFileSync(url, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  runInNewContext(code, {
-    exports: {}, Request, Response, URL, setTimeout, clearTimeout, Date, JSON, Math,
+  const supabaseModule = { createClient: (_u, key, options) => {
+    if (key === 'service') return service;
+    assert.equal(key, 'anon');
+    calls.userAuthHeaders.push(options?.global?.headers?.Authorization);
+    return userClient;
+  } };
+  const globals = {
+    Request, Response, URL, setTimeout, clearTimeout, Date, JSON, Math,
     console: { log() {}, warn() {}, error() {} },
     Deno: { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } },
     fetch: async () => {
       calls.anthropic++;
       return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"insights":[]}' }], usage: {} }), { status: 200 });
     },
-    require(specifier) {
-      if (specifier.endsWith('_shared/supabase.ts')) return { createClient: (_u, key, options) => {
-        if (key === 'service') return service;
-        assert.equal(key, 'anon');
-        calls.userAuthHeaders.push(options?.global?.headers?.Authorization);
-        return userClient;
-      } };
-      throw new Error(`Unhandled dependency: ${specifier}`);
-    },
-  });
+  };
+  const load = (path) => {
+    const code = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports = {};
+    runInNewContext(code, {
+      ...globals, exports,
+      require(specifier) {
+        if (specifier.endsWith('_shared/supabase.ts') || specifier === './supabase.ts') return supabaseModule;
+        if (specifier.endsWith('_shared/site-access.ts')) return load('../../supabase/functions/_shared/site-access.ts');
+        throw new Error(`Unhandled dependency: ${specifier}`);
+      },
+    });
+    return exports;
+  };
+  load('../../supabase/functions/generate-kpi-insights/index.ts');
   return { handler, calls };
 }
 

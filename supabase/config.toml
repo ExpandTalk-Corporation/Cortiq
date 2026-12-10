@@ -6,25 +6,16 @@ verify_jwt = false
 [functions.pixel-tracking]
 verify_jwt = false
 
-[functions.supabase-detected-cookies]
-verify_jwt = false
-
 [functions.store-consent]
 verify_jwt = false
 
 [functions.ga4-kpi-dashboard]
 verify_jwt = true
 
-[functions.ga4-kpi-dashboard-debug]
-verify_jwt = true
-
 [functions.ga4-traffic-sources]
 verify_jwt = false
 
 [functions.ga4-search-terms]
-verify_jwt = true
-
-[functions.ga4-search-terms-debug]
 verify_jwt = true
 
 [functions.ga4-ai-traffic]
@@ -40,12 +31,6 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.user-lifetime-value]
-verify_jwt = true
-
-[functions.event-debugger]
-verify_jwt = false
-
-[functions.funnel-analyzer]
 verify_jwt = true
 
 [functions.ai-search-tracker]
@@ -89,9 +74,6 @@ verify_jwt = false
 [functions.visitor-identification]
 verify_jwt = false
 
-[functions.analytics-content]
-verify_jwt = false
-
 [functions.ai-assistant]
 verify_jwt = true
 
@@ -101,6 +83,9 @@ verify_jwt = true
 [functions.anthropic-key]
 verify_jwt = true
 
+[functions.bing-webmaster-data]
+verify_jwt = true
+
 [functions.record-conversion]
 verify_jwt = false
 
@@ -108,6 +93,9 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.google-ads-quality-upload]
+verify_jwt = true
+
+[functions.seal-legacy-secrets]
 verify_jwt = true
 
 # Google Ads OAuth (connect / pick account / disconnect). Public at the gateway because the
@@ -160,3 +148,9 @@ verify_jwt = false
 
 [functions.sentrisk-ci]
 verify_jwt = false
+
+[functions.ga4-kpi-dashboard-debug]
+verify_jwt = true
+
+[functions.ga4-search-terms-debug]
+verify_jwt = true

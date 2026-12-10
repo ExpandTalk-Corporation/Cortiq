@@ -5,6 +5,7 @@ import { discoverPages, suggestPages } from '../_shared/tracking-check/pages.ts'
 import { runLinkProbe } from '../_shared/tracking-check/browserless.ts';
 import { randomToken, seal } from '../_shared/tracking-check/secret-box.ts';
 import { shareExpiryDays } from '../_shared/tracking-check/share.ts';
+import { tokenHash } from '../_shared/token-hash.ts';
 import { kickWorker } from '../_shared/tracking-check/kick.ts';
 import { browserAccess } from '../_shared/browser-access.ts';
 import type { Mode, PolicyTemplate } from '../_shared/tracking-check/types.ts';
@@ -208,9 +209,10 @@ async function share(body: Body, userId: string, service: Db) {
   const run = await ownRun(body.runId, userId, service);
   if (!run) return json({ error: 'Not found' }, 404);
   const days = shareExpiryDays(body.expiresInDays);
+  // Only the hash is stored (20261231200009): the token is returned once and replaces any earlier link.
   const token = randomToken();
   const { error } = await service.from('tracking_check_runs')
-    .update({ share_token: token, share_expires_at: new Date(Date.now() + days * 86400000).toISOString() }).eq('id', run.id);
+    .update({ share_token_hash: await tokenHash(token), share_expires_at: new Date(Date.now() + days * 86400000).toISOString() }).eq('id', run.id);
   if (error) throw error;
   return json({ token });
 }
@@ -218,7 +220,7 @@ async function share(body: Body, userId: string, service: Db) {
 async function revoke(body: Body, userId: string, service: Db) {
   const run = await ownRun(body.runId, userId, service);
   if (!run) return json({ error: 'Not found' }, 404);
-  const { error } = await service.from('tracking_check_runs').update({ share_token: null, share_expires_at: null }).eq('id', run.id);
+  const { error } = await service.from('tracking_check_runs').update({ share_token_hash: null, share_expires_at: null }).eq('id', run.id);
   if (error) throw error;
   return json({ ok: true });
 }

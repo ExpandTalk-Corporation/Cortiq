@@ -53,10 +53,13 @@ function TrackingCheckRunBody() {
       toast.error(`Could not create the Excel file: ${(e as Error).message}`);
     }
   };
+  // Only the token's hash is stored, so an existing link cannot be copied again: a new link
+  // replaces it (the old one stops working) and is copied once.
+  const shareActive = !!r.share_expires_at && Date.parse(r.share_expires_at) > Date.now();
   const copyShare = async () => {
-    const token = r.share_token ?? (await share.mutateAsync(30)).token;
+    const { token } = await share.mutateAsync(30);
     await navigator.clipboard.writeText(shareUrl(token));
-    toast.success('Share link copied');
+    toast.success(shareActive ? 'New share link copied. The previous link no longer works.' : 'Share link copied');
   };
 
   return (
@@ -87,10 +90,10 @@ function TrackingCheckRunBody() {
           actions={<>
             <Button variant="outline" onClick={downloadCsv}><Download className="mr-2 h-4 w-4" aria-hidden />Export CSV</Button>
             <Button variant="outline" onClick={downloadXlsx}><FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />Export Excel</Button>
-            <Button variant="outline" onClick={copyShare} disabled={share.isPending}><Link2 className="mr-2 h-4 w-4" aria-hidden />{r.share_token ? 'Copy share link' : 'Create share link'}</Button>
-            {r.share_token && (
+            <Button variant="outline" onClick={copyShare} disabled={share.isPending}><Link2 className="mr-2 h-4 w-4" aria-hidden />{shareActive ? 'Replace share link' : 'Create share link'}</Button>
+            {shareActive && (
               <>
-                {r.share_expires_at && <span className="self-center text-sm text-muted-foreground">Expires {new Date(r.share_expires_at).toLocaleDateString()}</span>}
+                <span className="self-center text-sm text-muted-foreground">Share link active until {new Date(r.share_expires_at!).toLocaleDateString()}</span>
                 <Button variant="ghost" onClick={() => revoke.mutate()}><Unlink className="mr-2 h-4 w-4" aria-hidden />Revoke link</Button>
               </>
             )}

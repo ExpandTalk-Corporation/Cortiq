@@ -2396,7 +2396,7 @@ export type Database = {
           ip_anon: string | null
           referrer: string | null
           site_id: string
-          token: string
+          token_hash: string | null
           ua_category: string | null
         }
         ComputedFields: never
@@ -2408,7 +2408,7 @@ export type Database = {
           ip_anon?: string | null
           referrer?: string | null
           site_id: string
-          token: string
+          token_hash?: string | null
           ua_category?: string | null
         }
         Update: {
@@ -2419,7 +2419,7 @@ export type Database = {
           ip_anon?: string | null
           referrer?: string | null
           site_id?: string
-          token?: string
+          token_hash?: string | null
           ua_category?: string | null
         }
         Relationships: [
@@ -2776,7 +2776,7 @@ export type Database = {
       companies: {
         Row: {
           ai_monthly_cost_cap: number | null
-          api_key: string
+          api_key_hash: string | null
           consent_settings: Json | null
           created_at: string
           id: string
@@ -2787,7 +2787,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ai_monthly_cost_cap?: number | null
-          api_key?: string
+          api_key_hash?: string | null
           consent_settings?: Json | null
           created_at?: string
           id?: string
@@ -2797,7 +2797,7 @@ export type Database = {
         }
         Update: {
           ai_monthly_cost_cap?: number | null
-          api_key?: string
+          api_key_hash?: string | null
           consent_settings?: Json | null
           created_at?: string
           id?: string
@@ -2941,14 +2941,12 @@ export type Database = {
           company_id: string
           created_at: string
           created_by: string | null
-          credentials: NonNullable<Json>
           error_message: string | null
           id: string
           integration_type: string
           last_synced_at: string | null
-          oauth_access_token: string | null
-          oauth_refresh_token: string | null
           oauth_scopes: string[] | null
+          secrets_sealed: string | null
           status: string
           token_expires_at: string | null
           updated_at: string
@@ -2959,14 +2957,12 @@ export type Database = {
           company_id: string
           created_at?: string
           created_by?: string | null
-          credentials?: NonNullable<Json>
           error_message?: string | null
           id?: string
           integration_type: string
           last_synced_at?: string | null
-          oauth_access_token?: string | null
-          oauth_refresh_token?: string | null
           oauth_scopes?: string[] | null
+          secrets_sealed?: string | null
           status?: string
           token_expires_at?: string | null
           updated_at?: string
@@ -2976,14 +2972,12 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string | null
-          credentials?: NonNullable<Json>
           error_message?: string | null
           id?: string
           integration_type?: string
           last_synced_at?: string | null
-          oauth_access_token?: string | null
-          oauth_refresh_token?: string | null
           oauth_scopes?: string[] | null
+          secrets_sealed?: string | null
           status?: string
           token_expires_at?: string | null
           updated_at?: string
@@ -3002,7 +2996,8 @@ export type Database = {
         Row: {
           ai_model: string | null
           ai_provider: string
-          anthropic_api_key: string | null
+          anthropic_api_key_last4: string | null
+          anthropic_api_key_sealed: string | null
           company_id: string
           updated_at: string
         }
@@ -3010,14 +3005,16 @@ export type Database = {
         Insert: {
           ai_model?: string | null
           ai_provider?: string
-          anthropic_api_key?: string | null
+          anthropic_api_key_last4?: string | null
+          anthropic_api_key_sealed?: string | null
           company_id: string
           updated_at?: string
         }
         Update: {
           ai_model?: string | null
           ai_provider?: string
-          anthropic_api_key?: string | null
+          anthropic_api_key_last4?: string | null
+          anthropic_api_key_sealed?: string | null
           company_id?: string
           updated_at?: string
         }
@@ -4783,6 +4780,37 @@ export type Database = {
           },
         ]
       }
+      ga_property_changes: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          changed_role: string
+          id: number
+          new_property_id: string | null
+          old_property_id: string | null
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          changed_role: string
+          id?: never
+          new_property_id?: string | null
+          old_property_id?: string | null
+          site_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          changed_role?: string
+          id?: never
+          new_property_id?: string | null
+          old_property_id?: string | null
+          site_id?: string
+        }
+        Relationships: []
+      }
       gdpr_settings: {
         Row: {
           anonymize_ip: boolean
@@ -5999,6 +6027,94 @@ export type Database = {
         }
         Relationships: []
       }
+      mcp_rate_buckets: {
+        Row: {
+          api_key_id: string
+          used: number
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_id: string
+          used: number
+          window_start: string
+        }
+        Update: {
+          api_key_id?: string
+          used?: number
+          window_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mcp_rate_buckets_api_key_id_fkey"
+            columns: ["api_key_id"]
+            isOneToOne: false
+            referencedRelation: "api_keys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mcp_tool_calls: {
+        Row: {
+          api_key_id: string | null
+          bytes_returned: number | null
+          cost_units: number
+          created_at: string
+          duration_ms: number | null
+          id: number
+          outcome: string
+          permission: string | null
+          rate_window: string | null
+          rows_returned: number | null
+          site_id: string
+          tool: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_id?: string | null
+          bytes_returned?: number | null
+          cost_units?: number
+          created_at?: string
+          duration_ms?: number | null
+          id?: never
+          outcome: string
+          permission?: string | null
+          rate_window?: string | null
+          rows_returned?: number | null
+          site_id: string
+          tool: string
+        }
+        Update: {
+          api_key_id?: string | null
+          bytes_returned?: number | null
+          cost_units?: number
+          created_at?: string
+          duration_ms?: number | null
+          id?: never
+          outcome?: string
+          permission?: string | null
+          rate_window?: string | null
+          rows_returned?: number | null
+          site_id?: string
+          tool?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mcp_tool_calls_api_key_id_fkey"
+            columns: ["api_key_id"]
+            isOneToOne: false
+            referencedRelation: "api_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mcp_tool_calls_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mineral_watchlists: {
         Row: {
           created_at: string | null
@@ -7159,7 +7275,6 @@ export type Database = {
           google_ads_customer_id: string | null
           google_ads_enabled: boolean | null
           id: string
-          meta_access_token: string | null
           meta_enabled: boolean | null
           meta_pixel_id: string | null
           require_marketing_consent: boolean | null
@@ -7173,7 +7288,6 @@ export type Database = {
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
           id?: string
-          meta_access_token?: string | null
           meta_enabled?: boolean | null
           meta_pixel_id?: string | null
           require_marketing_consent?: boolean | null
@@ -7186,7 +7300,6 @@ export type Database = {
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
           id?: string
-          meta_access_token?: string | null
           meta_enabled?: boolean | null
           meta_pixel_id?: string | null
           require_marketing_consent?: boolean | null
@@ -7932,7 +8045,6 @@ export type Database = {
       }
       site_google_credentials: {
         Row: {
-          access_token: string | null
           brand_keywords: string | null
           created_at: string | null
           id: string
@@ -7940,13 +8052,12 @@ export type Database = {
           last_sync_at: string | null
           last_token_refresh_at: string | null
           property_url: string
-          refresh_token: string
+          refresh_token_sealed: string
           site_id: string
           token_expires_at: string | null
         }
         ComputedFields: never
         Insert: {
-          access_token?: string | null
           brand_keywords?: string | null
           created_at?: string | null
           id?: string
@@ -7954,12 +8065,11 @@ export type Database = {
           last_sync_at?: string | null
           last_token_refresh_at?: string | null
           property_url: string
-          refresh_token: string
+          refresh_token_sealed: string
           site_id: string
           token_expires_at?: string | null
         }
         Update: {
-          access_token?: string | null
           brand_keywords?: string | null
           created_at?: string | null
           id?: string
@@ -7967,7 +8077,7 @@ export type Database = {
           last_sync_at?: string | null
           last_token_refresh_at?: string | null
           property_url?: string
-          refresh_token?: string
+          refresh_token_sealed?: string
           site_id?: string
           token_expires_at?: string | null
         }
@@ -7984,7 +8094,6 @@ export type Database = {
       site_integrations: {
         Row: {
           created_at: string
-          encrypted_credentials: string
           id: string
           integration_type: string
           is_active: boolean | null
@@ -7994,7 +8103,6 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
-          encrypted_credentials: string
           id?: string
           integration_type: string
           is_active?: boolean | null
@@ -8003,7 +8111,6 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          encrypted_credentials?: string
           id?: string
           integration_type?: string
           is_active?: boolean | null
@@ -8131,6 +8238,36 @@ export type Database = {
           },
         ]
       }
+      site_secrets: {
+        Row: {
+          bing_api_key_sealed: string | null
+          hubspot_webhook_secret_sealed: string | null
+          site_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bing_api_key_sealed?: string | null
+          hubspot_webhook_secret_sealed?: string | null
+          site_id: string
+          updated_at?: string
+        }
+        Update: {
+          bing_api_key_sealed?: string | null
+          hubspot_webhook_secret_sealed?: string | null
+          site_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_secrets_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: true
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       site_uptime: {
         Row: {
           checked_at: string
@@ -8205,7 +8342,6 @@ export type Database = {
           gcm_container_id: string | null
           gcm_enabled: boolean | null
           gcm_measurement_id: string | null
-          google_ads_access_token: string | null
           google_ads_conversion_id: string | null
           google_ads_customer_id: string | null
           google_ads_enabled: boolean | null
@@ -8218,7 +8354,6 @@ export type Database = {
           hubspot_hub_id: string | null
           hubspot_lead_webhook_enabled: boolean | null
           hubspot_quality_property: string | null
-          hubspot_webhook_secret: string | null
           id: string
           ip_exclusion_enabled: boolean | null
           is_active: boolean
@@ -8287,7 +8422,6 @@ export type Database = {
           gcm_container_id?: string | null
           gcm_enabled?: boolean | null
           gcm_measurement_id?: string | null
-          google_ads_access_token?: string | null
           google_ads_conversion_id?: string | null
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
@@ -8300,7 +8434,6 @@ export type Database = {
           hubspot_hub_id?: string | null
           hubspot_lead_webhook_enabled?: boolean | null
           hubspot_quality_property?: string | null
-          hubspot_webhook_secret?: string | null
           id?: string
           ip_exclusion_enabled?: boolean | null
           is_active?: boolean
@@ -8368,7 +8501,6 @@ export type Database = {
           gcm_container_id?: string | null
           gcm_enabled?: boolean | null
           gcm_measurement_id?: string | null
-          google_ads_access_token?: string | null
           google_ads_conversion_id?: string | null
           google_ads_customer_id?: string | null
           google_ads_enabled?: boolean | null
@@ -8381,7 +8513,6 @@ export type Database = {
           hubspot_hub_id?: string | null
           hubspot_lead_webhook_enabled?: boolean | null
           hubspot_quality_property?: string | null
-          hubspot_webhook_secret?: string | null
           id?: string
           ip_exclusion_enabled?: boolean | null
           is_active?: boolean
@@ -9042,7 +9173,7 @@ export type Database = {
           requires_auth: boolean
           schedule_id: string | null
           share_expires_at: string | null
-          share_token: string | null
+          share_token_hash: string | null
           status: string
           summary: Json | null
           target_url: string
@@ -9065,7 +9196,7 @@ export type Database = {
           requires_auth?: boolean
           schedule_id?: string | null
           share_expires_at?: string | null
-          share_token?: string | null
+          share_token_hash?: string | null
           status?: string
           summary?: Json | null
           target_url: string
@@ -9087,7 +9218,7 @@ export type Database = {
           requires_auth?: boolean
           schedule_id?: string | null
           share_expires_at?: string | null
-          share_token?: string | null
+          share_token_hash?: string | null
           status?: string
           summary?: Json | null
           target_url?: string
@@ -11072,6 +11203,10 @@ export type Database = {
           marketing_accepted: number
         }[]
       }
+      consume_rate_limit: {
+        Args: { p_api_key_id: string; p_cost: number; p_limit: number }
+        Returns: boolean
+      }
       conversion_alert_stats: {
         Args: { p_now?: string }
         Returns: {
@@ -11096,6 +11231,45 @@ export type Database = {
           purpose: string
           refused: number
         }[]
+      }
+      create_api_key: {
+        Args: {
+          p_expires_at: string
+          p_key_hash: string
+          p_key_prefix: string
+          p_name: string
+          p_site_id: string
+        }
+        Returns: {
+          created_at: string
+          expires_at: string
+          id: string
+          is_active: boolean
+          key_prefix: string
+          name: string
+          permissions: string[]
+          rate_limit: number
+          site_id: string
+        }[]
+      }
+      create_organization: {
+        Args: { p_name: string; p_slug: string }
+        Returns: {
+          billing_email: string | null
+          created_at: string | null
+          id: string
+          logo_url: string | null
+          name: string
+          plan: string | null
+          slug: string
+          updated_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "organizations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       generate_geoheatmap_density: {
         Args: { p_date: string; p_site_id: string }
@@ -11459,6 +11633,17 @@ export type Database = {
           uploaded: number
         }[]
       }
+      get_mcp_recent_calls: {
+        Args: { p_limit?: number; p_site_id: string }
+        Returns: {
+          created_at: string
+          duration_ms: number
+          key_prefix: string
+          outcome: string
+          rows_returned: number
+          tool: string
+        }[]
+      }
       get_measurement_health: {
         Args: { p_now?: string; p_site_id: string }
         Returns: Json
@@ -11786,6 +11971,7 @@ export type Database = {
       is_reported_channel: { Args: { p: string }; Returns: boolean }
       is_social_medium: { Args: { p_medium: string }; Returns: boolean }
       is_valid_reported_channel_map: { Args: { p: Json }; Returns: boolean }
+      issue_company_api_key: { Args: { p_company_id: string }; Returns: string }
       jurisdiction_decisions_retention: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -11863,6 +12049,7 @@ export type Database = {
           segment_name: string
         }[]
       }
+      mcp_retention: { Args: Record<PropertyKey, never>; Returns: number }
       measurement_coverage_v0: {
         Args: { p_from: string; p_to: string }
         Returns: {
@@ -11886,6 +12073,10 @@ export type Database = {
           p_utm_source: string
         }
         Returns: string
+      }
+      org_role_rank: {
+        Args: { r: Database["public"]["Enums"]["org_role"] }
+        Returns: number
       }
       path_like_prefix: { Args: { p_path: string }; Returns: string }
       pipeline_activity: {
@@ -12009,6 +12200,10 @@ export type Database = {
       }
       run_canary_retention: { Args: Record<PropertyKey, never>; Returns: Json }
       run_data_retention: { Args: Record<PropertyKey, never>; Returns: Json }
+      run_gdpr_log_retention: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       save_site_legal_profile: {
         Args: {
           p_answers: Json
@@ -12182,6 +12377,7 @@ export type Database = {
         Returns: {
           api_key_id: string
           company_id: string
+          expires_at: string
           permissions: string[]
           rate_limit: number
           site_id: string
@@ -12196,6 +12392,7 @@ export type Database = {
         Returns: boolean
       }
       validate_email: { Args: { email_input: string }; Returns: boolean }
+      waitlist_retention: { Args: Record<PropertyKey, never>; Returns: number }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

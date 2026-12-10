@@ -23,7 +23,7 @@ test('companies.consent_settings default says 365 days', () => {
 });
 
 test('no 730-day retention default in edge functions or dashboard code', () => {
-  for (const f of ['supabase/functions/data-retention/index.ts', 'src/hooks/useGDPR.tsx', 'src/components/gdpr/GDPRSettings.tsx']) {
+  for (const f of ['src/hooks/useGDPR.tsx', 'src/components/gdpr/GDPRSettings.tsx']) {
     // 730 is a valid choice in the settings menu ("2 years"); only a 730 default is wrong.
     assert.doesNotMatch(readFileSync(f, 'utf8'), /default 730|\|\| 730|data_retention_days: 730/, f);
   }

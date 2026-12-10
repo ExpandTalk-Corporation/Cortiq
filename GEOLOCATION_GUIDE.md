@@ -1,5 +1,9 @@
 # Advanced Geolocation with Map - Implementation Guide
 
+> **Removed 2026-12-04:** the `geolocation-lookup` Edge Function and every `/geolocation-lookup/*` endpoint
+> below no longer exist (nothing called them). The Geolocation tab reads country data through the
+> `get_geo_breakdown` RPC. The endpoint, deploy and client-code sections are kept as history only.
+
 ## Overview
 
 Task #17 implements advanced geolocation analytics with interactive map visualization for CortIQ. This feature provides geographic analysis of your visitors with drill-down capabilities from country → region → city level.

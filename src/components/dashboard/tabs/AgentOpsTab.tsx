@@ -367,15 +367,9 @@ export function AgentOpsTab({ companyId, dateRange }: AgentOpsTabProps) {
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const { data: agents, isLoading } = useAgentOverview(companyId, dateRange?.from, dateRange?.to);
 
-  // Fetch endpoint + api key for setup guide
-  const [apiKey, setApiKey] = useState<string>('your_api_key');
+  // The account key is stored only as a hash, so the setup guide shows a placeholder.
+  const apiKey = 'your_account_key';
   const endpoint = `${import.meta.env.VITE_SUPABASE_URL ?? ''}/functions/v1/agent-telemetry`;
-
-  React.useEffect(() => {
-    if (!companyId) return;
-    supabase.from('companies').select('api_key').eq('id', companyId).single()
-      .then(({ data }) => { if (data?.api_key) setApiKey(data.api_key); });
-  }, [companyId]);
 
   if (isLoading) {
     return (
