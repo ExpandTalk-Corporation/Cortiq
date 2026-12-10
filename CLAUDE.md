@@ -408,7 +408,7 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
   `seal-legacy.ts` (lazy seal on first read; `tests/foundation/sealed-secrets.test.mjs`). The one-off
   `seal-legacy-secrets` function (service-role bearer) sweeps the rest; then
   `supabase/migrations-after-sealing/20261231900001_drop_plaintext_secrets.sql` drops them (it refuses while plaintext remains). Rename the after-sealing files with `node scripts/next-migration.mjs` when you move them into `migrations/`.
-- Second round (`20261231000009`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
+- Second round (`20261231200009`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
   `bing-webmaster-data` function (status/connect/data/disconnect, owner check) touches it — the browser never sees it;
   `site_integrations` is service role only. `company_integrations` secrets are one sealed JSON in `secrets_sealed`
   (authenticated reads non-secret columns only). `remarketing_settings.meta_access_token` is dropped.

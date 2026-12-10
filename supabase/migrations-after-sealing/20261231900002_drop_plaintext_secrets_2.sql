@@ -1,4 +1,4 @@
--- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261231000009).
+-- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261231200009).
 --
 -- Lives outside supabase/migrations on purpose, so `db push` does not apply it early. Apply it
 -- only when:
@@ -10,7 +10,7 @@
 -- drop anything while a secret would be lost.
 
 -- Share and canary tokens are hashed in SQL; hash anything written by old function versions
--- between 20261231000009 and the deploy.
+-- between 20261231200009 and the deploy.
 UPDATE public.tracking_check_runs
    SET share_token_hash = encode(sha256(convert_to(share_token, 'UTF8')), 'hex')
  WHERE share_token IS NOT NULL AND share_token_hash IS NULL;

@@ -1,7 +1,7 @@
 // tests/foundation/hashed-tokens.test.mjs
 // Tokens that are only compared (Tracking Check share links, canary tokens) are stored as their
 // SHA-256 hex; credentials in agent-telemetry span attributes are replaced by 'sha256:' + hex.
-// The JS hash must equal the SQL backfill, and migration 20261231000009 + the after-sealing drop
+// The JS hash must equal the SQL backfill, and migration 20261231200009 + the after-sealing drop
 // 20261231900002 must keep every link working while removing the plaintext.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ test('redactAttributes hashes sensitive values (nested too) and keeps everything
   assert.deepEqual(await redactAttributes({ secret: { a: 1 } }), { secret: `sha256:${sha(JSON.stringify({ a: 1 }))}` });
 });
 
-test('PostgreSQL: 20261231000009 hashes, seals-to-be and redacts; the drop refuses until plaintext is gone', async () => {
+test('PostgreSQL: 20261231200009 hashes, seals-to-be and redacts; the drop refuses until plaintext is gone', async () => {
   const db = new PGlite();
   try {
     await db.exec(`
@@ -83,7 +83,7 @@ test('PostgreSQL: 20261231000009 hashes, seals-to-be and redacts; the drop refus
         ('{"http.request.header.authorization":"Bearer x","gen_ai.usage.input_tokens":5,"llm.token_count.total":7,"apiKey":"k"}', '{"service.name":"s"}'),
         ('[]', '{"api_key":"untouched-not-object-row"}');
     `);
-    await db.exec(read('supabase/migrations/20261231000009_sealed_secrets_2.sql'));
+    await db.exec(read('supabase/migrations/20261231200009_sealed_secrets_2.sql'));
 
     const share = await db.query(`SELECT share_token_hash FROM tracking_check_runs WHERE share_token = 'share-tok'`);
     assert.equal(share.rows[0].share_token_hash, sha('share-tok'), 'SQL backfill equals tokenHash()');
