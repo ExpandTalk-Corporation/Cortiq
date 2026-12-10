@@ -14,10 +14,12 @@
 
 -- 1. Search Console: sealed refresh token. Access tokens are no longer stored.
 ALTER TABLE public.site_google_credentials ADD COLUMN IF NOT EXISTS refresh_token_sealed text;
+ALTER TABLE public.site_google_credentials DROP CONSTRAINT IF EXISTS site_google_credentials_refresh_token_sealed_format;
 ALTER TABLE public.site_google_credentials
   ADD CONSTRAINT site_google_credentials_refresh_token_sealed_format
   CHECK (refresh_token_sealed IS NULL OR refresh_token_sealed LIKE 'v1:%');
 ALTER TABLE public.site_google_credentials ALTER COLUMN refresh_token DROP NOT NULL;
+ALTER TABLE public.site_google_credentials DROP CONSTRAINT IF EXISTS site_google_credentials_has_refresh_token;
 ALTER TABLE public.site_google_credentials
   ADD CONSTRAINT site_google_credentials_has_refresh_token
   CHECK (refresh_token IS NOT NULL OR refresh_token_sealed IS NOT NULL);
@@ -38,6 +40,7 @@ COMMENT ON TABLE public.site_secrets IS
 
 -- 3. Anthropic BYOK key: sealed, plus the last four characters for the status hint.
 ALTER TABLE public.company_secrets ADD COLUMN IF NOT EXISTS anthropic_api_key_sealed text;
+ALTER TABLE public.company_secrets DROP CONSTRAINT IF EXISTS company_secrets_anthropic_api_key_sealed_format;
 ALTER TABLE public.company_secrets
   ADD CONSTRAINT company_secrets_anthropic_api_key_sealed_format
   CHECK (anthropic_api_key_sealed IS NULL OR anthropic_api_key_sealed LIKE 'v1:%');
