@@ -7,6 +7,10 @@ import {
 } from '../../supabase/functions/_shared/geo/citability-review.ts';
 import { URL_REMOVED } from '../../supabase/functions/_shared/grounding.ts';
 import { loadHandler } from './ts-handler.mjs';
+import { sealSecret } from '../../supabase/functions/_shared/sealed-secret.ts';
+
+const sealKey = Buffer.alloc(32, 7).toString('base64');
+const sealedKey = await sealSecret('byok', 'anthropic-api-key', sealKey);
 
 const page = {
   url: 'https://example.se/guide', title: 'Top 10 tools 2026', h1s: ['Top 10 tools 2026'], h2s: ['Step 1'],
@@ -42,7 +46,7 @@ function endpoint({ budget = { data: true, error: null }, replies = ['A clear pa
       select() { return q; }, eq() { return q; },
       maybeSingle: async () => {
         if (table === 'sites') return { data: { id: siteId, url: 'https://example.se', company_id: 'u1' }, error: null };
-        if (table === 'company_secrets') return { data: { anthropic_api_key: 'byok', ai_model: 'claude-x' }, error: null };
+        if (table === 'company_secrets') return { data: { anthropic_api_key_sealed: sealedKey, anthropic_api_key_last4: null, ai_model: 'claude-x' }, error: null };
         return { data: null, error: null };
       },
       insert(row) { calls.inserts.push({ table, row }); return q; },
@@ -61,7 +65,7 @@ function endpoint({ budget = { data: true, error: null }, replies = ['A clear pa
   const userClient = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } };
   const page = (body, status = 200, type = 'text/html') => ({ status, body, headers: new Headers({ 'content-type': type }) });
   const handler = loadHandler(new URL('../../supabase/functions/geo-analyze/index.ts', import.meta.url), {
-    env: { SUPABASE_URL: 'https://x.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon' },
+    env: { SUPABASE_URL: 'https://x.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon', SECRETS_SEAL_KEY: sealKey },
     fetch: async () => {
       calls.anthropic++;
       if (aiStatus !== 200) return new Response('{}', { status: aiStatus });

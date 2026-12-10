@@ -16,7 +16,7 @@ export function loadHandler(fileUrl, { env = {}, fetch, mocks = {}, globals = {}
   const base = {
     Request, Response, URL, URLSearchParams, Headers, TextEncoder, TextDecoder, AbortController, AbortSignal,
     setTimeout, clearTimeout, Date, JSON, Math, Number, String, Array, Object, Set, Map, Promise, Error, RegExp,
-    crypto: globalThis.crypto,
+    crypto: globalThis.crypto, atob, btoa,
     console: { log() {}, warn() {}, error() {}, info() {} },
     Deno: { env: { get: (k) => env[k] }, serve: (fn) => { handler = fn; } },
     fetch,

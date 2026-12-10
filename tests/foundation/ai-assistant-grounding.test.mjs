@@ -6,6 +6,10 @@ import {
   sanitizeHistory, groundAnswer, windowDaySpans, UNTRUSTED_REPLY_PREFIX, UNVERIFIED_MARK, URL_REMOVED,
 } from '../../supabase/functions/_shared/grounding.ts';
 import { loadHandler } from './ts-handler.mjs';
+import { sealSecret } from '../../supabase/functions/_shared/sealed-secret.ts';
+
+const sealKey = Buffer.alloc(32, 7).toString('base64');
+const sealedKey = await sealSecret('byok', 'anthropic-api-key', sealKey);
 
 test('sanitizeHistory keeps text turns only, labels assistant turns and starts with a user turn', () => {
   const out = sanitizeHistory([
@@ -71,7 +75,7 @@ function endpoint({ budget = { data: true, error: null }, replies } = {}) {
       select() { return q; }, eq() { return q; }, gte() { return q; }, lt() { return q; }, order() { return q; }, limit() { return q; },
       maybeSingle: async () => {
         if (table === 'sites') return { data: { id: siteId, url: 'https://example.se', company_id: 'u1' }, error: null };
-        if (table === 'company_secrets') return { data: { anthropic_api_key: 'byok', ai_model: null }, error: null };
+        if (table === 'company_secrets') return { data: { anthropic_api_key_sealed: sealedKey, anthropic_api_key_last4: null, ai_model: null }, error: null };
         return { data: null, error: null };
       },
       then: (resolve) => resolve({ data: rows(table), count: table === 'page_views' ? 6 : null, error: null }),
@@ -89,7 +93,7 @@ function endpoint({ budget = { data: true, error: null }, replies } = {}) {
   };
   const userClient = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, from: query };
   const handler = loadHandler(new URL('../../supabase/functions/ai-assistant/index.ts', import.meta.url), {
-    env: { SUPABASE_URL: 'https://x.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon' },
+    env: { SUPABASE_URL: 'https://x.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon', SECRETS_SEAL_KEY: sealKey },
     fetch: async (_url, init) => {
       calls.anthropic.push(JSON.parse(init.body));
       const next = queue.shift() ?? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }] };
