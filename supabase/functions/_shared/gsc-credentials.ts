@@ -4,7 +4,7 @@
 // purpose 'gsc-refresh-token'). Access tokens are not stored at all: gsc-sync mints one per run
 // from the refresh token and keeps it in memory.
 //
-// Lazy migration: rows written before 20261231000004 still hold the plaintext refresh_token (and
+// Lazy migration: rows written before 20261231200004 still hold the plaintext refresh_token (and
 // an access_token). This is the only module that reads or writes those legacy columns. Reading a
 // legacy row seals the token, writes it back and nulls both plaintext columns. The legacy reads
 // tolerate the columns being gone, so this module keeps working after the final drop migration.

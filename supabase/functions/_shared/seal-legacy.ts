@@ -1,4 +1,4 @@
-// One-off sweep that seals or clears every plaintext secret left from before 20261231000004.
+// One-off sweep that seals or clears every plaintext secret left from before 20261231200004.
 //
 // The Edge Functions already seal a legacy value the first time they read it; this sweep handles
 // rows nobody has read since (an idle GSC connection, a HubSpot site without traffic, an unused

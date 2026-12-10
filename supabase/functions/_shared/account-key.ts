@@ -3,7 +3,7 @@
 // link-click-counter) and OTLP spans (agent-telemetry). Older WordPress installs and snippets
 // still send it, so it keeps working, but the database stores only its SHA-256 hash
 // (lower-case hex of the UTF-8 bytes, the same format as api_keys.key_hash). Migration
-// 20261231000003 backfills the hash; lookups never touch the plaintext column.
+// 20261231200003 backfills the hash; lookups never touch the plaintext column.
 
 export async function accountKeyHash(key: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));

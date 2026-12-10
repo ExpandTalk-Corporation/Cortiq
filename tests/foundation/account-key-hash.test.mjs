@@ -42,7 +42,7 @@ test('PostgreSQL: backfill + trigger match the JS hash; issue_company_api_key st
         api_key text UNIQUE NOT NULL DEFAULT md5(random()::text), is_active boolean DEFAULT true);
       INSERT INTO public.companies (id, name, api_key) VALUES ('11111111-1111-4111-8111-111111111111', 'A', 'legacy+key/åäö==');
     `);
-    await db.exec(read('supabase/migrations/20261231000003_company_api_key_hash.sql'));
+    await db.exec(read('supabase/migrations/20261231200003_company_api_key_hash.sql'));
 
     const backfilled = await db.query(`SELECT api_key_hash FROM companies WHERE name = 'A'`);
     assert.equal(backfilled.rows[0].api_key_hash, await accountKeyHash('legacy+key/åäö=='));

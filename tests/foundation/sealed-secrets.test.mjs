@@ -267,8 +267,8 @@ test('PostgreSQL: sealed columns are service-only and the drop migration refuses
       INSERT INTO public.site_google_credentials (refresh_token, access_token) VALUES ('rt', 'at');
       INSERT INTO public.company_secrets (company_id, anthropic_api_key) VALUES (gen_random_uuid(), 'sk-ant-xyz1');
     `);
-    await db.exec(read('supabase/migrations/20261231000003_company_api_key_hash.sql'));
-    await db.exec(read('supabase/migrations/20261231000004_sealed_secret_columns.sql'));
+    await db.exec(read('supabase/migrations/20261231200003_company_api_key_hash.sql'));
+    await db.exec(read('supabase/migrations/20261231200004_sealed_secret_columns.sql'));
 
     const priv = await db.query(`SELECT
       has_column_privilege('authenticated', 'public.site_google_credentials', 'refresh_token_sealed', 'SELECT') AS gsc,

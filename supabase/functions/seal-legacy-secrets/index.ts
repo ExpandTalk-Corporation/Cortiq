@@ -1,4 +1,4 @@
-// One-off: seal or clear plaintext secrets left from before 20261231000004 (see
+// One-off: seal or clear plaintext secrets left from before 20261231200004 (see
 // _shared/seal-legacy.ts). Service role only; returns counts, never a secret.
 //
 //   curl -X POST -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
