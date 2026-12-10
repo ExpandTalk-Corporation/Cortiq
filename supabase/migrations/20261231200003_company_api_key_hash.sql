@@ -17,6 +17,7 @@ UPDATE public.companies
    SET api_key_hash = encode(sha256(convert_to(api_key, 'UTF8')), 'hex')
  WHERE api_key IS NOT NULL;
 
+ALTER TABLE public.companies DROP CONSTRAINT IF EXISTS companies_api_key_hash_format;
 ALTER TABLE public.companies
   ADD CONSTRAINT companies_api_key_hash_format CHECK (api_key_hash IS NULL OR api_key_hash ~ '^[0-9a-f]{64}$');
 CREATE UNIQUE INDEX IF NOT EXISTS companies_api_key_hash_key ON public.companies (api_key_hash);

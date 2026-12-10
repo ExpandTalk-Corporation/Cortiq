@@ -60,6 +60,7 @@ All Edge Functions live in `supabase/functions/`. They use `Deno.env.get()` for 
 
 ### Database
 All tables have Row Level Security enabled. Company isolation is enforced at the DB level — never rely solely on application-layer filtering. Use `site_id` and `company_id` consistently.
+New migration versions come from `node scripts/next-migration.mjs [name]` (today UTC, after the latest) — never "latest + 1 day"; `tests/foundation/migration-dates.test.mjs` rejects invalid or duplicate versions and, from 2027, future-dated ones (the applied chain up to 2026-12-31 is never renamed).
 
 ### Environment variables
 Frontend vars are prefixed `VITE_`. Only the anon/publishable key goes in the browser — the service role key is Edge Function only.

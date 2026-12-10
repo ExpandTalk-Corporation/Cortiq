@@ -12,6 +12,7 @@ import { BOT_CLASSES, VISITOR_TYPES, botCatalog } from '../supabase/functions/_s
 import { integrations } from '../src/ontology/integrations.ts';
 import { PURPOSES } from '../supabase/functions/_shared/jurisdiction/types.ts';
 import { METHODS } from '../supabase/functions/_shared/jurisdiction/methods.ts';
+import { nextMigrationPrefix } from './next-migration.mjs';
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../supabase/migrations/', import.meta.url));
 const SYNC_SUFFIX = '_ontology_sync.sql';
@@ -98,13 +99,8 @@ export function latestSyncMigration(dir = MIGRATIONS_DIR) {
   return file ? { file, sql: normalise(readFileSync(join(dir, file), 'utf8')) } : null;
 }
 
-/** Next migration prefix: after the latest migration and not before today. */
-export function nextMigrationPrefix(dir = MIGRATIONS_DIR, today = new Date()) {
-  const latest = readdirSync(dir).map((f) => f.match(/^(\d{14})_/)?.[1]).filter(Boolean).sort().at(-1);
-  const day = BigInt(`${today.toISOString().slice(0, 10).replace(/-/g, '')}000001`);
-  const after = latest ? BigInt(latest) + 1n : 0n;
-  return String(after > day ? after : day);
-}
+// Next migration prefix (today, strictly after the latest): shared with scripts/next-migration.mjs.
+export { nextMigrationPrefix };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const sql = renderOntologySql();
