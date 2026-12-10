@@ -55,7 +55,8 @@ export function NotificationChannelsConfig({ selectedSite }: Props) {
         .eq('site_id', selectedSite.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data as Channel[];
+      // config is jsonb; this component only writes { bot_token, chat_id } to it.
+      return data as unknown as Channel[];
     },
   });
 
@@ -63,7 +64,7 @@ export function NotificationChannelsConfig({ selectedSite }: Props) {
 
   const addChannel = useMutation({
     mutationFn: async () => {
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from('notification_channels')
         .insert({
           site_id: selectedSite.id,
@@ -86,7 +87,7 @@ export function NotificationChannelsConfig({ selectedSite }: Props) {
 
   const deleteChannel = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from('notification_channels')
         .delete()
         .eq('id', id);

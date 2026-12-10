@@ -26,7 +26,7 @@ export function useGSCAIData(siteId: string | null, range: { from: string; to: s
     enabled: !!siteId,
     queryFn: async (): Promise<GSCAIDataResult> => {
       // gsc_ai_data is not in the generated Supabase types yet.
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from('gsc_ai_data')
         .select('search_type, dimension, value, impressions, period_end')
         .eq('site_id', siteId!)

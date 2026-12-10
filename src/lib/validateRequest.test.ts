@@ -33,7 +33,7 @@ describe('validateRequest', () => {
     const result = validateRequest(testSchema, data);
 
     expect(result.success).toBe(false);
-    if (!result.success) {
+    if (result.success === false) {
       expect(result.error.code).toBe('VALIDATION_ERROR');
       expect(result.error.details.length).toBeGreaterThan(0);
     }
@@ -44,7 +44,7 @@ describe('validateRequest', () => {
     const result = validateRequest(testSchema, data as any);
 
     expect(result.success).toBe(false);
-    if (!result.success) {
+    if (result.success === false) {
       expect(result.error.details.length).toBeGreaterThan(0);
     }
   });

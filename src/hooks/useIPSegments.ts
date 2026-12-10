@@ -36,7 +36,8 @@ export function useIPSegments(companyId: string) {
         .eq('company_id', companyId)
         .order('created_at', { ascending: true });
       if (error) throw error;
-      return data ?? [];
+      // category is text in the generated types; ip_segments_category_check limits it to IPSegment['category'].
+      return (data ?? []) as IPSegment[];
     },
     enabled: !!companyId,
   });

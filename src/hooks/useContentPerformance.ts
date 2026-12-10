@@ -18,7 +18,7 @@ export function useContentPerformance(siteId: string) {
     queryKey: ['content-performance', siteId, filters.from, filters.to],
     enabled: !!siteId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('get_content_performance', {
+      const { data, error } = await supabase.rpc('get_content_performance', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to,
       });
       if (error) throw error;

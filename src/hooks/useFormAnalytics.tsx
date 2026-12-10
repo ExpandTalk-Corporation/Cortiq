@@ -204,12 +204,14 @@ export function useFormStats(siteId: string) {
   return useQuery({
     queryKey: ['form-stats', siteId, p_from, p_to, p_path, p_segment],
     queryFn: async (): Promise<FormStats> => {
-      // Newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_form_stats', {
+      const { data, error } = await supabase.rpc('get_form_stats', {
         p_site_id: siteId, p_from, p_to, p_path, p_segment,
       });
       if (error) throw error;
-      const r = data ?? {};
+      // jsonb RPC: the shape is defined by get_form_stats.
+      type FormStatsRpc = Partial<Record<'total_starts' | 'total_completions' | 'total_abandons' | 'avg_completion_time', number>>
+        & { forms?: any[] };
+      const r = (data as unknown as FormStatsRpc | null) ?? {};
       const totalStarts = Number(r.total_starts ?? 0);
       const totalCompletions = Number(r.total_completions ?? 0);
       return {

@@ -359,23 +359,3 @@ export function ExportButton({
     </>
   );
 }
-
-/**
- * Simplified export function for quick use
- */
-export async function exportData(
-  data: any[],
-  filename: string,
-  format: ExportFormat = 'csv'
-) {
-  const button = new ExportButton({
-    config: {
-      reportType: 'custom',
-      data,
-      filename
-    }
-  });
-
-  // This is a utility function for programmatic exports
-  // The actual button component should be used in the UI
-}
