@@ -1,20 +1,18 @@
 // tests/foundation/sealed-secrets.test.mjs
 // Secrets that must be recovered later (GSC refresh tokens, HubSpot webhook secrets, Anthropic
-// BYOK keys) are stored AES-GCM sealed. Old rows still hold plaintext until they are read once
-// (lazy migration) or swept by seal-legacy-secrets; after that the drop migration removes the
-// plaintext columns. These tests pin the format, the lazy upgrade, the write paths and the rule
-// that only a few _shared modules ever name a legacy plaintext column.
+// BYOK keys, Bing keys, company_integrations secrets) are stored AES-GCM sealed. The plaintext
+// columns were dropped on 2026-12-10. These tests pin the format, the read/write paths, the drop
+// migration and the rule that no code names a dropped plaintext column again.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { isSealed, openSecret, readLazySecret, sealSecret } from '../../supabase/functions/_shared/sealed-secret.ts';
+import { isSealed, openSecret, sealSecret } from '../../supabase/functions/_shared/sealed-secret.ts';
 import { gscRefreshToken, sealedGscRefreshToken } from '../../supabase/functions/_shared/gsc-credentials.ts';
 import { loadHubSpotSecret, storeHubSpotSecret } from '../../supabase/functions/_shared/hubspot-secret.ts';
 import { loadAnthropicKey, removeAnthropicKey, storeAnthropicKey } from '../../supabase/functions/_shared/anthropic-key-store.ts';
-import { sealLegacySecrets, timingSafeEqualString } from '../../supabase/functions/_shared/seal-legacy.ts';
 import { bingConnected, loadBingKey, removeBingKey, storeBingKey } from '../../supabase/functions/_shared/bing-key.ts';
-import { hasLegacySecrets, openCompanyIntegrationSecrets, sealCompanyIntegrationSecrets } from '../../supabase/functions/_shared/company-integration-secrets.ts';
+import { openCompanyIntegrationSecrets, sealCompanyIntegrationSecrets } from '../../supabase/functions/_shared/company-integration-secrets.ts';
 import { loadEdge } from './edge-harness.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -66,60 +64,25 @@ test('seal/open round trip; purpose and key are both bound', async () => {
   await assert.rejects(sealSecret('x', 'gsc-refresh-token', ''), /32 bytes/);
 });
 
-test('readLazySecret: sealed wins, plaintext is upgraded only with a usable key', async () => {
-  const sealed = await sealSecret('new', 'anthropic-api-key', KEY);
-  assert.deepEqual(await readLazySecret({ sealed, plain: 'old' }, 'anthropic-api-key', KEY), { value: 'new', upgrade: null });
-
-  const up = await readLazySecret({ sealed: null, plain: 'old' }, 'anthropic-api-key', KEY);
-  assert.equal(up.value, 'old');
-  assert.equal(await openSecret(up.upgrade, 'anthropic-api-key', KEY), 'old');
-
-  assert.deepEqual(await readLazySecret({ sealed: null, plain: 'old' }, 'anthropic-api-key', 'test-value'), { value: 'old', upgrade: null });
-  assert.deepEqual(await readLazySecret({ sealed: null, plain: null }, 'anthropic-api-key', KEY), { value: null, upgrade: null });
-  await assert.rejects(readLazySecret({ sealed, plain: 'old' }, 'anthropic-api-key', OTHER_KEY), 'a sealed value that cannot be opened is an error, not a fallback');
-});
-
 // --- GSC ----------------------------------------------------------------------------------
 
-test('GSC: a legacy refresh token is sealed on read and both plaintext columns are nulled', async () => {
-  const { client, calls } = mockDb((op) => (op.type === 'select' ? { data: { refresh_token: 'legacy-rt' }, error: null } : null));
-  const cred = { id: 'cred-1', refresh_token_sealed: null };
-  assert.equal(await gscRefreshToken(client, cred, KEY), 'legacy-rt');
-  const upd = calls.find((c) => c.type === 'update');
-  assert.equal(upd.payload.refresh_token, null);
-  assert.equal(upd.payload.access_token, null);
-  assert.equal(await openSecret(upd.payload.refresh_token_sealed, 'gsc-refresh-token', KEY), 'legacy-rt');
-  assert.equal(cred.refresh_token_sealed, upd.payload.refresh_token_sealed);
-});
-
-test('GSC: a sealed row never touches the legacy column; copying keeps it sealed', async () => {
-  const { client, calls } = mockDb(() => null);
+test('GSC: only the sealed column is read; copying keeps it sealed', async () => {
   const sealed = await sealSecret('rt', 'gsc-refresh-token', KEY);
-  assert.equal(await gscRefreshToken(client, { id: 'c', refresh_token_sealed: sealed }, KEY), 'rt');
-  assert.equal(await sealedGscRefreshToken(client, { id: 'c', refresh_token_sealed: sealed }, KEY), sealed);
-  assert.equal(calls.length, 0);
-});
-
-test('GSC: after the drop migration the legacy read just yields nothing', async () => {
-  const { client } = mockDb(() => ({ data: null, error: { message: 'column "refresh_token" does not exist' } }));
-  assert.equal(await gscRefreshToken(client, { id: 'c', refresh_token_sealed: null }, KEY), null);
+  assert.equal(await gscRefreshToken({ id: 'c', refresh_token_sealed: sealed }, KEY), 'rt');
+  assert.equal(sealedGscRefreshToken({ id: 'c', refresh_token_sealed: sealed }), sealed);
+  assert.equal(await gscRefreshToken({ id: 'c', refresh_token_sealed: null }, KEY), null);
+  assert.equal(sealedGscRefreshToken({ id: 'c', refresh_token_sealed: 'plain' }), null);
+  await assert.rejects(gscRefreshToken({ id: 'c', refresh_token_sealed: sealed }, OTHER_KEY), 'a sealed value that cannot be opened is an error');
 });
 
 // --- HubSpot ------------------------------------------------------------------------------
 
-test('HubSpot: legacy secret is sealed into site_secrets, then sites.hubspot_webhook_secret is nulled', async () => {
-  const { client, calls } = mockDb((op) => {
-    if (op.type === 'select' && op.table === 'site_secrets') return { data: null, error: null };
-    if (op.type === 'select' && op.table === 'sites') return { data: { hubspot_webhook_secret: 'hs-legacy' }, error: null };
-    return null;
-  });
-  assert.equal(await loadHubSpotSecret(client, 'site-1', KEY), 'hs-legacy');
-  const upsert = calls.find((c) => c.type === 'upsert');
-  assert.equal(upsert.table, 'site_secrets');
-  assert.equal(await openSecret(upsert.payload.hubspot_webhook_secret_sealed, 'hubspot-webhook-secret', KEY), 'hs-legacy');
-  const clear = calls.find((c) => c.type === 'update');
-  assert.deepEqual([clear.table, clear.payload], ['sites', { hubspot_webhook_secret: null }]);
-  assert.ok(calls.indexOf(upsert) < calls.indexOf(clear), 'plaintext cleared only after the sealed copy is stored');
+test('HubSpot: the secret is read from site_secrets only', async () => {
+  const sealed = await sealSecret('hs', 'hubspot-webhook-secret', KEY);
+  const { client, calls } = mockDb((op) => (op.table === 'site_secrets' ? { data: { hubspot_webhook_secret_sealed: sealed }, error: null } : null));
+  assert.equal(await loadHubSpotSecret(client, 'site-1', KEY), 'hs');
+  assert.deepEqual(calls.map((c) => [c.table, c.type]), [['site_secrets', 'select']]);
+  assert.equal(await loadHubSpotSecret(mockDb(() => null).client, 'site-1', KEY), null);
 });
 
 test('HubSpot: storeHubSpotSecret seals and never writes plaintext anywhere', async () => {
@@ -127,6 +90,8 @@ test('HubSpot: storeHubSpotSecret seals and never writes plaintext anywhere', as
   await storeHubSpotSecret(client, 'site-1', 'brand-new', KEY);
   assert.ok(!JSON.stringify(calls).includes('brand-new'));
   await assert.rejects(storeHubSpotSecret(client, 'site-1', 'x', ''), 'no key, no store');
+  const failing = mockDb(() => ({ data: null, error: { message: 'boom' } }));
+  await assert.rejects(storeHubSpotSecret(failing.client, 'site-1', 'x', KEY), /Could not store/);
 });
 
 test('HubSpot _configure: owner-checked, stores sealed, never echoes the secret', async () => {
@@ -163,23 +128,19 @@ test('HubSpot _configure: someone else\'s site is refused without a write', asyn
 
 // --- Anthropic ----------------------------------------------------------------------------
 
-test('Anthropic: legacy key is sealed on read with last4; store/remove never write plaintext', async () => {
-  const { client, calls } = mockDb((op) => {
-    if (op.type !== 'select') return null;
-    if (op.columns.includes('_sealed')) return { data: { anthropic_api_key_sealed: null, anthropic_api_key_last4: null, ai_model: 'm' }, error: null };
-    return { data: { anthropic_api_key: 'sk-ant-legacy-ABCD' }, error: null };
-  });
-  assert.deepEqual(await loadAnthropicKey(client, 'co-1', KEY), { key: 'sk-ant-legacy-ABCD', last4: 'ABCD', aiModel: 'm' });
-  const upd = calls.find((c) => c.type === 'update');
-  assert.equal(upd.payload.anthropic_api_key, null);
-  assert.equal(upd.payload.anthropic_api_key_last4, 'ABCD');
-  assert.equal(await openSecret(upd.payload.anthropic_api_key_sealed, 'anthropic-api-key', KEY), 'sk-ant-legacy-ABCD');
+test('Anthropic: the sealed key is read with last4; store/remove never write plaintext', async () => {
+  const sealed = await sealSecret('sk-ant-sealed-ABCD', 'anthropic-api-key', KEY);
+  const { client, calls } = mockDb(() => ({ data: { anthropic_api_key_sealed: sealed, anthropic_api_key_last4: null, ai_model: 'm' }, error: null }));
+  assert.deepEqual(await loadAnthropicKey(client, 'co-1', KEY), { key: 'sk-ant-sealed-ABCD', last4: 'ABCD', aiModel: 'm' });
+  assert.equal(calls.length, 1);
+  const none = mockDb(() => ({ data: { anthropic_api_key_sealed: null, anthropic_api_key_last4: null, ai_model: null }, error: null }));
+  assert.deepEqual(await loadAnthropicKey(none.client, 'co-1', KEY), { key: null, last4: null, aiModel: null });
 
   const store = mockDb(() => null);
   await storeAnthropicKey(store.client, 'co-1', 'sk-ant-new-WXYZ', KEY);
   assert.ok(!JSON.stringify(store.calls).includes('sk-ant-new'));
+  assert.equal(store.calls.length, 1);
   assert.equal(store.calls[0].payload.anthropic_api_key_last4, 'WXYZ');
-  assert.deepEqual(store.calls.at(-1).payload, { anthropic_api_key: null });
 
   const rm = mockDb(() => null);
   await removeAnthropicKey(rm.client, 'co-1');
@@ -204,23 +165,7 @@ test('anthropic-key status returns only hasKey + last4', async () => {
 
 // --- Bing ---------------------------------------------------------------------------------
 
-test('Bing: a legacy plaintext key is sealed into site_secrets on read, then encrypted_credentials is nulled', async () => {
-  const { client, calls } = mockDb((op) => {
-    if (op.type !== 'select') return null;
-    if (op.table === 'site_secrets') return { data: null, error: null };
-    if (op.table === 'site_integrations') return { data: { encrypted_credentials: 'bing-legacy' }, error: null };
-    return null;
-  });
-  assert.equal(await loadBingKey(client, 'site-1', KEY), 'bing-legacy');
-  const upsert = calls.find((c) => c.type === 'upsert');
-  assert.equal(upsert.table, 'site_secrets');
-  assert.equal(await openSecret(upsert.payload.bing_api_key_sealed, 'bing-api-key', KEY), 'bing-legacy');
-  const clear = calls.find((c) => c.type === 'update');
-  assert.deepEqual([clear.table, clear.payload], ['site_integrations', { encrypted_credentials: null }]);
-  assert.ok(calls.indexOf(upsert) < calls.indexOf(clear), 'plaintext cleared only after the sealed copy is stored');
-});
-
-test('Bing: a sealed key never reads the legacy column; store/remove never write plaintext', async () => {
+test('Bing: the key is read from site_secrets only; store/remove never write plaintext', async () => {
   const sealed = await sealSecret('bing-sealed', 'bing-api-key', KEY);
   const read1 = mockDb((op) => (op.table === 'site_secrets' ? { data: { bing_api_key_sealed: sealed }, error: null } : null));
   assert.equal(await loadBingKey(read1.client, 'site-1', KEY), 'bing-sealed');
@@ -319,81 +264,13 @@ test('bing-webmaster-data status/data: only connection state and Bing figures go
 
 // --- company_integrations -----------------------------------------------------------------
 
-test('company_integrations: secrets seal as one document; empty credentials are not a secret', async () => {
+test('company_integrations: secrets seal as one document', async () => {
   const secrets = { credentials: { api_key: 'ci-key' }, oauth_access_token: 'at', oauth_refresh_token: 'rt' };
   const sealed = await sealCompanyIntegrationSecrets(secrets, KEY);
   assert.match(sealed, /^v1:/);
   assert.doesNotMatch(sealed, /ci-key/);
   assert.deepEqual(await openCompanyIntegrationSecrets(sealed, KEY), secrets);
   await assert.rejects(openSecret(sealed, 'bing-api-key', KEY));
-  assert.equal(hasLegacySecrets({ credentials: {}, oauth_access_token: null, oauth_refresh_token: null }), false);
-  assert.equal(hasLegacySecrets({ credentials: null, oauth_access_token: null, oauth_refresh_token: 'rt' }), true);
-  assert.equal(hasLegacySecrets({ credentials: { a: 1 } }), true);
-});
-
-// --- sweep --------------------------------------------------------------------------------
-
-test('seal-legacy sweep seals plaintext, only clears where a sealed value exists, returns counts', async () => {
-  const hsSealed = await sealSecret('already', 'hubspot-webhook-secret', KEY);
-  const { client, calls } = mockDb((op) => {
-    if (op.type !== 'select') return null;
-    switch (op.table) {
-      case 'site_google_credentials':
-        return { data: [{ id: 'g1', refresh_token: 'rt-1', refresh_token_sealed: null }, { id: 'g2', refresh_token: null, refresh_token_sealed: hsSealed }], error: null };
-      case 'sites':
-        return { data: [{ id: 's1', hubspot_webhook_secret: 'hs-1' }, { id: 's2', hubspot_webhook_secret: 'hs-2' }], error: null };
-      case 'site_secrets':
-        return { data: op.filters[0][2] === 's2' ? { hubspot_webhook_secret_sealed: hsSealed } : null, error: null };
-      case 'company_secrets':
-        return { data: [{ company_id: 'c1', anthropic_api_key: 'sk-ant-1234', anthropic_api_key_sealed: null }], error: null };
-      case 'companies':
-        return { data: [{ id: 'c1' }], error: null };
-      case 'site_integrations':
-        return { data: [{ site_id: 'b1', encrypted_credentials: 'bing-plain' }], error: null };
-      case 'company_integrations':
-        return { data: [
-          { id: 'ci1', credentials: { api_key: 'ci-secret' }, oauth_access_token: 'oat-1', oauth_refresh_token: null, secrets_sealed: null },
-          { id: 'ci2', credentials: {}, oauth_access_token: null, oauth_refresh_token: null, secrets_sealed: null },
-        ], error: null };
-    }
-    return null;
-  });
-  const report = await sealLegacySecrets(client, KEY);
-  assert.deepEqual(report, {
-    gsc: { sealed: 1, cleared: 1, failed: 0 },
-    hubspot: { sealed: 1, cleared: 1, failed: 0 },
-    anthropic: { sealed: 1, cleared: 0, failed: 0 },
-    account_keys: { sealed: 0, cleared: 1, failed: 0 },
-    bing: { sealed: 1, cleared: 0, failed: 0 },
-    company_integrations: { sealed: 1, cleared: 1, failed: 0 },
-  });
-  const writes = JSON.stringify(calls.filter((c) => c.type !== 'select').map((c) => c.payload));
-  for (const plain of ['rt-1', 'hs-1', 'hs-2', 'sk-ant-1234', 'bing-plain', 'ci-secret', 'oat-1']) assert.ok(!writes.includes(plain), `${plain} never written`);
-  const s2 = calls.filter((c) => c.table === 'site_secrets' && c.type === 'upsert');
-  assert.equal(s2.filter((c) => 'hubspot_webhook_secret_sealed' in c.payload).length, 1, 'an existing sealed HubSpot secret is not overwritten');
-  const bingSeal = s2.find((c) => 'bing_api_key_sealed' in c.payload);
-  assert.equal(await openSecret(bingSeal.payload.bing_api_key_sealed, 'bing-api-key', KEY), 'bing-plain');
-  const ci = calls.filter((c) => c.table === 'company_integrations' && c.type === 'update');
-  assert.deepEqual(ci.map((c) => Object.keys(c.payload).sort()), [
-    ['credentials', 'oauth_access_token', 'oauth_refresh_token', 'secrets_sealed'],
-    ['credentials', 'oauth_access_token', 'oauth_refresh_token'],
-  ]);
-  assert.deepEqual(await openCompanyIntegrationSecrets(ci[0].payload.secrets_sealed, KEY),
-    { credentials: { api_key: 'ci-secret' }, oauth_access_token: 'oat-1', oauth_refresh_token: null });
-  await assert.rejects(sealLegacySecrets(mockDb(() => null).client, ''), /32 bytes/);
-});
-
-test('seal-legacy-secrets function: service-role bearer only', async () => {
-  const { client, calls } = mockDb(() => ({ data: [], error: null }));
-  const handler = loadEdge('seal-legacy-secrets', client, { env: { SECRETS_SEAL_KEY: KEY, SUPABASE_SERVICE_ROLE_KEY: 'service-key' } });
-  const denied = await handler(new Request('https://x/seal-legacy-secrets', { method: 'POST', headers: { Authorization: 'Bearer anon-key' } }));
-  assert.equal(denied.status, 401);
-  assert.equal(calls.length, 0);
-  const ok = await handler(new Request('https://x/seal-legacy-secrets', { method: 'POST', headers: { Authorization: 'Bearer service-key' } }));
-  assert.equal(ok.status, 200);
-  assert.equal((await ok.json()).report.gsc.sealed, 0);
-  assert.ok(timingSafeEqualString('abc', 'abc') && !timingSafeEqualString('abc', 'abd') && !timingSafeEqualString('abc', 'abcd'));
-  assert.match(read('supabase/config.toml'), /\[functions\.seal-legacy-secrets\]\s*\nverify_jwt = true/);
 });
 
 // --- SQL ----------------------------------------------------------------------------------
@@ -457,15 +334,14 @@ test('PostgreSQL: sealed columns are service-only and the drop migration refuses
 
 // --- static boundaries --------------------------------------------------------------------
 
-const LEGACY_MODULES = new Set([
+const SECRET_MODULES = [
   '_shared/gsc-credentials.ts',
   '_shared/hubspot-secret.ts',
   '_shared/anthropic-key-store.ts',
-  '_shared/seal-legacy.ts',
   '_shared/account-key.ts',
   '_shared/bing-key.ts',
   '_shared/company-integration-secrets.ts',
-]);
+];
 
 function functionSources() {
   const dir = new URL('supabase/functions/', root);
@@ -485,10 +361,9 @@ function functionSources() {
   return out;
 }
 
-test('only the legacy modules name a plaintext secret column', () => {
+test('no function names a dropped plaintext secret column', () => {
   const offenders = [];
   for (const [path, src] of functionSources()) {
-    if (LEGACY_MODULES.has(path)) continue;
     const code = src.replace(/^\s*\/\/.*$/gm, '');
     if (/\bhubspot_webhook_secret\b(?!_)/.test(code)) offenders.push(`${path}: hubspot_webhook_secret`);
     if (/\banthropic_api_key\b(?!_)/.test(code)) offenders.push(`${path}: anthropic_api_key`);
@@ -499,7 +374,8 @@ test('only the legacy modules name a plaintext secret column', () => {
     }
     if (/google_ads_access_token/.test(code)) offenders.push(`${path}: google_ads_access_token`);
     if (/\bencrypted_credentials\b/.test(code)) offenders.push(`${path}: encrypted_credentials`);
-    if (/\boauth_(access|refresh)_token\b/.test(code)) offenders.push(`${path}: company_integrations OAuth token`);
+    // The sealed company_integrations document keeps these as JSON field names.
+    if (path !== '_shared/company-integration-secrets.ts' && /\boauth_(access|refresh)_token\b/.test(code)) offenders.push(`${path}: company_integrations OAuth token`);
     if (/\bmeta_access_token\b/.test(code)) offenders.push(`${path}: meta_access_token`);
     if (/\bshare_token\b(?!_)/.test(code)) offenders.push(`${path}: share_token (store share_token_hash)`);
     if (/from\('canary_hits'\)[\s\S]{0,300}?\btoken\s*:/.test(code)) offenders.push(`${path}: canary_hits.token (store token_hash)`);
@@ -536,7 +412,7 @@ test('the browser never reads or writes a secret column', () => {
 });
 
 test('the secret-handling code never passes a secret value to console', () => {
-  const files = [...LEGACY_MODULES, '_shared/sealed-secret.ts', 'seal-legacy-secrets/index.ts', 'hubspot-lead-webhook/index.ts',
+  const files = [...SECRET_MODULES, '_shared/sealed-secret.ts', 'hubspot-lead-webhook/index.ts',
     'anthropic-key/index.ts', 'gsc-sync/index.ts', 'gsc-link-property/index.ts', 'gsc-oauth-callback/index.ts',
     '_shared/company-integration-secrets.ts', 'bing-webmaster-data/index.ts', 'tracking-check-start/index.ts',
     'tracking-check-report/index.ts', 'canary-tracker/index.ts', 'agent-telemetry/index.ts', '_shared/token-hash.ts',

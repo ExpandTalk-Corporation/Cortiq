@@ -131,7 +131,7 @@ function json(body: unknown, status = 200) {
 // Access tokens are never stored: each sync mints one from the sealed refresh token and keeps
 // it in memory for this run (one token request per credential per run).
 async function validAccessToken(supabase: Supabase, credential: Credential): Promise<string> {
-  const refreshToken = await gscRefreshToken(supabase, credential);
+  const refreshToken = await gscRefreshToken(credential);
   if (!refreshToken) throw new Error('No Google refresh token stored for this property. Connect Search Console again.');
   const now = new Date();
   const accessToken = await refreshAccessToken(refreshToken);

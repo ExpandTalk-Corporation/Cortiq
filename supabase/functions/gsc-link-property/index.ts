@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (sourceError) throw sourceError;
     if (!source) return json({ error: 'No existing Google connection has access to this property' }, 404);
-    const sealed = await sealedGscRefreshToken(supabase, source);
+    const sealed = sealedGscRefreshToken(source);
     if (!sealed) return json({ error: 'No existing Google connection has access to this property' }, 404);
 
     const { error: clearError } = await supabase

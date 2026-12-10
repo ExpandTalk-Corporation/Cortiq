@@ -2172,7 +2172,6 @@ export type Database = {
           ip_anon: string | null
           referrer: string | null
           site_id: string
-          token: string | null
           token_hash: string | null
           ua_category: string | null
         }
@@ -2184,7 +2183,6 @@ export type Database = {
           ip_anon?: string | null
           referrer?: string | null
           site_id: string
-          token?: string | null
           token_hash?: string | null
           ua_category?: string | null
         }
@@ -2196,7 +2194,6 @@ export type Database = {
           ip_anon?: string | null
           referrer?: string | null
           site_id?: string
-          token?: string | null
           token_hash?: string | null
           ua_category?: string | null
         }
@@ -2547,7 +2544,6 @@ export type Database = {
       companies: {
         Row: {
           ai_monthly_cost_cap: number | null
-          api_key: string | null
           api_key_hash: string | null
           consent_settings: Json | null
           created_at: string
@@ -2558,7 +2554,6 @@ export type Database = {
         }
         Insert: {
           ai_monthly_cost_cap?: number | null
-          api_key?: string | null
           api_key_hash?: string | null
           consent_settings?: Json | null
           created_at?: string
@@ -2569,7 +2564,6 @@ export type Database = {
         }
         Update: {
           ai_monthly_cost_cap?: number | null
-          api_key?: string | null
           api_key_hash?: string | null
           consent_settings?: Json | null
           created_at?: string
@@ -2712,13 +2706,10 @@ export type Database = {
           company_id: string
           created_at: string
           created_by: string | null
-          credentials: Json | null
           error_message: string | null
           id: string
           integration_type: string
           last_synced_at: string | null
-          oauth_access_token: string | null
-          oauth_refresh_token: string | null
           oauth_scopes: string[] | null
           secrets_sealed: string | null
           status: string
@@ -2730,13 +2721,10 @@ export type Database = {
           company_id: string
           created_at?: string
           created_by?: string | null
-          credentials?: Json | null
           error_message?: string | null
           id?: string
           integration_type: string
           last_synced_at?: string | null
-          oauth_access_token?: string | null
-          oauth_refresh_token?: string | null
           oauth_scopes?: string[] | null
           secrets_sealed?: string | null
           status?: string
@@ -2748,13 +2736,10 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string | null
-          credentials?: Json | null
           error_message?: string | null
           id?: string
           integration_type?: string
           last_synced_at?: string | null
-          oauth_access_token?: string | null
-          oauth_refresh_token?: string | null
           oauth_scopes?: string[] | null
           secrets_sealed?: string | null
           status?: string
@@ -2775,7 +2760,6 @@ export type Database = {
         Row: {
           ai_model: string | null
           ai_provider: string
-          anthropic_api_key: string | null
           anthropic_api_key_last4: string | null
           anthropic_api_key_sealed: string | null
           company_id: string
@@ -2784,7 +2768,6 @@ export type Database = {
         Insert: {
           ai_model?: string | null
           ai_provider?: string
-          anthropic_api_key?: string | null
           anthropic_api_key_last4?: string | null
           anthropic_api_key_sealed?: string | null
           company_id: string
@@ -2793,7 +2776,6 @@ export type Database = {
         Update: {
           ai_model?: string | null
           ai_provider?: string
-          anthropic_api_key?: string | null
           anthropic_api_key_last4?: string | null
           anthropic_api_key_sealed?: string | null
           company_id?: string
@@ -7300,7 +7282,6 @@ export type Database = {
       }
       site_google_credentials: {
         Row: {
-          access_token: string | null
           brand_keywords: string | null
           created_at: string | null
           id: string
@@ -7308,13 +7289,11 @@ export type Database = {
           last_sync_at: string | null
           last_token_refresh_at: string | null
           property_url: string
-          refresh_token: string | null
-          refresh_token_sealed: string | null
+          refresh_token_sealed: string
           site_id: string
           token_expires_at: string | null
         }
         Insert: {
-          access_token?: string | null
           brand_keywords?: string | null
           created_at?: string | null
           id?: string
@@ -7322,13 +7301,11 @@ export type Database = {
           last_sync_at?: string | null
           last_token_refresh_at?: string | null
           property_url: string
-          refresh_token?: string | null
-          refresh_token_sealed?: string | null
+          refresh_token_sealed: string
           site_id: string
           token_expires_at?: string | null
         }
         Update: {
-          access_token?: string | null
           brand_keywords?: string | null
           created_at?: string | null
           id?: string
@@ -7336,7 +7313,6 @@ export type Database = {
           last_sync_at?: string | null
           last_token_refresh_at?: string | null
           property_url?: string
-          refresh_token?: string | null
           refresh_token_sealed?: string | null
           site_id?: string
           token_expires_at?: string | null
@@ -7354,7 +7330,6 @@ export type Database = {
       site_integrations: {
         Row: {
           created_at: string
-          encrypted_credentials: string | null
           id: string
           integration_type: string
           is_active: boolean | null
@@ -7363,7 +7338,6 @@ export type Database = {
         }
         Insert: {
           created_at?: string
-          encrypted_credentials?: string | null
           id?: string
           integration_type: string
           is_active?: boolean | null
@@ -7372,7 +7346,6 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          encrypted_credentials?: string | null
           id?: string
           integration_type?: string
           is_active?: boolean | null
@@ -7566,7 +7539,6 @@ export type Database = {
           hubspot_hub_id: string | null
           hubspot_lead_webhook_enabled: boolean | null
           hubspot_quality_property: string | null
-          hubspot_webhook_secret: string | null
           id: string
           ip_exclusion_enabled: boolean | null
           is_active: boolean
@@ -7639,7 +7611,6 @@ export type Database = {
           hubspot_hub_id?: string | null
           hubspot_lead_webhook_enabled?: boolean | null
           hubspot_quality_property?: string | null
-          hubspot_webhook_secret?: string | null
           id?: string
           ip_exclusion_enabled?: boolean | null
           is_active?: boolean
@@ -7712,7 +7683,6 @@ export type Database = {
           hubspot_hub_id?: string | null
           hubspot_lead_webhook_enabled?: boolean | null
           hubspot_quality_property?: string | null
-          hubspot_webhook_secret?: string | null
           id?: string
           ip_exclusion_enabled?: boolean | null
           is_active?: boolean
@@ -8355,7 +8325,6 @@ export type Database = {
           pages: Json
           policy: Json | null
           share_expires_at: string | null
-          share_token: string | null
           share_token_hash: string | null
           status: string
           summary: Json | null
@@ -8375,7 +8344,6 @@ export type Database = {
           pages?: Json
           policy?: Json | null
           share_expires_at?: string | null
-          share_token?: string | null
           share_token_hash?: string | null
           status?: string
           summary?: Json | null
@@ -8395,7 +8363,6 @@ export type Database = {
           pages?: Json
           policy?: Json | null
           share_expires_at?: string | null
-          share_token?: string | null
           share_token_hash?: string | null
           status?: string
           summary?: Json | null
