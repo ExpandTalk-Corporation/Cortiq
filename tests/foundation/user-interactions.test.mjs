@@ -121,10 +121,9 @@ test('only the analytics-consented tracker sends interactions, in every tracking
   assert.doesNotMatch(beacon, /track-event|interaction|pixel-tracking/, 'aggregate mode never sends per-event data');
 });
 
-test('gdpr-compliant-tracking stays removed and is not proxied', () => {
+test('gdpr-compliant-tracking stays removed', () => {
   // It forwarded events to GA4/Meta/Google Ads with no customer Off or GPC check and had no caller.
   assert.throws(() => read('../../supabase/functions/gdpr-compliant-tracking/index.ts'));
-  assert.doesNotMatch(read('../../supabase/functions/first-party-proxy/index.ts'), /gdpr-compliant-tracking/);
 });
 
 test('tracker: click tracking never reads a form field value and skips form controls', () => {

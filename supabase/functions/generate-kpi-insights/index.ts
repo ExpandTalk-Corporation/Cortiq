@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts';
+import { accessDeniedResponse, requireSiteAccessForRequest } from '../_shared/site-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -80,15 +81,18 @@ Deno.serve(async (req) => {
   );
 
   try {
-    const authHeader = req.headers.get('Authorization') ?? '';
+    // Signed in is not enough: the caller must have access to the site (site RLS through their own
+    // session) before any service-role write or AI call. 401 invalid session, 403 other tenant.
+    const body: InsightPayload = await req.json();
+    const { siteId, year, monthlyData, channelData } = body;
+    const access = await requireSiteAccessForRequest(req, siteId);
+    if (!access.ok) return accessDeniedResponse(access, corsHeaders);
 
-    // Verify user is authenticated
-    const { data: { user }, error: authError } = await supabase.auth.getUser(
-      authHeader.replace('Bearer ', '')
-    );
-    if (authError || !user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    // AITLP T10: siteId is a UUID (checked above) — never pass unsanitized user input into prompt
+    if (!year || !monthlyData?.length) {
+      // intentionally before runId creation — invalid request, nothing to log
+      return new Response(JSON.stringify({ error: 'Invalid or missing siteId, year, or monthlyData' }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
@@ -113,37 +117,6 @@ Deno.serve(async (req) => {
           .update({ notes: keyAgeWarning })
           .eq('key_name', 'ANTHROPIC_API_KEY');
       }
-    }
-
-    const body: InsightPayload = await req.json();
-    const { siteId, year, monthlyData, channelData } = body;
-
-    // AITLP T10: validate siteId is a UUID — never pass unsanitized user input into prompt
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!siteId || !UUID_RE.test(siteId) || !year || !monthlyData?.length) {
-      // intentionally before runId creation — invalid request, nothing to log
-      return new Response(JSON.stringify({ error: 'Invalid or missing siteId, year, or monthlyData' }), {
-        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-    // Signed in is not enough: the caller must own the site (site RLS through a user-scoped client)
-    // before any service-role write or AI call.
-    const userClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const { data: site, error: siteError } = await userClient
-      .from('sites').select('id').eq('id', siteId).maybeSingle();
-    if (siteError) {
-      return new Response(JSON.stringify({ error: 'Unable to verify site access' }), {
-        status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-    if (!site) {
-      return new Response(JSON.stringify({ error: 'Site not found or access denied' }), {
-        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
     }
 
     // Clamp year to reasonable range to prevent prompt injection via year field
