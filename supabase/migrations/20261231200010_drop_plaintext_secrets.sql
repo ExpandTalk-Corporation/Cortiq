@@ -1,12 +1,8 @@
--- RUN AFTER ALL ROWS ARE SEALED (step 2 of 20261231200003 + 20261231200004).
+-- Step 2 of 20261231200003 + 20261231200004: drop the plaintext columns.
 --
--- This file lives outside supabase/migrations on purpose, so `db push` does not apply it early.
--- Apply it only when:
---   1. SECRETS_SEAL_KEY is set and every function from this change is deployed (incl. the dist
---      with the new HubSpot wizard), and analytics-content is deleted;
---   2. seal-legacy-secrets has been run until every count is 0.
--- Then move it into supabase/migrations/ and push. The guard below refuses to drop anything
--- while a plaintext value is still present.
+-- Kept in supabase/migrations-after-sealing/ until seal-legacy-secrets reported 0 everywhere
+-- (2026-12-10), then moved here. The guard below refuses to drop anything while a plaintext
+-- value is still present.
 
 DO $$
 DECLARE
@@ -31,6 +27,29 @@ $$;
 DROP TRIGGER IF EXISTS companies_sync_api_key_hash ON public.companies;
 DROP FUNCTION IF EXISTS public.companies_sync_api_key_hash();
 ALTER TABLE public.companies DROP COLUMN IF EXISTS api_key;
+
+-- issue_company_api_key() cleared api_key; PL/pgSQL resolves columns at call time, so redefine it
+-- without the dropped column.
+CREATE OR REPLACE FUNCTION public.issue_company_api_key(p_company_id uuid)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_key text := 'cak_' || replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+BEGIN
+  UPDATE public.companies
+     SET api_key_hash = encode(sha256(convert_to(v_key, 'UTF8')), 'hex')
+   WHERE id = p_company_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'company not found';
+  END IF;
+  RETURN v_key;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.issue_company_api_key(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.issue_company_api_key(uuid) TO service_role;
 
 -- Search Console: only the sealed refresh token remains (the has_refresh_token CHECK goes with
 -- the column).
