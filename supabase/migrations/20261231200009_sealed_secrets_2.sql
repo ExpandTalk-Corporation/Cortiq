@@ -12,6 +12,7 @@
 --    bing-webmaster-data function into site_secrets; site_integrations keeps a marker row only
 --    and is service-role only.
 ALTER TABLE public.site_secrets ADD COLUMN IF NOT EXISTS bing_api_key_sealed text;
+ALTER TABLE public.site_secrets DROP CONSTRAINT IF EXISTS site_secrets_bing_api_key_sealed_format;
 ALTER TABLE public.site_secrets
   ADD CONSTRAINT site_secrets_bing_api_key_sealed_format
   CHECK (bing_api_key_sealed IS NULL OR bing_api_key_sealed LIKE 'v1:%');
@@ -23,6 +24,7 @@ GRANT ALL ON public.site_integrations TO service_role;
 --    No server code reads them and the browser hook is gone, so authenticated keeps SELECT on
 --    the non-secret columns only.
 ALTER TABLE public.company_integrations ADD COLUMN IF NOT EXISTS secrets_sealed text;
+ALTER TABLE public.company_integrations DROP CONSTRAINT IF EXISTS company_integrations_secrets_sealed_format;
 ALTER TABLE public.company_integrations
   ADD CONSTRAINT company_integrations_secrets_sealed_format
   CHECK (secrets_sealed IS NULL OR secrets_sealed LIKE 'v1:%');
