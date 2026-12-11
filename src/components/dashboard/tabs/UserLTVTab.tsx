@@ -4,7 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateRangePicker } from "../DateRangePicker";
 import { useState } from "react";
-import { subMonths, endOfDay } from "date-fns";
+import { subMonths, endOfDay, format } from "date-fns";
+import { useDashboardFilters } from "@/contexts/DashboardFiltersContext";
+import { rangeBounds } from "@/lib/dashboard/filters";
 import { TrendingUp, Users, DollarSign, Activity } from "lucide-react";
 import { useAcquisitionReadiness } from "@/hooks/useAcquisitionReadiness";
 import { isAggregateOnly } from "../setup/acquisitionSteps";
@@ -21,16 +23,22 @@ export const UserLTVTab = ({ selectedSiteId, onNavigate }: UserLTVTabProps) => {
     to: endOfDay(new Date()),
   });
 
+  // The picker yields calendar days; they are read as days in the site's report zone.
+  const { timeZone } = useDashboardFilters();
+  const fromDay = format(dateRange.from, 'yyyy-MM-dd');
+  const toDay = format(dateRange.to, 'yyyy-MM-dd');
+  const bounds = rangeBounds(fromDay, toDay, timeZone);
+
   const { data: ltvData, isLoading } = useQuery({
-    queryKey: ['user-ltv', selectedSiteId, dateRange],
+    queryKey: ['user-ltv', selectedSiteId, fromDay, toDay, timeZone],
     queryFn: async () => {
       if (!selectedSiteId) return null;
 
       const { data, error } = await supabase.functions.invoke('user-lifetime-value', {
         body: {
           siteId: selectedSiteId,
-          startDate: dateRange.from.toISOString(),
-          endDate: dateRange.to.toISOString()
+          startDate: bounds.start,
+          endDate: bounds.end
         }
       });
 

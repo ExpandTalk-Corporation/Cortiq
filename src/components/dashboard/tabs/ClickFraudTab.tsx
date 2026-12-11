@@ -14,6 +14,7 @@ import { FinalUrlSuffixHint, GoogleAdsConnectHint, GoogleAdsInlineSetup } from '
 import { useAcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { SetupChecklist } from '../setup/SetupChecklist';
 import { googleAdsApiStep, paidMediumStep, trackingStep } from '../setup/acquisitionSteps';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface ClickFraudTabProps {
   selectedSite: string;
@@ -307,6 +308,7 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
   return (
     <div className="space-y-6">
       {adsHint}
+      {ads.connected && <VendorDaysNote source="google-ads" />}
       {ads.connected && ads.errors.length > 0 && (
         <Alert>
           <AlertTriangle className="h-4 w-4" />

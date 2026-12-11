@@ -78,3 +78,50 @@ test('cortiq_daily_visitors fills at most the last 400 days of a long window', a
   assert.deepEqual(out.daily_visitors[0], { date: '2020-06-01', sessions: 1 });
   assert.equal(out.daily_visitors.at(-1).date, '2026-12-07');
 });
+
+// Site time zone (spec 2026-12-04-site-timezone-design.md): MCP windows follow sites.timezone like ai-assistant.
+const STO = 'Europe/Stockholm';
+
+test('MCP windows: bare dates are local midnights, default = last 7 local days, UTC without a zone', async () => {
+  const { windowOf } = await import('../../supabase/functions/_shared/mcp/tools/common.ts');
+  const now = new Date('2026-10-25T23:30:00Z'); // 00:30 on 26 Oct in Stockholm
+  assert.deepEqual(windowOf({}, { now, timeZone: STO }), {
+    since: '2026-10-18T22:00:00.000Z', until: '2026-10-26T23:00:00.000Z',
+    sinceDay: '2026-10-19', untilDay: '2026-10-27', timeZone: STO,
+  });
+  const w = windowOf({ since: '2026-10-25', until: '2026-10-26' }, { now, timeZone: STO });
+  assert.equal(w.since, '2026-10-24T22:00:00.000Z', 'CEST midnight');
+  assert.equal(w.until, '2026-10-25T23:00:00.000Z', 'CET midnight: the DST day is 25 h');
+  assert.equal(windowOf({}, { now }).until, '2026-10-26T00:00:00.000Z', 'no zone = UTC');
+  assert.equal(windowOf({ since: '2026-10-25' }, { now, timeZone: 'Not/AZone' }).since, '2026-10-25T00:00:00.000Z', 'invalid zone = UTC');
+});
+
+test('cortiq_daily_visitors buckets by the site day and queries local-midnight bounds', async () => {
+  const rows = [
+    { session_id: 'a', started_at: '2026-12-04T23:30:00Z' }, // 00:30 on 5 Dec in Stockholm
+    { session_id: 'b', started_at: '2026-12-05T22:59:00Z' }, // 23:59 on 5 Dec
+  ];
+  const ops = [];
+  const { client } = mockDatabase((op) => { ops.push(op); return { data: op.table === 'tracking_sessions' ? rows : [], error: null }; });
+  const db = scopedDb(client, 's1', ['tracking_sessions']);
+  const out = await HANDLERS.cortiq_daily_visitors({ db, siteId: 's1', now: new Date(), timeZone: STO }, { since: '2026-12-04', until: '2026-12-06' });
+  assert.deepEqual(out.daily_visitors, [{ date: '2026-12-04', sessions: 0 }, { date: '2026-12-05', sessions: 2 }]);
+  assert.equal(out.time_zone, STO);
+  const gte = ops[0].conditions.find((c) => c.op === 'gte' && c.column === 'started_at');
+  const lt = ops[0].conditions.find((c) => c.op === 'lt' && c.column === 'started_at');
+  assert.equal(gte.value, '2026-12-03T23:00:00.000Z');
+  assert.equal(lt.value, '2026-12-05T23:00:00.000Z');
+});
+
+test('date-keyed tables are filtered by local day labels, not by cut UTC instants', async () => {
+  const ops = [];
+  const { client } = mockDatabase((op) => { ops.push(op); return { data: [], error: null }; });
+  const ctx = (tables) => ({ db: scopedDb(client, 's1', tables), siteId: 's1', now: new Date(), timeZone: STO });
+  await HANDLERS.cortiq_top_outbound(ctx(['link_click_counts']), { since: '2026-12-04', until: '2026-12-06' });
+  await HANDLERS.cortiq_funnel_completion(ctx(['funnel_analytics']), { since: '2026-12-04', until: '2026-12-06' });
+  for (const [table, col] of [['link_click_counts', 'day'], ['funnel_analytics', 'date']]) {
+    const op = ops.find((o) => o.table === table);
+    assert.equal(op.conditions.find((c) => c.op === 'gte' && c.column === col).value, '2026-12-04', table);
+    assert.equal(op.conditions.find((c) => c.op === 'lt' && c.column === col).value, '2026-12-06', table);
+  }
+});

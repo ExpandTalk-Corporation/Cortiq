@@ -4,7 +4,7 @@ import type { ToolHandler } from '../types.ts';
 import { avg, isMissingTableError, limitOf, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_avg_engagement_time: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => {
     const query = ctx.db.select('page_views', 'url, time_on_page, scroll_depth').gte('viewed_at', since).lt('viewed_at', until).not('time_on_page', 'is', null);
@@ -35,7 +35,7 @@ export const cortiq_avg_engagement_time: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_click_counts: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const sids = await ctx.db.siteSessionIds(since, until, 5000);
   if (sids.length === 0) return { elements: [], total_clicks: 0, window: { since, until } };
@@ -57,7 +57,7 @@ export const cortiq_click_counts: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_heatmap_grid: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const { data, error } = await readAll(() => {
     const query = ctx.db.select('heatmap_data', 'grid_x, grid_y').like('url', likePrefix(String(input.url))).gte('created_at', since).lt('created_at', until);
     return input.device_type ? query.eq('device_type', input.device_type) : query;
@@ -85,7 +85,7 @@ export const cortiq_heatmap_grid: ToolHandler = async (ctx, input) => {
 // can carry ids, emails or prompt-injection strings (task-10-fixes-r1.md F1, binding ruling). It is
 // dropped entirely — no sanitised form — and incidents are grouped/counted by page path only.
 export const cortiq_top_rage_clicks: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('behavioral_incidents', 'incident_data')
     .eq('incident_type', 'rage_clicks')
@@ -110,10 +110,11 @@ export const cortiq_top_rage_clicks: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_top_outbound: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until, sinceDay, untilDay } = windowOf(input, ctx);
   const limit = limitOf(input);
+  // link_click_counts.day is a date key: filter by the window's day labels, not by the UTC instants.
   const { data, error } = await readAll(() => ctx.db.select('link_click_counts', 'link_key, click_count')
-    .eq('link_kind', 'link').gte('day', since.slice(0, 10)).lt('day', until.slice(0, 10)), MAX_ROWS);
+    .eq('link_kind', 'link').gte('day', sinceDay).lt('day', untilDay), MAX_ROWS);
   if (error) throw new Error('link_click_counts read failed');
   const byTarget = new Map<string, number>();
   for (const r of data ?? []) {
@@ -134,7 +135,7 @@ export const cortiq_top_outbound: ToolHandler = async (ctx, input) => {
 // ai-assistant tool with a DB-side RPC; this handler can only use ScopedDb's plain select, so it aggregates
 // in-app instead of calling that RPC).
 export const cortiq_web_vitals: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('web_vitals', 'page_url, lcp, cls').not('lcp', 'is', null).gte('measured_at', since).lt('measured_at', until), MAX_ROWS);
   if (error) {

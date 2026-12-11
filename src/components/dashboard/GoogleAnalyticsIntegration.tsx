@@ -10,6 +10,7 @@ import { ExternalLink, TrendingUp, BarChart3, Users, Target, TestTube } from 'lu
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { ga4ErrorCode, ga4ErrorMessage } from '@/lib/ga4Errors';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface Site {
   id: string;
@@ -199,6 +200,7 @@ This is why the same data appears for both sites.`;
         <CardDescription>
           Combine traditional analytics with detailed heatmap data
         </CardDescription>
+        <VendorDaysNote source="ga4" />
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Connection Setup */}

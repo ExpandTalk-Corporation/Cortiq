@@ -415,6 +415,9 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
   (vendor API dates, UTC-by-design rollups).
 - Still UTC days by design: aggregate rollups, salts and `aggregate_visitors` (deleted when the UTC day ends),
   `link_click_counts`, Cloudflare, GA4/GSC/Ads imports. Moving aggregate to local days is phase 2 in the spec.
+- MCP tool windows (`_shared/mcp/tools/common.ts` `windowOf`) and the dashboard files listed in the spec take site days;
+  `site-day-frontend.test.mjs` fails on a browser `dateRange` instant or a UTC day cut there. Vendor days
+  (GA4/GSC/Bing/Ads, Cloudflare) are labelled with `VendorDaysNote` wherever they are shown.
 - A sum of daily uniques is labelled "Daily visitors (sum)", never "unique visitors" (`visitor-labels.test.mjs`).
 
 ---

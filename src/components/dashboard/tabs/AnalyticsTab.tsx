@@ -3,23 +3,20 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeviceBreakdown } from '@/components/dashboard/DeviceBreakdown';
 import { PageFunnelAnalyzer } from '@/components/dashboard/PageFunnelAnalyzer';
 import { TrafficSourcesAnalysis } from '@/components/dashboard/TrafficSourcesAnalysis';
-import { TopPagesData } from '@/components/dashboard/TopPagesData';
 import { useSites } from '@/hooks/useSites';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 import type { Analytics } from '@/types/dashboard';
-import type { DateRange } from 'react-day-picker';
 
 interface AnalyticsTabProps {
   analytics: Analytics | null;
-  dateRange?: DateRange;
 }
 
-export function AnalyticsTab({ analytics, dateRange }: AnalyticsTabProps) {
+export function AnalyticsTab({ analytics }: AnalyticsTabProps) {
   const { selectedSite } = useSites();
-
-  const startDate = dateRange?.from ? dateRange.from.toISOString().split('T')[0] : '';
-  const endDateRaw = dateRange?.to ? dateRange.to : undefined;
-  const today = new Date();
-  const endDate = endDateRaw ? new Date(Math.min(endDateRaw.getTime(), today.getTime())).toISOString().split('T')[0] : '';
+  // Site-local report days (YYYY-MM-DD); `to` is already clamped to today in the site's zone.
+  const { filters } = useDashboardFilters();
+  const startDate = filters.from;
+  const endDate = filters.to;
 
   return (
     <div className="space-y-6 animate-fade-in">

@@ -27,6 +27,8 @@ import { Download, FileJson, FileSpreadsheet, FileText, Loader2, Mail } from 'lu
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { toCsv } from '@/lib/csv';
+import { useOptionalDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { browserTimeZone, todayInZone } from '@/lib/siteTime';
 
 export type ExportFormat = 'csv' | 'json' | 'xlsx';
 
@@ -63,6 +65,8 @@ export function ExportButton({
 }: ExportButtonProps) {
   const [isExporting, setIsExporting] = useState(false);
   const [showLargeExportDialog, setShowLargeExportDialog] = useState(false);
+  // Filename date: today in the site's report zone on the dashboard, the viewer's zone elsewhere.
+  const reportTimeZone = useOptionalDashboardFilters()?.timeZone ?? browserTimeZone();
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('csv');
 
   const LARGE_DATASET_THRESHOLD = 10000;
@@ -106,7 +110,7 @@ export function ExportButton({
    */
   function getFilename(format: ExportFormat): string {
     const baseFilename = config.filename ||
-      `cortiq-${config.reportType}-${new Date().toISOString().split('T')[0]}`;
+      `cortiq-${config.reportType}-${todayInZone(reportTimeZone)}`;
     return `${baseFilename}.${format}`;
   }
 

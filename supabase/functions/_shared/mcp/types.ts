@@ -77,6 +77,7 @@ export interface ToolContext {
   db: ScopedDb;
   siteId: string;                                   // already authorized; the only site a handler may name
   now: Date;
+  timeZone: string;                                 // the site's report zone (sites.timezone); windows use local days
   principal: Readonly<{ keyId: string; permissions: ReadonlySet<Permission> }>;
   services: ToolServices;                           // built by the pipeline; never a DbClient or service client
   annotate(detail: AuditDetail): void;              // merged into this call's audit row

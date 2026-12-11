@@ -187,3 +187,28 @@ test('bytes_returned counts UTF-8 bytes of the result', async () => {
   assert.notEqual(utf8, text.length);
   assert.equal(audits(s.calls)[0].bytes_returned, utf8);
 });
+
+test('window tools get the site time zone in ctx; tools without a window skip the lookup', async () => {
+  const { clearSiteTimeZoneCache } = await import('../../supabase/functions/_shared/site-time.ts');
+  clearSiteTimeZoneCache();
+  const s = setup();
+  const { client } = mockDatabase((op) => {
+    s.calls.push(op);
+    if (op.rpc === 'consume_rate_limit') return { data: true, error: null };
+    if (op.table === 'sites') return { data: { timezone: 'Europe/Stockholm' }, error: null };
+    return { data: [], error: null };
+  });
+  let seen;
+  const windowed = () => ({ meta: { name: 'cortiq_fake', permission: 'analytics:read', costUnits: 1, tables: [],
+    inputSchema: { type: 'object', properties: { since: { type: 'string', format: 'date' } }, additionalProperties: false } },
+    handler: async (ctx) => { seen = ctx.timeZone; return {}; } });
+  assert.equal((await callTool({ ...s, client, lookup: windowed }, 'cortiq_fake', {})).ok, true);
+  assert.equal(seen, 'Europe/Stockholm');
+  clearSiteTimeZoneCache();
+  s.calls.length = 0;
+  const plain = () => ({ meta: { ...windowed().meta, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+    handler: async (ctx) => { seen = ctx.timeZone; return {}; } });
+  await callTool({ ...s, client, lookup: plain }, 'cortiq_fake', {});
+  assert.equal(seen, 'UTC');
+  assert.ok(!order(s.calls).includes('sites'), 'no sites read for a tool without since/until');
+});

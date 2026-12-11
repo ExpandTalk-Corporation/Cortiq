@@ -172,10 +172,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="agent-ops" className="space-y-6">
         <TabErrorBoundary tabName="Agent Ops">
-          <AgentOpsTab
-            companyId={selectedSite.user_id ?? null}
-            dateRange={dateRange}
-          />
+          <AgentOpsTab companyId={selectedSite.user_id ?? null} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -235,7 +232,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="analytics" className="space-y-6">
         <TabErrorBoundary tabName="Analytics">
-          <AnalyticsTab analytics={analytics} dateRange={dateRange} />
+          <AnalyticsTab analytics={analytics} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -388,13 +385,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="content-tracking" className="space-y-6">
         <TabErrorBoundary tabName="Content Tracking">
-          <ContentTrackingAdvanced
-            siteId={selectedSite.id}
-            dateRange={{
-              from: dateRange?.from?.toISOString() ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-              to: dateRange?.to?.toISOString() ?? new Date().toISOString(),
-            }}
-          />
+          <ContentTrackingAdvanced siteId={selectedSite.id} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -417,13 +408,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="server-logs" className="space-y-6">
         <TabErrorBoundary tabName="Server Logs">
-          <ServerLogAnalytics
-            siteId={selectedSite.id}
-            dateRange={{
-              from: dateRange?.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-              to: dateRange?.to ?? new Date(),
-            }}
-          />
+          <ServerLogAnalytics siteId={selectedSite.id} />
         </TabErrorBoundary>
       </TabsContent>
 

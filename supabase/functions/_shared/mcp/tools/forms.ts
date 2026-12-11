@@ -3,7 +3,7 @@ import type { ToolHandler } from '../types.ts';
 import { avg, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_form_analytics: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('form_sessions', 'form_id, form_type, completed_at, completion_time').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('form_sessions read failed');
@@ -32,10 +32,11 @@ export const cortiq_form_analytics: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_funnel_completion: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until, sinceDay, untilDay } = windowOf(input, ctx);
+  // funnel_analytics.date is a date key (the site's local day): filter by day labels.
   const { data, error } = await ctx.db.select('funnel_analytics', 'funnel_id, step_index, step_name, sessions_entered, sessions_completed, drop_off_rate')
-    .gte('date', since)
-    .lt('date', until)
+    .gte('date', sinceDay)
+    .lt('date', untilDay)
     .order('funnel_id')
     .order('step_index')
     .limit(500);

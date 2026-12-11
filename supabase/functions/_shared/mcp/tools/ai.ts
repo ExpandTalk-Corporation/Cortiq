@@ -4,7 +4,7 @@ import type { ToolHandler } from '../types.ts';
 import { avg, isMissingTableError, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_ai_agent_traffic: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('ai_search_traffic', 'ai_platform, session_id, created_at').gte('created_at', since).lt('created_at', until), MAX_ROWS);
   if (error) throw new Error('ai_search_traffic read failed');
@@ -26,7 +26,7 @@ export const cortiq_ai_agent_traffic: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_ai_bot_analysis: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('ai_bot_traffic', 'bot_name, bot_type, request_type, js_executed, probe_triggered').gte('created_at', since).lt('created_at', until), MAX_ROWS);
   if (error) throw new Error('ai_bot_traffic read failed');
@@ -66,7 +66,7 @@ export const cortiq_ai_bot_analysis: ToolHandler = async (ctx, input) => {
 // selects). So the per-URL aggregate below carries no platform dimension, and the session-level fallback reports
 // bot_name/bot_type (the real "which AI agent" fields on that table) instead of the non-existent ai_platform.
 export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('ai_agent_journey_steps', 'url, time_on_page_ms').gte('created_at', since).lt('created_at', until), MAX_ROWS);
   // M5 (final-fixes.md): fall back only when the journey table itself is missing (F4); any other error throws.
@@ -107,7 +107,7 @@ export const cortiq_ai_agent_journey: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_ai_vs_human: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const [aiRes, sessRes] = await Promise.all([
     readAll(() => ctx.db.select('ai_search_traffic', 'ai_platform, session_id').gte('created_at', since).lt('created_at', until), MAX_ROWS),
     readAll(() => ctx.db.select('tracking_sessions', 'duration_seconds, page_views').gte('started_at', since).lt('started_at', until), MAX_ROWS),

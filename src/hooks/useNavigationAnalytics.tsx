@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { addDays, normalizeTimeZone, todayInZone } from '@/lib/siteTime';
 
 export interface NavigationMenuItem {
   id: string;
@@ -42,7 +43,8 @@ interface UseNavigationAnalyticsReturn {
   loadNavigationData: (days?: number) => Promise<void>;
 }
 
-export function useNavigationAnalytics(siteId: string | null): UseNavigationAnalyticsReturn {
+/** `timeZone` is the site's report zone (`sites.timezone`); the daily rows are keyed by it. */
+export function useNavigationAnalytics(siteId: string | null, timeZone?: string | null): UseNavigationAnalyticsReturn {
   const [navigationItems, setNavigationItems] = useState<NavigationMenuItem[]>([]);
   const [navigationStats, setNavigationStats] = useState<NavigationStats[]>([]);
   const [loading, setLoading] = useState(false);
@@ -77,17 +79,16 @@ export function useNavigationAnalytics(siteId: string | null): UseNavigationAnal
       setNavigationItems(menuItems || []);
 
       // Calculate date range
-      const endDate = new Date();
-      const startDate = new Date();
-      startDate.setDate(endDate.getDate() - days);
+      const endDay = todayInZone(normalizeTimeZone(timeZone));
+      const startDay = addDays(endDay, -days);
 
       // Load navigation analytics data
       const { data: analyticsData, error: analyticsError } = await supabase
         .from('navigation_analytics')
         .select('*')
         .eq('site_id', siteId)
-        .gte('date', startDate.toISOString().split('T')[0])
-        .lte('date', endDate.toISOString().split('T')[0]);
+        .gte('date', startDay)
+        .lte('date', endDay);
 
       if (analyticsError) {
         throw new Error(`Failed to load navigation analytics: ${analyticsError.message}`);

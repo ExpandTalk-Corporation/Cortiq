@@ -19,8 +19,6 @@ const ALLOWED = {
   '_shared/google-ads-setup.ts': [1, 'Google Ads click_view age, account time zone handled by the caller'],
   '_shared/ga4-guard.ts': [2, 'validates YYYY-MM-DD input; GA4 Data API date arithmetic (property time zone)'],
   '_shared/mcp/input.ts': [1, 'validates YYYY-MM-DD input; not a bucket'],
-  '_shared/mcp/tools/common.ts': [2, 'MCP tool windows are still UTC days; move to windowInZone in a follow-up'],
-  '_shared/mcp/tools/traffic.ts': [1, 'MCP daily_visitors zero-fill is still UTC days; follow-up with common.ts'],
   '_shared/gtm-audit/rules/destinations.ts': [1, 'dates of a GTM export file, not traffic'],
   '_shared/gtm-audit/rules/hygiene.ts': [1, 'dates of a GTM export file, not traffic'],
   '_shared/gtm-audit/sheets.ts': [1, 'dates of a GTM export file, not traffic'],
@@ -64,6 +62,9 @@ test('simple daily rollups and assistant windows use the site day', () => {
     'pixel-tracking/index.ts': /p_date: dayInZone\(new Date\(\), await siteTimeZone\(supabase, siteId\)\)/,
     'import-server-logs/index.ts': /p_date: dayInZone\(logEntry\.timestamp, siteTz\)/,
     'ai-assistant/index.ts': /windowInZone\(input\.since, input\.until, tz\)/,
+    '_shared/mcp/tools/common.ts': /windowInZone\(sinceDay, untilDay, timeZone, now\)/,
+    '_shared/mcp/tools/traffic.ts': /dayInZone\(String\(s\.started_at\), timeZone\)/,
+    '_shared/mcp/pipeline.ts': /await siteTimeZone\(client, siteId\)/,
   };
   for (const [file, re] of Object.entries(uses)) {
     assert.match(readFileSync(join(ROOT, file), 'utf8'), re, file);

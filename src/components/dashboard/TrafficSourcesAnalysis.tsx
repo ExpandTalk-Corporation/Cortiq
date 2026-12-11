@@ -9,6 +9,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { ga4ErrorCode } from '@/lib/ga4Errors';
 import { useToast } from '@/hooks/use-toast';
 import { useFilterParams } from '@/hooks/useFilterParams';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface TrafficSource {
   source: string;
@@ -242,6 +244,10 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
   const { p_path, p_segment } = useFilterParams();
   const filtered = p_path !== null || p_segment !== null;
   const filterKey = JSON.stringify([p_path, p_segment]);
+  // Report days (YYYY-MM-DD). Without props, the global range in the site's zone.
+  const { filters, timeZone } = useDashboardFilters();
+  const fromDay = startDate ? startDate.slice(0, 10) : filters.from;
+  const toDay = endDate ? endDate.slice(0, 10) : filters.to;
 
   const SOURCES_PER_PAGE = 10;
   // Each load gets a number; a response for an older load (previous site or range) is dropped,
@@ -275,8 +281,9 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
       const { data: gaData, error: gaError } = await supabase.functions.invoke('ga4-traffic-sources', {
         body: {
           siteId: siteId,
-          startDate: startDate ? new Date(startDate).toISOString().split('T')[0] : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          endDate: endDate ? new Date(endDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]
+          // GA4 reads these day labels in the property's own time zone.
+          startDate: fromDay,
+          endDate: toDay,
         }
       });
       if (stale()) return;
@@ -348,12 +355,11 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
     try {
       // First-party fallback, counted in the database (get_source_breakdown) so every session
       // in the range is included, not only the first 1,000 rows.
-      const today = new Date().toISOString().slice(0, 10);
-      const defaultFrom = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      // get_source_breakdown counts these days in the site's zone.
       const { data, error } = await supabase.rpc('get_source_breakdown', {
         p_site_id: siteId,
-        p_from: startDate ? startDate.slice(0, 10) : defaultFrom,
-        p_to: endDate ? endDate.slice(0, 10) : today,
+        p_from: fromDay,
+        p_to: toDay,
         p_path,
         p_segment,
       });
@@ -398,7 +404,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
     if (siteId) {
       loadTrafficSources();
     }
-  }, [siteId, startDate, endDate, filterKey]);
+  }, [siteId, fromDay, toDay, timeZone, filterKey]);
 
   const totalSessions = trafficSources.reduce((sum, source) => sum + source.sessions, 0);
   const totalUsers = trafficSources.reduce((sum, source) => sum + source.users, 0);
@@ -432,7 +438,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
         </CardTitle>
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
-            Period: {getDateRangeText(startDate, endDate)} • Real data from your website
+            Period: {getDateRangeText(fromDay, toDay)} • Real data from your website
           </p>
           {lastUpdated && (
             <Badge variant="secondary" className="text-xs">
@@ -442,6 +448,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        {hasGAIntegration && !usingFallback && <VendorDaysNote source="ga4" />}
         {usingFallback && (
           <Alert>
             <AlertCircle className="h-4 w-4" />

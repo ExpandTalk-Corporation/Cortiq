@@ -54,7 +54,7 @@ export function OverviewTab({ selectedSite, onNavigate }: { selectedSite: Site; 
           Generate insights for this period
         </Button>
       </div>
-      {!aggregateOnly && <TopPagesData siteId={selectedSite.id} startDate={`${filters.from}T00:00:00Z`} endDate={`${filters.to}T23:59:59Z`} />}
+      {!aggregateOnly && <TopPagesData siteId={selectedSite.id} startDate={filters.from} endDate={filters.to} />}
     </div>
   );
 }

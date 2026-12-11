@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ExternalLink, FileText, Eye, Percent } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFilterParams } from '@/hooks/useFilterParams';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 
 interface TopPage {
   url: string;
@@ -16,19 +17,20 @@ interface TopPage {
 
 interface TopPagesDataProps {
   siteId: string;
+  /** Report days (YYYY-MM-DD) in the site's zone; default: the global range. */
   startDate?: string;
   endDate?: string;
 }
 
 export function TopPagesData({ siteId, startDate, endDate }: TopPagesDataProps) {
   const { p_path, p_segment } = useFilterParams();
-  const today = new Date().toISOString().slice(0, 10);
-  const defaultFrom = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const from = startDate ? startDate.slice(0, 10) : defaultFrom;
-  const to = endDate ? endDate.slice(0, 10) : today;
+  // get_top_pages counts these days in the site's zone.
+  const { filters, timeZone } = useDashboardFilters();
+  const from = startDate ?? filters.from;
+  const to = endDate ?? filters.to;
 
   const { data, isFetching: isLoading, isError, refetch, dataUpdatedAt } = useQuery({
-    queryKey: ['top-pages', siteId, from, to, p_path, p_segment],
+    queryKey: ['top-pages', siteId, from, to, timeZone, p_path, p_segment],
     enabled: !!siteId,
     staleTime: 5 * 60_000,
     queryFn: async () => {

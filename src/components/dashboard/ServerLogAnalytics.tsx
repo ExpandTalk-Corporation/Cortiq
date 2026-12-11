@@ -2,14 +2,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useServerLogAnalytics } from '@/hooks/useServerLogAnalytics';
 import { BarChart3, Globe, Monitor, TrendingUp, Activity } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 
 interface ServerLogAnalyticsProps {
   siteId: string;
-  dateRange: { from: Date; to: Date };
 }
 
-export function ServerLogAnalytics({ siteId, dateRange }: ServerLogAnalyticsProps) {
-  const { data: analytics, isLoading } = useServerLogAnalytics(siteId, dateRange);
+export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
+  // Report days in the site's zone (the import keys rows the same way).
+  const { filters } = useDashboardFilters();
+  const { data: analytics, isLoading } = useServerLogAnalytics(siteId, { from: filters.from, to: filters.to });
 
   if (isLoading) {
     return (

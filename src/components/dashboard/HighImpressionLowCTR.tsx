@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Eye, ExternalLink } from 'lucide-react';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface Props {
   siteId: string;
@@ -56,6 +57,7 @@ export function HighImpressionLowCTR({ siteId }: Props) {
               Pages Google shows often but users rarely click — prime targets for title/description optimisation.
               Uses the latest Search Console sync that overlaps the selected period.
             </CardDescription>
+            <VendorDaysNote source="gsc" className="mt-1" />
           </div>
           <div className="flex gap-2 shrink-0">
             <Select value={String(minImp)} onValueChange={v => setMinImp(Number(v))}>

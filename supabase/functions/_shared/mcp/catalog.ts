@@ -2,8 +2,9 @@
 // No handler imports here: scripts/gen-mcp-docs.mjs imports this file directly.
 import type { ObjectSchema, PropSchema, ToolMeta } from './types.ts';
 
-const DATE: PropSchema = { type: 'string', format: 'date', description: 'YYYY-MM-DD (UTC)' };
-const WINDOW = { since: { ...DATE, description: 'YYYY-MM-DD, default 7 days ago' }, until: { ...DATE, description: 'YYYY-MM-DD, default today' } };
+// Days are the site's report time zone (Setup → Site settings; UTC unless changed): a date is local midnight.
+const DATE: PropSchema = { type: 'string', format: 'date', description: 'YYYY-MM-DD (site time zone)' };
+const WINDOW = { since: { ...DATE, description: 'YYYY-MM-DD in the site time zone, default 7 days ago' }, until: { ...DATE, description: 'YYYY-MM-DD in the site time zone, exclusive, default tomorrow (through today)' } };
 const LIMIT: PropSchema = { type: 'integer', minimum: 1, maximum: 500, description: 'Max rows (default 15)' };
 const PATH: PropSchema = { type: 'string', maxLength: 512, description: 'URL or path prefix' };
 const DEVICE: PropSchema = { type: 'string', enum: ['desktop', 'mobile', 'tablet'] };
@@ -25,7 +26,7 @@ export const CATALOG: readonly ToolMeta[] = Object.freeze([
     description: 'Headline stats: total sessions, unique visitors, average session duration (seconds), total pageviews, overall bounce rate. The first tool to call for any period comparison.',
     inputSchema: schema(WINDOW) }),
   tool({ name: 'cortiq_daily_visitors', title: 'Daily visitors', group: 'Traffic Baseline', dataClasses: ['aggregate'], tables: ['tracking_sessions'],
-    description: 'Unique visitor count per UTC day over the window. Use for trend lines and day-over-day comparison.',
+    description: 'Session count per day in the site report time zone (returned as time_zone) over the window. Use for trend lines and day-over-day comparison.',
     inputSchema: schema(WINDOW) }),
   tool({ name: 'cortiq_bounce_rate', title: 'Bounce rate', group: 'Traffic Baseline', dataClasses: ['aggregate'], tables: ['tracking_sessions'],
     description: 'Site-wide bounce rate: total_sessions, bounces (single-page sessions), bounce_rate_pct. THE most-watched operator metric. Always include when comparing two periods.',
