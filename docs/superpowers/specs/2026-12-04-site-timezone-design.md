@@ -1,0 +1,134 @@
+# Site time zone for report days
+
+Date: 2026-12-04 · Branch: `feat/site-timezone` · Status: phase 1 built, phase 2 open
+
+## Goal
+
+Each site has a report time zone (`sites.timezone`, IANA name). Report days start and end at local midnight
+in that zone, as a GA4 property time zone does. Until now every day was a UTC day.
+
+## Decisions
+
+- **Column:** `sites.timezone text NOT NULL DEFAULT 'UTC'`. A shape CHECK (`sites_timezone_shape`) plus the
+  trigger `sites_validate_timezone`, which calls `is_valid_timezone()` (`pg_timezone_names`, full `Area/City`
+  names or `UTC`; abbreviations such as `CET`, offsets and `posix/` names are rejected with 22023). Existing
+  sites keep UTC, so nothing changes for them until the owner picks a zone.
+- **SQL helpers** (`20261231200012_site_timezone.sql`): `site_tz(site)`, `site_day(site, ts)` and
+  `use_site_timezone(site)`, which runs `set_config('TimeZone', tz, true)`.
+- **Read RPC pattern** (`20261231200013_site_timezone_read_rpcs.sql`): the header has `SET "TimeZone" = 'UTC'`,
+  and the first DECLARE initialiser is `v_site_tz text := public.use_site_timezone(p_site_id);`. Inside the
+  function, `p_from::timestamptz`, `ts::date` and `date_trunc('day', ts)` all use local days. The caller's zone
+  is restored when the function returns, which the PGlite test proves. A test fails if a later migration
+  redefines one of these RPCs without the switch.
+- **TS helpers:** `supabase/functions/_shared/site-time.ts` (`dayInZone`, `todayInZone`, `zonedMidnightUtc`,
+  `rangeBoundsInZone`, `windowInZone`, `siteTimeZone` with a 60 s cache and UTC fallback). The frontend uses
+  the same module through `src/lib/siteTime.ts`, which adds browser-only helpers. There is one copy of the
+  date logic.
+- **Range bounds:** an inclusive day range `from..to` becomes `[local midnight of from, local midnight of
+  to + 1)` in UTC instants. DST days are 23 or 25 hours long; tests cover the Europe/Stockholm change days
+  (29 Mar and 25 Oct 2026).
+- **UI:** Setup → Site settings → "Report time zone" (`SiteTimeZoneSetting.tsx`): a select with UTC first,
+  then every zone the browser supports, plus "Use my time zone (X)". New sites (AddSiteForm,
+  OnboardingWizard) get the browser zone; if the database rejects it, the insert retries with UTC.
+
+## Survey
+
+### (a) Read-time grouping of raw timestamps (phase 1, done)
+
+| Where | Change |
+|---|---|
+| 29 RPCs: `get_overview_metrics`, `get_analytics_summary`, `get_realtime_stats`, `get_top_pages`, `get_top_paths`, `get_content_pages`, `get_content_performance`, `get_heatmap_pages`, `get_key_page_visits`, `get_navigation_flow`, `get_page_funnel`, `get_source_breakdown`, `get_campaign_breakdown`, `get_geo_breakdown`, `get_social_daily`, `get_social_overview`, `get_segment_stats`, `get_custom_dimension_breakdown`, `get_event_property_keys`, `get_cookiefree_summary`, `get_attribution_gap`, `get_form_stats`, `get_kpi_monthly`, `get_paid_ads_summary`, `get_data_coverage`, `get_ai_influence`, `get_ai_bot_tracking`, `get_reported_channel`, `consent_acceptance_by_country_lang` | Switch to the site zone (pattern above). Bodies are copied from their latest definitions. |
+| Dashboard filters (`src/lib/dashboard/filters.ts`, `DashboardFiltersContext`) | "Today", presets, the future-date clamp and `rangeBounds()` use the site zone. The context exposes `timeZone` and `bounds`. |
+| Hooks `useAIAgentJourney`, `useAISearchTraffic`, `useZeroClickRisk`; tabs AIBot, AI, ZeroClickRiskIndex, Ecommerce | Timestamp bounds come from `rangeBounds(from, to, tz)`; tz is part of the query key. |
+| `ai-assistant` | A bare `since`/`until` date means local midnight; the default window is the last 7 local days; `cortiq_daily_visitors` buckets by local day. |
+| `mcp-server` | Follow-up: the MCP rewrite on main (`_shared/mcp/`) replaced the phase 1 change, so its own `since`/`until` windows are still UTC days. Tools that call the RPCs above get local days. |
+
+### (b) Write-time daily rollups
+
+Converted in phase 1, using a simple key at ingest: `dayInZone(now or event time, siteTimeZone(site))`.
+
+| Function | Table / RPC |
+|---|---|
+| content-tracking | `content_heatmap_points.date`, `scroll_depth.session_date` |
+| funnel-analyzer | `funnel_analytics.date` |
+| track-navigation | navigation counter `p_date` |
+| pixel-tracking | `increment_heatmap_grid_intensity` `p_date` |
+| import-server-logs | server log daily rows, keyed by the log line's own timestamp |
+| ab-test-calculator | daily test result row |
+
+**Cut-over:** rows written before this deploy, or before a site changes its zone, keep the day they were
+written under. For sites on UTC, which is every existing site, nothing changes. After a zone change,
+counters keyed per day will have one day around the change that mixes UTC and local hours. The settings
+copy says so: event-based reports follow the change for past days, while daily counters keep their day.
+Nothing is backfilled.
+
+Phase 2 (not built):
+
+| Rollup | Why it waits |
+|---|---|
+| `aggregate_*_daily` (sources, pages, countries, conversions, goal countries, filtered) via `ingest_aggregate_hit` | Tied to the daily salt and `aggregate_visitors` (see (c)). The day key, the salt day and the visitor-hash day must stay the same day, or a visitor straddling midnight is counted twice or the burst filter mismatches. |
+| `link_click_counts` (`link-click-counter`) | Shown next to the aggregate figures and documented as UTC days. Move it together with the aggregate rollups. |
+| `analytics_summary` (`analytics-content`, `generate-dashboard-insights`) | Legacy company-level table without a site; it needs a site key first. |
+| `cloudflare_analytics.day` | The Cloudflare GraphQL API returns UTC days. Leave it as is and label it. |
+| GA4, Search Console, Bing, Google Ads imports | Days come from the vendor (property or account zone). Not CortIQ's to shift. |
+| `jurisdiction_decisions_daily`, `gtm_audit_stats_daily`, `csp_reports` | Operational and privacy logs, not site reports. Stay UTC. |
+| `ai-bot-tracker`, `server-hit`, `cloudflare-ingest` | They store raw timestamps (`ai_bot_traffic`), and the reads already use local days through `get_ai_bot_tracking`. No change needed; they were left alone because another branch edits their dedup. |
+
+### (c) Daily salts (privacy-bound)
+
+- `aggregate-hit` hashes `salt|site|IP|UA` with a salt for the UTC day. `aggregate_retention()` (hourly)
+  deletes `aggregate_salts` and `aggregate_visitors` for every day before the current UTC day.
+- **Property that must hold:** a salt and its visitor hashes are deleted when the day they belong to ends,
+  so no hash can be linked across days. Phase 1 does not touch this: the salt stays on UTC days.
+- **Phase 2 option:** a salt per site and local day, deleted by a retention run that compares against each
+  site's local date (`site_day(site, now())`). The deletion delay stays under one hour, which is the same as
+  today. The longest any salt lives is still about 25 hours (on a DST day). Per-site salts multiply salt rows
+  by the number of aggregate sites, which is fine at current scale. A jurist check is needed if the copy says
+  "deleted at midnight" in a local sense. The current copy says "when the day ends" and stays true either way.
+
+## Unique visitors
+
+A sum of daily distinct visitors over a range overcounts: someone who returns on two days counts twice.
+
+- The aggregate Overview card said "Visitors". It now says "Daily visitors (sum)" (card and Sources table).
+  The "How this is counted" note already explains it. Social and AI referral tables already used that label.
+- The Cookie-free tab's "Unique Visitors" was `count(DISTINCT session_id)`. `tracking_sessions` has no
+  visitor ID, so it is now labelled "Distinct session IDs", with a note that visitors are not counted.
+- Server-log analytics summed `unique_visitors` per page and day under "Unique Visitors (est.)". It now
+  says "Daily visitors (sum, est.)". ConsentImpact's Cloudflare figure now reads "daily uniques (sum)".
+- `tests/foundation/visitor-labels.test.mjs` guards these labels. True range uniques for aggregate mode
+  are impossible by design (the hashes are deleted daily).
+- Not changed: the ai-assistant `cortiq_sessions_summary` returns `unique_visitors` = session count. That is
+  an API field name; renaming it is a breaking change for MCP clients. Document or version it separately.
+
+## Tests
+
+- `tests/foundation/site-time.test.mjs`: TS helpers, the DST offsets and day lengths for Stockholm and
+  Santiago, range bounds, tool windows, the cache and fallback, and the browser helpers.
+- `tests/foundation/site-timezone.test.mjs` (PGlite): the column default and IANA rejection, `site_day`
+  across DST, the switch being scoped to the RPC, every RPC following the pattern, the guard against later
+  redefinitions, and a local-day count in `consent_acceptance_by_country_lang`.
+- `tests/foundation/dashboard-filters.test.mjs`: today, presets and bounds in the site zone.
+- `tests/foundation/site-day-static.test.mjs`: fails on a new `toISOString()` cut to a day
+  (`split('T')[0]`, `slice(0,10)`, `substring(0,10)`) in `supabase/functions` outside an allow-list with
+  reasons. It also checks that the converted rollups use the helpers.
+
+## Follow-ups (frontend, phase 2)
+
+Some components still build instants from browser-local `dateRange` Dates (`dateRange.from.toISOString()`)
+or cut UTC days from `new Date()`: AnalyticsTab, AgentOpsTab, UserLTVTab, ContentTrackingAdvanced, ExportButton,
+ExportExample, TopPagesData, TrafficSourcesAnalysis, `useAITraffic`, `useNavigationAnalytics`,
+`useServerLogAnalytics`, `useCoverageByCountry`, `usePixelReadiness`. They should switch to `bounds` from
+the filters context. GA4 hooks (`useGA4SearchTerms`, GoogleAnalyticsIntegration) pass GA4 dates and stay as
+they are.
+
+## Deploy order
+
+1. The future-dated migrations already on main (20261205… to 20261230…) keep their versions and sort before
+   `20261231200012`, so `20261231200013` replaces their latest RPC bodies. A migration added later that sorts
+   before `20261231200013` and redefines one of these RPCs must be folded into it (the test fails otherwise).
+2. `supabase db push --remote` for `20261231200012` and `20261231200013`.
+3. Functions: ai-assistant, content-tracking, pixel-tracking, import-server-logs (funnel-analyzer,
+   track-navigation and ab-test-calculator were deleted by fix/security-debt; mcp-server has no code change and
+   reads its days through the RPCs above).
+4. dist FTP (settings UI, filters, labels).

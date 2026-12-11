@@ -1,7 +1,7 @@
 // Setup tab (spec 2026-12-04): a guide for a site with no data, a status view once data arrives.
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { useSites } from '@/hooks/useSites';
+import { useSites, type SitePatch } from '@/hooks/useSites';
 import { useSetupState } from '@/hooks/useSetupState';
 import { SetupWizard } from '@/components/dashboard/setup/SetupWizard';
 import { SetupStatus } from '@/components/dashboard/setup/SetupStatus';
@@ -13,10 +13,11 @@ import type { Site } from '@/types/dashboard';
 interface SetupTabProps {
   selectedSite: Site | null;
   onSiteDeleted?: () => void;
+  onSiteUpdated?: (patch: SitePatch) => void;
   onNavigate?: (tab: string) => void;
 }
 
-export function SetupTab({ selectedSite, onSiteDeleted, onNavigate }: SetupTabProps) {
+export function SetupTab({ selectedSite, onSiteDeleted, onSiteUpdated, onNavigate }: SetupTabProps) {
   const { loadSites, deleteSite } = useSites();
   if (!selectedSite) {
     return (
@@ -28,7 +29,7 @@ export function SetupTab({ selectedSite, onSiteDeleted, onNavigate }: SetupTabPr
   }
   // Keyed by site: a site switch starts from that site's own mode.
   return <SiteSetup key={selectedSite.id} site={selectedSite} loadSites={loadSites} deleteSite={deleteSite}
-    onSiteDeleted={onSiteDeleted} onNavigate={onNavigate} />;
+    onSiteDeleted={onSiteDeleted} onSiteUpdated={onSiteUpdated} onNavigate={onNavigate} />;
 }
 
 type View = { kind: 'guide'; step?: SetupStep } | { kind: 'status' };
@@ -38,10 +39,11 @@ interface SiteSetupProps {
   loadSites: () => void;
   deleteSite: (site: Site) => Promise<boolean>;
   onSiteDeleted?: () => void;
+  onSiteUpdated?: (patch: SitePatch) => void;
   onNavigate?: (tab: string) => void;
 }
 
-function SiteSetup({ site, loadSites, deleteSite, onSiteDeleted, onNavigate }: SiteSetupProps) {
+function SiteSetup({ site, loadSites, deleteSite, onSiteDeleted, onSiteUpdated, onNavigate }: SiteSetupProps) {
   const { mode, loading, health } = useSetupState(site.id);
   // Fixed once the first answer is in, so the guide does not jump to the status view mid-verify.
   const [view, setView] = useState<View | null>(null);
@@ -72,6 +74,7 @@ function SiteSetup({ site, loadSites, deleteSite, onSiteDeleted, onNavigate }: S
       onSitesChanged={loadSites}
       deleteSite={deleteSite}
       onSiteDeleted={onSiteDeleted}
+      onSiteUpdated={onSiteUpdated}
     />
   );
 }

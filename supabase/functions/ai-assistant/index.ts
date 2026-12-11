@@ -3,6 +3,7 @@ import { loadAnthropicKey } from '../_shared/anthropic-key-store.ts';
 import { FREE_TEXT_GROUNDING_RULES, groundAnswer, sanitizeHistory } from '../_shared/grounding.ts';
 import { checkAiBudget, recordAiUsage } from '../_shared/ai-budget.ts';
 import { DEFAULT_CLAUDE_MODEL } from '../_shared/ai-model.ts';
+import { dayInZone, siteTimeZone, windowInZone } from '../_shared/site-time.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -56,8 +57,8 @@ const TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        since: { type: 'string', description: 'ISO date (default: 7 days ago)' },
-        until: { type: 'string', description: 'ISO date (default: today)' },
+        since: { type: 'string', description: 'YYYY-MM-DD, a day in the site time zone, or a full timestamp (default: 7 days ago)' },
+        until: { type: 'string', description: 'YYYY-MM-DD (exclusive), a day in the site time zone, or a full timestamp (default: end of today)' },
       },
     },
   },
@@ -245,23 +246,9 @@ const TOOLS = [
 // Helpers
 // ============================================================================
 
-function defaultSince(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 7);
-  return d.toISOString().split('T')[0];
-}
-
-function defaultUntilExclusive(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
-}
-
-function parseWindow(input: ToolInput): { since: string; until: string } {
-  return {
-    since: input.since ?? defaultSince(),
-    until: input.until ?? defaultUntilExclusive(),
-  };
+// Bare dates are the site's local days (sites.timezone); see _shared/site-time.ts.
+function parseWindow(input: ToolInput, tz: string): { since: string; until: string } {
+  return windowInZone(input.since, input.until, tz);
 }
 
 function avg(arr: number[]): number {
@@ -282,7 +269,8 @@ async function executeTool(
   siteId: string,
   supabase: ReturnType<typeof createClient>,
 ): Promise<unknown> {
-  const { since, until } = parseWindow(input);
+  const tz = await siteTimeZone(supabase, siteId);
+  const { since, until } = parseWindow(input, tz);
   const limit = input.limit ?? 15;
 
   switch (toolName) {
@@ -302,7 +290,7 @@ async function executeTool(
       const { data } = await supabase.from('tracking_sessions').select('session_id, started_at').eq('site_id', siteId).gte('started_at', since).lt('started_at', until).limit(100000);
       const byDay = new Map<string, number>();
       for (const s of data ?? []) {
-        const day = String(s.started_at).substring(0, 10);
+        const day = dayInZone(String(s.started_at), tz);
         byDay.set(day, (byDay.get(day) ?? 0) + 1);
       }
       return { daily_visitors: [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, count]) => ({ date, sessions: count })), window: { since, until } };

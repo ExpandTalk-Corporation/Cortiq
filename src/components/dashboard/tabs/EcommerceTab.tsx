@@ -11,14 +11,14 @@ interface EcommerceTabProps {
 }
 
 export const EcommerceTab = ({ selectedSiteId }: EcommerceTabProps) => {
-  const { filters } = useDashboardFilters();
+  const { filters, timeZone } = useDashboardFilters();
 
   const { data: ecommerceData, isLoading } = useQuery({
-    queryKey: ['ecommerce-analytics', selectedSiteId, filters.from, filters.to],
+    queryKey: ['ecommerce-analytics', selectedSiteId, filters.from, filters.to, timeZone],
     queryFn: async () => {
       if (!selectedSiteId) return null;
 
-      const { start, end } = rangeBounds(filters.from, filters.to);
+      const { start, end } = rangeBounds(filters.from, filters.to, timeZone);
       const { data, error } = await supabase
         .from('ecommerce_events')
         .select('*')

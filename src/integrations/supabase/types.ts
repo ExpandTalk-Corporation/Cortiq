@@ -8385,6 +8385,7 @@ export type Database = {
           sri_pinned_version: string | null
           tiktok_pixel_enabled: boolean | null
           tiktok_pixel_id: string | null
+          timezone: string
           tracking_id: string
           tracking_mode: string
           updated_at: string
@@ -8465,6 +8466,7 @@ export type Database = {
           sri_pinned_version?: string | null
           tiktok_pixel_enabled?: boolean | null
           tiktok_pixel_id?: string | null
+          timezone?: string
           tracking_id: string
           tracking_mode?: string
           updated_at?: string
@@ -8544,6 +8546,7 @@ export type Database = {
           sri_pinned_version?: string | null
           tiktok_pixel_enabled?: boolean | null
           tiktok_pixel_id?: string | null
+          timezone?: string
           tracking_id?: string
           tracking_mode?: string
           updated_at?: string

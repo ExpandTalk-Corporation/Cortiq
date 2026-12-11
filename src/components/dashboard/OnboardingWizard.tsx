@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { CheckCircle, Globe, Code, BarChart3, ArrowRight, Loader2, Bot } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { withBrowserTimeZone } from '@/lib/siteTime';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 
@@ -39,13 +40,15 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await withBrowserTimeZone((timezone) => supabase
         .from('sites')
         .insert({
           site_name: siteName.trim(),
           domain: domain.trim().replace(/^https?:\/\//, ''),
           user_id: user?.id ?? '',
           tracking_id: '',
+          // Report days follow the creator's own zone; changeable under Setup → Site settings.
+          timezone,
           is_active: true,
           ga_integration_enabled: false,
           ga_enhanced_ecommerce: false,
@@ -60,7 +63,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
           form_tracking_config: {}
         })
         .select()
-        .maybeSingle();
+        .maybeSingle());
 
       if (error) throw error;
       if (!data) throw new Error('Site creation failed.');

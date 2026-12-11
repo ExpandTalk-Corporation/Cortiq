@@ -17,7 +17,7 @@ const toIso = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.ge
 const ALL = '__all__';
 
 export function FilterPanel({ siteId }: { siteId: string }) {
-  const { filters, setFilters, dateRange } = useDashboardFilters();
+  const { filters, setFilters, dateRange, timeZone } = useDashboardFilters();
   const { saved, save, remove } = useSavedFilters(siteId);
   const { segments } = useUTMSegments();
   const { data: topPaths = [] } = useTopPaths(siteId, filters.from, filters.to);
@@ -35,7 +35,7 @@ export function FilterPanel({ siteId }: { siteId: string }) {
     const [kind, id] = [value.slice(0, value.indexOf(':')), value.slice(value.indexOf(':') + 1)];
     if (kind === 'segment') {
       const p = SEGMENT_PRESETS.find((x) => x.id === id);
-      if (p) setFilters({ ...presetRange(p.range, new Date()), segmentId: builtinSegmentId(p.segment) });
+      if (p) setFilters({ ...presetRange(p.range, new Date(), timeZone), segmentId: builtinSegmentId(p.segment) });
       return;
     }
     const s = saved.find((x) => x.id === id);
@@ -48,7 +48,7 @@ export function FilterPanel({ siteId }: { siteId: string }) {
 
   return (
     <aside aria-label="Filters" className="space-y-4 rounded-lg border bg-card p-3">
-      <DateRangePicker compact dateRange={dateRange}
+      <DateRangePicker compact timeZone={timeZone} dateRange={dateRange}
         onDateRangeChange={(r) => { if (r?.from && r?.to) setFilters({ from: toIso(r.from), to: toIso(r.to) }); }} />
 
       <div className="space-y-1.5">

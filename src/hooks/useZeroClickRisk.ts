@@ -30,13 +30,13 @@ export interface ZeroClickRiskData {
 }
 
 /** `range` is the global dashboard date filter (inclusive YYYY-MM-DD). */
-export const useZeroClickRisk = (siteId: string | null, range: { from: string; to: string }) => {
+export const useZeroClickRisk = (siteId: string | null, range: { from: string; to: string; tz?: string }) => {
   return useQuery({
-    queryKey: ['zero-click-risk', siteId, range.from, range.to],
+    queryKey: ['zero-click-risk', siteId, range.from, range.to, range.tz],
     queryFn: async (): Promise<ZeroClickRiskData> => {
       if (!siteId) throw new Error('No site ID');
 
-      const { start, end } = rangeBounds(range.from, range.to);
+      const { start, end } = rangeBounds(range.from, range.to, range.tz);
 
       const { data: traffic, error } = await supabase
         .from('ai_bot_traffic')

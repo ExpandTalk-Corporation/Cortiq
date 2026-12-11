@@ -63,7 +63,7 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid grid-cols-3 gap-4">
-          {([['Visitors', data.visitors], ['Visits', data.visits], ['Page views', data.pageviews]] as const).map(([label, value]) => (
+          {([['Daily visitors (sum)', data.visitors], ['Visits', data.visits], ['Page views', data.pageviews]] as const).map(([label, value]) => (
             <div key={label}>
               <div className="text-2xl font-bold">{fmt(value)}</div>
               <p className="text-xs text-muted-foreground">{label}</p>
@@ -74,7 +74,7 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
           {([
             ['Engaged visits', fmt(data.engagedVisits)],
             ['Engagement rate', pct(data.engagementRate)],
-            ['Engaged visits per visitor', dec(data.engagedVisitsPerVisitor)],
+            ['Engaged visits per daily visitor', dec(data.engagedVisitsPerVisitor)],
             ['Average engagement time', duration(data.avgEngagementSeconds)],
           ] as const).map(([label, value]) => (
             <div key={label}>
@@ -97,7 +97,7 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead><tr className="text-left text-muted-foreground"><th className="py-1">Source</th><th className="py-1 text-right">Visits</th><th className="py-1 text-right">Visitors</th><th className="py-1 text-right">Engagement rate</th></tr></thead>
+                  <thead><tr className="text-left text-muted-foreground"><th className="py-1">Source</th><th className="py-1 text-right">Visits</th><th className="py-1 text-right">Daily visitors (sum)</th><th className="py-1 text-right">Engagement rate</th></tr></thead>
                   <tbody>
                     {data.topSources.map((r, i) => (
                       <tr key={`${i}:${r.label}`} className="border-t"><td className="py-1 break-all">{r.label}</td><td className="py-1 text-right">{fmt(r.visits)}</td><td className="py-1 text-right">{fmt(r.visitors)}</td><td className="py-1 text-right">{r.visits > 0 ? pct(r.engagedVisits / r.visits) : '–'}</td></tr>
