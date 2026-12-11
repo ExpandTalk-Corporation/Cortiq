@@ -212,6 +212,16 @@ export function AIAssistantPanel({ selectedSite, open, onClose }: AIAssistantPan
                               {msg.content}
                             </div>
                           )}
+                          {msg.grounding && (msg.grounding.unverifiedNumbers.length > 0 || msg.grounding.removedUrls.length > 0) && (
+                            <p className="px-1 text-[10px] font-mono text-muted-foreground">
+                              {[
+                                msg.grounding.unverifiedNumbers.length > 0
+                                  && `${msg.grounding.unverifiedNumbers.length} number${msg.grounding.unverifiedNumbers.length === 1 ? '' : 's'} not found in this answer's data (marked [unverified])`,
+                                msg.grounding.removedUrls.length > 0
+                                  && `${msg.grounding.removedUrls.length} unchecked link${msg.grounding.removedUrls.length === 1 ? '' : 's'} removed`,
+                              ].filter(Boolean).join(' · ')}
+                            </p>
+                          )}
                           {msg.toolsUsed && msg.toolsUsed.length > 0 && (
                             <div className="flex flex-wrap gap-1 px-1">
                               {msg.toolsUsed.map((tool) => (

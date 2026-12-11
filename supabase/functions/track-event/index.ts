@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts';
+import { findCompanyByAccountKey } from '../_shared/account-key.ts';
 import { anonymizeIP } from '../_shared/ip.ts';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { storedReferrer } from '../_shared/referrer.js';
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
     });
 
     // Resolve the caller. Two accepted credentials:
-    //  1. Account key: a companies.api_key (Bearer) + body.company_id === company.id.
+    //  1. Account key (Bearer, matched by companies.api_key_hash) + body.company_id === company.id.
     //  2. Site key: a site's own tk_ tracking_id (Bearer) + body.company_id === that
     //     site's id (or its owner id). This makes the Site ID + Tracking ID shown in
     //     the dashboard work directly in the snippet. The owning company
@@ -84,11 +85,8 @@ Deno.serve(async (req) => {
     //     the page view is still attributed to the right site by domain in ingest_pageview.
     let company: { id: string; is_active: boolean; consent_settings: any } | null = null;
 
-    const { data: companyByKey } = await supabase
-      .from('companies')
-      .select('id, name, is_active, consent_settings')
-      .eq('api_key', apiKey)
-      .maybeSingle();
+    // deno-lint-ignore no-explicit-any
+    const companyByKey = await findCompanyByAccountKey<any>(supabase, apiKey, 'id, name, is_active, consent_settings');
 
     if (companyByKey) {
       if (body.company_id !== companyByKey.id) {

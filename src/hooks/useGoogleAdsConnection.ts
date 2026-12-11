@@ -87,13 +87,14 @@ export function useGoogleAdsConnection(siteId: string | undefined) {
     enabled: !!siteId,
     staleTime: 60_000,
     queryFn: async (): Promise<GoogleAdsConnection | null> => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from('google_ads_connections')
         .select('site_id, customer_id, login_customer_id, descriptive_name, currency_code, time_zone, accessible_customers, conversion_action_id, conversion_action_name, conversion_actions, tracking_check, setup_checked_at, status, last_error, connected_at, updated_at')
         .eq('site_id', siteId)
         .maybeSingle();
       if (error) throw error;
-      return (data as GoogleAdsConnection | null) ?? null;
+      // The jsonb columns (accounts, actions, tracking_check) and status are written only by the google-ads edge function.
+      return (data as unknown as GoogleAdsConnection | null) ?? null;
     },
   });
 

@@ -13,9 +13,9 @@ in that zone, as a GA4 property time zone does. Until now every day was a UTC da
   trigger `sites_validate_timezone`, which calls `is_valid_timezone()` (`pg_timezone_names`, full `Area/City`
   names or `UTC`; abbreviations such as `CET`, offsets and `posix/` names are rejected with 22023). Existing
   sites keep UTC, so nothing changes for them until the owner picks a zone.
-- **SQL helpers** (`20261231200007_site_timezone.sql`): `site_tz(site)`, `site_day(site, ts)` and
+- **SQL helpers** (`20261231200012_site_timezone.sql`): `site_tz(site)`, `site_day(site, ts)` and
   `use_site_timezone(site)`, which runs `set_config('TimeZone', tz, true)`.
-- **Read RPC pattern** (`20261231200008_site_timezone_read_rpcs.sql`): the header has `SET "TimeZone" = 'UTC'`,
+- **Read RPC pattern** (`20261231200013_site_timezone_read_rpcs.sql`): the header has `SET "TimeZone" = 'UTC'`,
   and the first DECLARE initialiser is `v_site_tz text := public.use_site_timezone(p_site_id);`. Inside the
   function, `p_from::timestamptz`, `ts::date` and `date_trunc('day', ts)` all use local days. The caller's zone
   is restored when the function returns, which the PGlite test proves. A test fails if a later migration
@@ -40,7 +40,8 @@ in that zone, as a GA4 property time zone does. Until now every day was a UTC da
 | 29 RPCs: `get_overview_metrics`, `get_analytics_summary`, `get_realtime_stats`, `get_top_pages`, `get_top_paths`, `get_content_pages`, `get_content_performance`, `get_heatmap_pages`, `get_key_page_visits`, `get_navigation_flow`, `get_page_funnel`, `get_source_breakdown`, `get_campaign_breakdown`, `get_geo_breakdown`, `get_social_daily`, `get_social_overview`, `get_segment_stats`, `get_custom_dimension_breakdown`, `get_event_property_keys`, `get_cookiefree_summary`, `get_attribution_gap`, `get_form_stats`, `get_kpi_monthly`, `get_paid_ads_summary`, `get_data_coverage`, `get_ai_influence`, `get_ai_bot_tracking`, `get_reported_channel`, `consent_acceptance_by_country_lang` | Switch to the site zone (pattern above). Bodies are copied from their latest definitions. |
 | Dashboard filters (`src/lib/dashboard/filters.ts`, `DashboardFiltersContext`) | "Today", presets, the future-date clamp and `rangeBounds()` use the site zone. The context exposes `timeZone` and `bounds`. |
 | Hooks `useAIAgentJourney`, `useAISearchTraffic`, `useZeroClickRisk`; tabs AIBot, AI, ZeroClickRiskIndex, Ecommerce | Timestamp bounds come from `rangeBounds(from, to, tz)`; tz is part of the query key. |
-| `mcp-server`, `ai-assistant` | A bare `since`/`until` date means local midnight; the default window is the last 7 local days; `cortiq_daily_visitors` buckets by local day. |
+| `ai-assistant` | A bare `since`/`until` date means local midnight; the default window is the last 7 local days; `cortiq_daily_visitors` buckets by local day. |
+| `mcp-server` | Follow-up: the MCP rewrite on main (`_shared/mcp/`) replaced the phase 1 change, so its own `since`/`until` windows are still UTC days. Tools that call the RPCs above get local days. |
 
 ### (b) Write-time daily rollups
 
@@ -124,9 +125,10 @@ they are.
 ## Deploy order
 
 1. The future-dated migrations already on main (20261205… to 20261230…) keep their versions and sort before
-   `20261231200007`, so `20261231200008` replaces their latest RPC bodies. A migration added later that sorts
-   before `20261231200008` and redefines one of these RPCs must be folded into it (the test fails otherwise).
-2. `supabase db push --remote` for `20261231200007` and `20261231200008`.
-3. Functions: mcp-server, ai-assistant, content-tracking, funnel-analyzer, track-navigation, pixel-tracking,
-   import-server-logs, ab-test-calculator.
+   `20261231200012`, so `20261231200013` replaces their latest RPC bodies. A migration added later that sorts
+   before `20261231200013` and redefines one of these RPCs must be folded into it (the test fails otherwise).
+2. `supabase db push --remote` for `20261231200012` and `20261231200013`.
+3. Functions: ai-assistant, content-tracking, pixel-tracking, import-server-logs (funnel-analyzer,
+   track-navigation and ab-test-calculator were deleted by fix/security-debt; mcp-server has no code change and
+   reads its days through the RPCs above).
 4. dist FTP (settings UI, filters, labels).

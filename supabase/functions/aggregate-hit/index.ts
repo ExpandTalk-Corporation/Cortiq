@@ -10,7 +10,7 @@
  * (_shared/aggregate.js). Never logs IP, UA or hash.
  *
  * Auth: Bearer = the site's tracking key (sites.tracking_id) with body.siteId = site id or owner
- * id, or the account key (companies.api_key, WordPress plugin) with body.siteId = account id, in
+ * id, or the account key (companies.api_key_hash, WordPress plugin) with body.siteId = account id, in
  * which case the site is resolved from the page URL's domain and must belong to that account.
  *
  * Kinds: pageview, goal, and engagement ({ ms } of foreground time, GA4 definition) which only
@@ -22,6 +22,7 @@
  * Bots are dropped before any lookup; GPC after the site's jurisdiction decision is logged.
  */
 import { createClient } from '../_shared/supabase.ts';
+import { findCompanyByAccountKey } from '../_shared/account-key.ts';
 import { classifyBot, GENERIC_BOT_PATTERN } from '../_shared/ai-bot-registry.ts';
 import { normalizeGoals, matchPageVisitGoals } from '../_shared/conversion-goals.js';
 import { normHost, ownsHost } from '../_shared/site-host.ts';
@@ -59,7 +60,7 @@ async function resolveAggregateSite(supabase: any, key: string, siteId: string, 
   if (byKey) {
     return byKey.is_active !== false && (siteId === byKey.id || siteId === byKey.user_id) ? byKey : null;
   }
-  const { data: company } = await supabase.from('companies').select('id, is_active').eq('api_key', key).maybeSingle();
+  const company = await findCompanyByAccountKey<{ id: string; is_active: boolean }>(supabase, key, 'id, is_active');
   if (!company || company.is_active === false || company.id !== siteId) return null;
   const { data: domainSiteId } = await supabase.rpc('resolve_site_by_domain', { p_url: pageUrl.origin });
   if (!domainSiteId) return null;

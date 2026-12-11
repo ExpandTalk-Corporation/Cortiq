@@ -235,7 +235,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="analytics" className="space-y-6">
         <TabErrorBoundary tabName="Analytics">
-          <AnalyticsTab analytics={analytics} dateRange={dateRange} onNavigateToIntegrations={() => setActiveTab('integrations')} />
+          <AnalyticsTab analytics={analytics} dateRange={dateRange} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -272,7 +272,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="api-keys" className="space-y-6">
         <TabErrorBoundary tabName="API Keys">
-          <ApiKeysTab siteId={selectedSite.id} />
+          <ApiKeysTab />
         </TabErrorBoundary>
       </TabsContent>
 

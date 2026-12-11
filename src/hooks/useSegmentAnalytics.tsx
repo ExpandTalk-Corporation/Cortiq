@@ -55,13 +55,16 @@ export function useSegmentAnalytics(siteId: string | null, range: { from: string
     try {
       // Counted in the database (get_segment_stats): every session in the range, and
       // conversions matched to sessions by ID.
-      const { data, error } = await (supabase as any).rpc('get_segment_stats', {
+      const { data, error } = await supabase.rpc('get_segment_stats', {
         p_site_id: siteId, p_from: range.from, p_to: range.to,
       });
 
       if (error) throw error;
 
-      const totalSessions = Number(data?.total_sessions ?? 0);
+      type Row = { key: string; sessions: number; converting_sessions: number; conversion_value: number };
+      // jsonb RPC: the shape is defined by get_segment_stats.
+      const stats = data as unknown as { total_sessions?: number; devices?: Row[]; arrivals?: Row[] } | null;
+      const totalSessions = Number(stats?.total_sessions ?? 0);
       if (totalSessions === 0) {
         setSegmentMetrics([]);
         setInsights([]);
@@ -69,14 +72,13 @@ export function useSegmentAnalytics(siteId: string | null, range: { from: string
         return;
       }
 
-      type Row = { key: string; sessions: number; converting_sessions: number; conversion_value: number };
       const toStats = (rows: Row[] = []) => Object.fromEntries(rows.map((r) => [r.key, {
         sessions: Number(r.sessions),
         conversions: Number(r.converting_sessions),
         totalValue: Number(r.conversion_value),
       }]));
-      const deviceStats = toStats(data.devices);
-      const arrivalStats = toStats(data.arrivals);
+      const deviceStats = toStats(stats.devices);
+      const arrivalStats = toStats(stats.arrivals);
 
       // Beräkna konverteringsgrad per enhet
       const deviceSegments: Segment[] = Object.entries(deviceStats).map(([device, stats]) => {

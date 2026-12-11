@@ -201,6 +201,9 @@ serve(async (req) => {
         probe_triggered: false,
         ip_address:      anonymizeIP(ipSubnet),   // the Worker sends a subnet; truncate again, never trust the body
         source:          'server_log',
+        // The merge trigger folds this into a row server-hit or the browser layer already
+        // stored for the same request (migration 20261231200005).
+        seen_by:         ['cloudflare'],
       });
       if (aiErr) console.error('cloudflare-ingest ai_bot_traffic insert error:', aiErr);
     }

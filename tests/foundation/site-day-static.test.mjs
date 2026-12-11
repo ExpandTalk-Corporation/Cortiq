@@ -26,10 +26,10 @@ const ALLOWED = {
   '_shared/gtm-audit/sheets.ts': [1, 'dates of a GTM export file, not traffic'],
   'click-fraud-analysis/index.ts': [1, 'Google Ads API dates; days follow the Ads account time zone (p_tz)'],
   'cloudflare-analytics/index.ts': [1, 'Cloudflare GraphQL API dates are UTC'],
-  'bing-webmaster-data/index.ts': [4, 'Bing Webmaster API dates'],
   'ga4-search-terms/index.ts': [1, 'GA4 Data API dates (GA4 property time zone)'],
   'generate-dashboard-insights/index.ts': [2, 'validates a YYYY-MM-DD range; not a bucket'],
-  'analytics-content/index.ts': [2, 'legacy company-level content API (analytics_summary has no site); phase 2'],
+  'geo-analyze/index.ts': [1, 'fetch date of the analysed page (a fact label), not a report day'],
+  'ai-bot-behavior-analysis/index.ts': [2, 'prompt period label for the legacy last-N-days window (UTC); follow-up: site day'],
   'link-click-counter/index.ts': [1, 'link_click_counts stays on UTC days in phase 1 (aggregate rollups); phase 2'],
 };
 
@@ -58,13 +58,11 @@ test('no new UTC-day cuts of timestamps in Edge Functions', () => {
 });
 
 test('simple daily rollups and assistant windows use the site day', () => {
+  // funnel-analyzer, track-navigation and ab-test-calculator were deleted by fix/security-debt.
   const uses = {
     'content-tracking/index.ts': /dayInZone\(new Date\(\), await siteTimeZone\(supabase, siteId\)\)/,
-    'funnel-analyzer/index.ts': /dayInZone\(new Date\(\), await siteTimeZone\(supabase, siteId\)\)/,
-    'track-navigation/index.ts': /dayInZone\(new Date\(\), await siteTimeZone\(/,
     'pixel-tracking/index.ts': /p_date: dayInZone\(new Date\(\), await siteTimeZone\(supabase, siteId\)\)/,
     'import-server-logs/index.ts': /p_date: dayInZone\(logEntry\.timestamp, siteTz\)/,
-    'ab-test-calculator/index.ts': /dayInZone\(new Date\(\), await siteTimeZone\(supabase, test\.site_id\)\)/,
     'ai-assistant/index.ts': /windowInZone\(input\.since, input\.until, tz\)/,
   };
   for (const [file, re] of Object.entries(uses)) {

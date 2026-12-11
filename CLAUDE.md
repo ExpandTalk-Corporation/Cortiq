@@ -60,6 +60,7 @@ All Edge Functions live in `supabase/functions/`. They use `Deno.env.get()` for 
 
 ### Database
 All tables have Row Level Security enabled. Company isolation is enforced at the DB level — never rely solely on application-layer filtering. Use `site_id` and `company_id` consistently.
+New migration versions come from `node scripts/next-migration.mjs [name]` (today UTC, after the latest) — never "latest + 1 day"; `tests/foundation/migration-dates.test.mjs` rejects invalid or duplicate versions and, from 2027, future-dated ones (the applied chain up to 2026-12-31 is never renamed).
 
 ### Environment variables
 Frontend vars are prefixed `VITE_`. Only the anon/publishable key goes in the browser — the service role key is Edge Function only.
@@ -143,7 +144,7 @@ Upload function: `google-ads-quality-upload` — requires a Google Ads connectio
 | `form_registry` | Auto-discovered forms with provider GUIDs and user-assigned labels |
 | New columns on `unified_visitors` | `gclid`, `fbclid`, `msclkid`, `ttclid`, `li_fat_id`, `click_id_consent_given` |
 | New columns on `conversion_events` | `gclid`, `hashed_email`, `lead_quality`, `quality_value`, `upload_status` |
-| New columns on `sites` | `hubspot_webhook_secret`, `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` |
+| New columns on `sites` | `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` (the webhook secret is sealed in `site_secrets`) |
 
 ### RLS convention
 All new tables use: `site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid())`. Edge Function writes use `SUPABASE_SERVICE_ROLE_KEY` (bypasses RLS).
@@ -214,6 +215,10 @@ Spec: `docs/superpowers/specs/2026-11-12-cookieless-session-stitching.md`.
 - Never cookies or localStorage in cookieless mode; click IDs stay marketing-gated (off in cookieless).
 - Copy: "sessionStorage after consent" — never "nothing stored" for cookieless, never "no consent needed".
 - Phase 2 (not built): daily-salted server hash, consent-only, after jurist review + DPA 1.6.
+- **Owner of the mode: `sites.tracking_mode`.** The server enforces it (visitor-identification and record-conversion
+  refuse, track-event skips the reported-channel config for `cookieless`). The snippet's `data-cookieless` and the WP
+  plugin's `tracking_mode` option are client copies: the snippet setup writes `sites.tracking_mode` when the policy is
+  confirmed; the WP option is not synced yet (the tracker does not report its mode, so a mismatch is not detected).
 
 ---
 
@@ -403,7 +408,7 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
   zone. Setup → Site settings → "Report time zone"; new sites default to the browser zone.
 - **Read RPCs:** header `SET "TimeZone" = 'UTC'` + first initialiser `v_site_tz text := public.use_site_timezone(p_site_id);`
   — then `::date`, `date_trunc('day')` and `p_from::timestamptz` are local. Copy this pattern when redefining any RPC
-  in `20261231200008`; `tests/foundation/site-timezone.test.mjs` fails otherwise.
+  in `20261231200013`; `tests/foundation/site-timezone.test.mjs` fails otherwise.
 - **TS:** `_shared/site-time.ts` (`dayInZone`, `todayInZone`, `rangeBoundsInZone`, `windowInZone`, `siteTimeZone`),
   reused by `src/lib/siteTime.ts` and the dashboard filters (`timeZone`, `bounds` in the filters context). Never cut
   `toISOString()` to a day in `supabase/functions` for a report day — `site-day-static.test.mjs` has an allow-list
@@ -411,6 +416,30 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
 - Still UTC days by design: aggregate rollups, salts and `aggregate_visitors` (deleted when the UTC day ends),
   `link_click_counts`, Cloudflare, GA4/GSC/Ads imports. Moving aggregate to local days is phase 2 in the spec.
 - A sum of daily uniques is labelled "Daily visitors (sum)", never "unique visitors" (`visitor-labels.test.mjs`).
+
+---
+
+## Sealed secrets (added 2026-12-04)
+
+- Secrets that must be recovered later are stored AES-256-GCM sealed (`_shared/sealed-secret.ts`, `v1:` + base64,
+  purpose bound as AAD) under `SECRETS_SEAL_KEY` (32 bytes, base64): GSC refresh tokens
+  (`site_google_credentials.refresh_token_sealed`; access tokens are not stored), HubSpot webhook secrets
+  (`site_secrets`, service only; the wizard sends the secret to `hubspot-lead-webhook` `_configure`, never returned) and
+  Anthropic BYOK keys (`company_secrets.anthropic_api_key_sealed` + `_last4`). Google Ads keeps `GOOGLE_ADS_TOKEN_KEY`.
+- Account keys are looked up by `companies.api_key_hash` (`_shared/account-key.ts`); `issue_company_api_key()` hands a
+  new key out once.
+- The plaintext columns were sealed by a one-off sweep and dropped on 2026-12-10
+  (`20261231200010_drop_plaintext_secrets.sql`, `20261231200011_drop_plaintext_secrets_2.sql`). The helpers read
+  only the sealed columns; `tests/foundation/sealed-secrets.test.mjs` fails if code names a dropped column again.
+- Second round (`20261231200009`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
+  `bing-webmaster-data` function (status/connect/data/disconnect, owner check) touches it — the browser never sees it;
+  `site_integrations` is service role only. `company_integrations` secrets are one sealed JSON in `secrets_sealed`
+  (authenticated reads non-secret columns only). `remarketing_settings.meta_access_token` is dropped.
+- Compare-only tokens are stored as SHA-256 hex (`_shared/token-hash.ts`, same as SQL
+  `encode(sha256(convert_to(x,'UTF8')),'hex')`): Tracking Check `share_token_hash` (the link is shown once; replace or
+  revoke) and `canary_hits.token_hash`. `agent-telemetry` replaces credential-like span attributes with `sha256:` + hex
+  (`_shared/redact-attributes.ts`; token counts stay). The plaintext token columns were
+  dropped by `20261231200011` (`tests/foundation/hashed-tokens.test.mjs`).
 
 ---
 

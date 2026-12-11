@@ -226,9 +226,9 @@ export function withCortIQTelemetry(
 
     server.setRequestHandler = (schema: unknown, handler: Function, ...rest: unknown[]): unknown => {
       // Detect tools/call schema by method name (works across SDK versions)
-      const schemaMethod =
-        (schema as Record<string, unknown>)?.method as string |undefined ??
-        (schema as Record<string, unknown>)?.shape?.method?._def?.value as string | undefined;
+      // schema is a Zod object from the MCP SDK: a literal `method`, or `shape.method._def.value`.
+      const s = schema as { method?: string; shape?: { method?: { _def?: { value?: string } } } } | undefined;
+      const schemaMethod = s?.method ?? s?.shape?.method?._def?.value;
 
       if (schemaMethod === 'tools/call' && typeof handler === 'function') {
         const wrappedHandler = async (request: Record<string, unknown>, extra: unknown): Promise<unknown> => {

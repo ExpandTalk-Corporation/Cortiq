@@ -478,7 +478,8 @@ Authorization: Bearer YOUR_API_KEY
               <span className="font-medium text-green-400">Read-only by design.</span>
               <span className="text-muted-foreground">
                 {' '}Your agent can only query data. No tracking events, sessions, or settings can be modified through the MCP API.
-                All queries are scoped to your site — no cross-tenant access is possible.
+                Each key only reads the site it was created for. Results go to the AI client you connect and may be
+                processed by its AI provider under that provider's terms.
               </span>
             </div>
           </div>

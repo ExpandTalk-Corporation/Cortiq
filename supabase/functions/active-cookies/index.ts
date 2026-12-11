@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
+import { accessDeniedResponse, requireSiteAccessForRequest } from "../_shared/site-access.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -80,11 +81,6 @@ serve(async (req) => {
   }
 
   try {
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    );
-
     const { site_id }: ActiveCookiesRequest = await req.json();
 
     if (!site_id) {
@@ -93,6 +89,16 @@ serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+
+    // The caller must have access to the site (RLS through their own session) before the
+    // service-role reads of the site row and its detected cookies.
+    const access = await requireSiteAccessForRequest(req, site_id);
+    if (!access.ok) return accessDeniedResponse(access, corsHeaders);
+
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
 
     console.log('Fetching active cookies for site:', site_id);
 

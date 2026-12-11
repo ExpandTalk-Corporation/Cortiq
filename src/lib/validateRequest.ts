@@ -180,7 +180,7 @@ export function validateNested<T>(
   path: string
 ): ValidationResponse<T> {
   const result = validateRequest(schema, data);
-  if (!result.success) {
+  if (result.success === false) {
     // Update error paths to include the parent path
     result.error.details = result.error.details.map((detail) => ({
       ...detail,
@@ -201,7 +201,7 @@ export function getFirstError<T>(
   data: unknown
 ): string | null {
   const result = validateRequest(schema, data);
-  if (result.success) return null;
+  if (result.success === true) return null;
   return result.error.details[0]?.message || 'Validation failed';
 }
 
@@ -284,7 +284,7 @@ export function validateBatch<T>(
 
   items.forEach((item, index) => {
     const result = validateRequest(schema, item);
-    if (result.success) {
+    if (result.success === true) {
       valid.push(result.data);
     } else {
       errors.push({

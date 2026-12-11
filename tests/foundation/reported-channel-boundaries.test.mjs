@@ -55,10 +55,10 @@ test('capture paths never send the category to an outside service', () => {
 
 test('SQL: only the layer 1.5 migration knows the column; the read is aggregate', () => {
   const migrations = walk('supabase/migrations').filter((f) => f.endsWith('.sql') && MENTION.test(read(f)));
-  // 20261231200008 (site time zone) redefines get_reported_channel only; the same checks apply to it.
+  // 20261231200013 (site time zone) redefines get_reported_channel only; the same checks apply to it.
   assert.deepEqual(migrations.map((f) => f.split('/').pop()).sort(),
-    ['20261210000001_reported_channel.sql', '20261231200008_site_timezone_read_rpcs.sql']);
-  for (const f of ['20261210000001_reported_channel.sql', '20261231200008_site_timezone_read_rpcs.sql']) {
+    ['20261210000001_reported_channel.sql', '20261231200013_site_timezone_read_rpcs.sql']);
+  for (const f of ['20261210000001_reported_channel.sql', '20261231200013_site_timezone_read_rpcs.sql']) {
     const sql = read(`supabase/migrations/${f}`);
     const fn = sql.match(/FUNCTION public\.get_reported_channel[\s\S]*?\$\$;/)[0];
     // The join key is the only use of the conversion id; it never reaches the output.

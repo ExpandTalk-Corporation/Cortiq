@@ -204,8 +204,12 @@ export function ExportButton({
           throw new Error('Unsupported format');
       }
 
-      // Upload to Supabase Storage
-      const filename = `exports/${config.reportType}/${Date.now()}.${extension}`;
+      // Upload to Supabase Storage. The bucket's RLS only allows the caller's own folder
+      // (<user id>/...), and send-export-email only signs links for objects there.
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Not signed in');
+      const reportFolder = config.reportType.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 64) || 'export';
+      const filename = `${user.id}/${reportFolder}/${Date.now()}.${extension}`;
       const blob = typeof content === 'string'
         ? new Blob([content], { type: mimeType })
         : content;
@@ -220,33 +224,20 @@ export function ExportButton({
 
       if (uploadError) throw uploadError;
 
-      // Get public URL (temporary, expires in 1 hour)
-      const { data: urlData } = await supabase.storage
-        .from('exports')
-        .createSignedUrl(filename, 3600);
+      // The Edge Function signs the link itself and mails it to the account's own email.
+      const { data: mail, error: mailError } = await supabase.functions.invoke('send-export-email', {
+        body: { path: filename, rowCount: config.data.length }
+      });
 
-      if (!urlData) throw new Error('Failed to create download URL');
-
-      // Send email notification via Edge Function
-      const { data: { user } } = await supabase.auth.getUser();
-
-      if (user?.email) {
-        await supabase.functions.invoke('send-export-email', {
-          body: {
-            email: user.email,
-            reportType: config.reportType,
-            format: format,
-            downloadUrl: urlData.signedUrl,
-            rowCount: config.data.length,
-            expiresIn: 3600
-          }
-        });
+      if (!mailError && mail?.sent) {
+        toast.success(`Export ready. Download link sent to ${user.email ?? 'your email'}`, { duration: 5000 });
+      } else {
+        // Email not configured or failed: hand over the file directly instead.
+        const { data: urlData } = await supabase.storage.from('exports').createSignedUrl(filename, 3600);
+        if (!urlData) throw new Error('Failed to create download URL');
+        window.open(urlData.signedUrl, '_blank', 'noopener');
+        toast.success(`Exported ${config.data.length} rows as ${format.toUpperCase()}`);
       }
-
-      toast.success(
-        `Export started! Download link sent to ${user?.email || 'your email'}`,
-        { duration: 5000 }
-      );
     } catch (error) {
       console.error('Large export error:', error);
       toast.error('Failed to export large dataset');
@@ -367,24 +358,4 @@ export function ExportButton({
       </Dialog>
     </>
   );
-}
-
-/**
- * Simplified export function for quick use
- */
-export async function exportData(
-  data: any[],
-  filename: string,
-  format: ExportFormat = 'csv'
-) {
-  const button = new ExportButton({
-    config: {
-      reportType: 'custom',
-      data,
-      filename
-    }
-  });
-
-  // This is a utility function for programmatic exports
-  // The actual button component should be used in the UI
 }

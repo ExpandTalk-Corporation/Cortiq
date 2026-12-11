@@ -137,7 +137,8 @@ function SegmentStatsPanel({ companyId, dateRange }: { companyId: string; dateRa
 }
 
 export function IPSegmentsTab({ selectedSite, dateRange }: IPSegmentsTabProps) {
-  const companyId = selectedSite.company_id || selectedSite.id;
+  // sites has no company_id column: the owner's user id is the company id (see Site.user_id).
+  const companyId = selectedSite.user_id ?? '';
 
   return (
     <div className="space-y-10">

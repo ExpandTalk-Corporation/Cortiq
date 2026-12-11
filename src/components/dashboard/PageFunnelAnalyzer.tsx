@@ -73,13 +73,15 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
   const loadAvailablePages = async () => {
     try {
       // Most viewed pages in the date range under the URL filter (get_top_pages).
-      const { data, error } = await (supabase as any).rpc('get_top_pages', {
+      const { data, error } = await supabase.rpc('get_top_pages', {
         p_site_id: siteId, p_from, p_to, p_limit: 200, p_path,
       });
 
       if (error) throw error;
+      // jsonb RPC: the shape is defined by get_top_pages.
+      const top = data as unknown as { pages?: { url: string; views: number }[] } | null;
 
-      const sorted: { url: string; views: number }[] = (data?.pages ?? []).map((p: { url: string; views: number }) => ({
+      const sorted: { url: string; views: number }[] = (top?.pages ?? []).map((p: { url: string; views: number }) => ({
         url: p.url, views: Number(p.views ?? 0),
       }));
       const isImportant = (url: string) => IMPORTANT_PAGE_HINTS.some((hint) => url.includes(hint));
@@ -105,18 +107,23 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
     setIsLoading(true);
     try {
       // Counted in the database (get_page_funnel) for the global date range.
-      const { data, error } = await (supabase as any).rpc('get_page_funnel', {
+      const { data, error } = await supabase.rpc('get_page_funnel', {
         p_site_id: siteId, p_url: selectedUrl, p_from, p_to,
       });
       if (stale()) return;
       if (error) throw error;
+      // jsonb RPC: the shape is defined by get_page_funnel.
+      const f = data as unknown as Partial<Record<
+        'page_visits' | 'total_clicks' | 'form_starts' | 'form_submissions' | 'phone_clicks' | 'email_clicks',
+        number
+      >> | null;
 
-      const pageVisits = Number(data?.page_visits ?? 0);
-      const totalClicks = Number(data?.total_clicks ?? 0);
-      const formStarts = Number(data?.form_starts ?? 0);
-      const formSubmissions = Number(data?.form_submissions ?? 0);
-      const phoneClicks = Number(data?.phone_clicks ?? 0);
-      const emailClicks = Number(data?.email_clicks ?? 0);
+      const pageVisits = Number(f?.page_visits ?? 0);
+      const totalClicks = Number(f?.total_clicks ?? 0);
+      const formStarts = Number(f?.form_starts ?? 0);
+      const formSubmissions = Number(f?.form_submissions ?? 0);
+      const phoneClicks = Number(f?.phone_clicks ?? 0);
+      const emailClicks = Number(f?.email_clicks ?? 0);
 
       const conversionRate = pageVisits > 0 ? (formSubmissions / pageVisits) * 100 : 0;
       const dropoffRate = formStarts > 0 ? ((formStarts - formSubmissions) / formStarts) * 100 : 0;

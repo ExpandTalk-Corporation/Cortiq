@@ -11,8 +11,7 @@ export function useAiAggregateReferrals(siteId: string, enabled = true) {
   return useQuery({
     queryKey: ['ai-referrals-aggregate', siteId, p_from, p_to],
     queryFn: async (): Promise<AiAggregateReferrals> => {
-      // Newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_ai_referrals_aggregate', { p_site_id: siteId, p_from, p_to });
+      const { data, error } = await supabase.rpc('get_ai_referrals_aggregate', { p_site_id: siteId, p_from, p_to });
       if (error) throw error;
       return parseAiAggregateReferrals(data);
     },

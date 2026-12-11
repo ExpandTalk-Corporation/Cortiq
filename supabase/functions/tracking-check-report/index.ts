@@ -1,5 +1,7 @@
-// Public, read-only Tracking Check report addressed by an unguessable share token.
+// Public, read-only Tracking Check report addressed by an unguessable share token. Only the
+// token's SHA-256 is stored (tracking_check_runs.share_token_hash).
 import { createClient } from '../_shared/supabase.ts';
+import { tokenHash } from '../_shared/token-hash.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, content-type', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
@@ -13,7 +15,7 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: run, error: runError } = await db.from('tracking_check_runs')
     .select('id, mode, baseline_url, target_url, status, summary, finished_at, share_expires_at')
-    .eq('share_token', token).maybeSingle();
+    .eq('share_token_hash', await tokenHash(token)).maybeSingle();
   if (runError) { console.error('tracking-check-report run', runError); return json({ error: 'Internal error' }, 500); }
   if (!run || run.status !== 'done' || !run.share_expires_at || Date.parse(run.share_expires_at) < Date.now()) return json({ error: 'Not found' }, 404);
 
