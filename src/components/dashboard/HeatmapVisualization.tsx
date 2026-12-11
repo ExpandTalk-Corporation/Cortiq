@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ExternalLink, Flame, BarChart3, Zap, Monitor, Smartphone, Tablet, TrendingDown, Eye, Camera, RefreshCw, Upload } from 'lucide-react';
+import { aggregateCells, foldShare, foldPercentOfPage, pageAspectPercent } from '@/lib/heatmapGeometry';
+import { HEATMAP_POINT_LIMIT } from '@/hooks/useHeatmapData';
 import { useScreenshots, type SiteScreenshots } from '@/hooks/useScreenshots';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -21,6 +23,8 @@ interface HeatmapVisualizationProps {
   };
   pageTitle?: string;
   siteId?: string;
+  /** Period the points cover, as shown to the user. */
+  periodLabel?: string;
 }
 
 export function HeatmapVisualization({ 
@@ -29,7 +33,8 @@ export function HeatmapVisualization({
   loading,
   filters,
   pageTitle,
-  siteId
+  siteId,
+  periodLabel
 }: HeatmapVisualizationProps) {
   const [viewMode, setViewMode] = useState<'heatmap' | 'points'>('heatmap');
   const [screenshots, setScreenshots] = useState<SiteScreenshots>({});
@@ -44,9 +49,7 @@ export function HeatmapVisualization({
 
   const loadScreenshots = async () => {
     if (!siteId) return;
-    console.log('Loading screenshots for siteId:', siteId);
     const screenshotData = await getScreenshots(siteId);
-    console.log('Loaded screenshot data:', screenshotData);
     setScreenshots(screenshotData);
   };
 
@@ -56,11 +59,9 @@ export function HeatmapVisualization({
       return;
     }
     
-    console.log('Taking screenshot:', { selectedUrl, siteId, deviceType: filters?.deviceType || 'desktop' });
     
     try {
       const result = await takeScreenshot(selectedUrl, siteId, filters?.deviceType as any || 'desktop');
-      console.log('Screenshot result:', result);
       await loadScreenshots(); // Reload screenshots after taking new one
     } catch (error) {
       console.error('Failed to take screenshot:', error);
@@ -140,96 +141,55 @@ export function HeatmapVisualization({
   };
 
   const currentScreenshot = getScreenshotForPage(screenshots, selectedUrl, filters?.deviceType || 'desktop');
-  const validScreenshot = currentScreenshot;
-  
-  // Above the fold line (responsive based on device type)
-  const getFoldLine = (deviceType: string) => {
-    switch (deviceType) {
-      case 'mobile': return 600;  // Mobile fold line
-      case 'tablet': return 700;  // Tablet fold line  
-      case 'desktop': return 800; // Desktop fold line (increased from 600)
-      default: return 800;
-    }
+  const deviceFilter = filters?.deviceType || 'all';
+  // Which device the shown screenshot was taken for (lookup falls back to 'all', then 'desktop').
+  const screenshotDevice = (() => {
+    const urlShots = screenshots[selectedUrl] as Record<string, unknown> | undefined;
+    if (!currentScreenshot || !urlShots) return null;
+    return Object.keys(urlShots).find((k) => urlShots[k] === currentScreenshot) ?? null;
+  })();
+  const layoutMismatch = Boolean(currentScreenshot) && deviceFilter !== 'all' && screenshotDevice !== deviceFilter
+    && !(deviceFilter === 'desktop' && screenshotDevice === 'all');
+
+  const cells = useMemo(() => aggregateCells(heatmapData), [heatmapData]);
+  const fold = useMemo(() => foldShare(heatmapData), [heatmapData]);
+  const foldPercent = useMemo(() => foldPercentOfPage(heatmapData), [heatmapData]);
+  const canvasAspect = useMemo(() => pageAspectPercent(heatmapData), [heatmapData]);
+
+  const totalInteractions = fold.above + fold.below + fold.unknown;
+  const maxCount = Math.max(...cells.map((c) => c.count), 1);
+  const known = fold.above + fold.below;
+  const aboveFoldPercentage = known > 0 ? Math.round((fold.above / known) * 100) : 0;
+  const belowFoldPercentage = known > 0 ? 100 - aboveFoldPercentage : 0;
+  const capped = heatmapData.length >= HEATMAP_POINT_LIMIT;
+
+  const getHeatColor = (count: number) => {
+    const ratio = count / maxCount;
+    if (ratio > 0.8) return '220, 38, 38';
+    if (ratio > 0.6) return '239, 68, 68';
+    if (ratio > 0.4) return '249, 115, 22';
+    if (ratio > 0.2) return '234, 179, 8';
+    return '59, 130, 246';
   };
 
-  const getViewportSize = (deviceType: string) => {
-    switch (deviceType?.toLowerCase()) {
-      case 'mobile': return { width: 375, height: 667 };
-      case 'tablet': return { width: 768, height: 1024 };
-      case 'desktop': return { width: 1920, height: 1080 };
-      default: return { width: 1920, height: 1080 };
-    }
-  };
-
-  const FOLD_LINE = getFoldLine(filters?.deviceType || 'desktop');
-  
-  const getIntensityColor = (intensity: number, maxIntensity: number) => {
-    const ratio = intensity / maxIntensity;
-    if (ratio > 0.8) return 'bg-red-600 shadow-red-500/50';
-    if (ratio > 0.6) return 'bg-red-500 shadow-red-400/40';
-    if (ratio > 0.4) return 'bg-orange-500 shadow-orange-400/40';
-    if (ratio > 0.2) return 'bg-yellow-500 shadow-yellow-400/30';
-    return 'bg-blue-500 shadow-blue-400/30';
-  };
-
-  const getHeatmapGradient = (intensity: number, maxIntensity: number) => {
-    const ratio = intensity / maxIntensity;
-    const opacity = Math.min(ratio * 0.9 + 0.3, 1);
-    
-    if (ratio > 0.8) return `rgba(220, 38, 38, ${opacity})`;
-    if (ratio > 0.6) return `rgba(239, 68, 68, ${opacity})`;
-    if (ratio > 0.4) return `rgba(249, 115, 22, ${opacity})`;
-    if (ratio > 0.2) return `rgba(234, 179, 8, ${opacity})`;
-    return `rgba(59, 130, 246, ${opacity})`;
-  };
-
-  const getGlowEffect = (intensity: number, maxIntensity: number) => {
-    const ratio = intensity / maxIntensity;
-    if (ratio > 0.8) return 'shadow-lg shadow-red-500/60';
-    if (ratio > 0.6) return 'shadow-md shadow-red-400/50';
-    if (ratio > 0.4) return 'shadow-md shadow-orange-400/50';
-    return 'shadow-sm shadow-blue-400/30';
-  };
-
-  const maxIntensity = Math.max(...heatmapData.map(p => p.intensity), 1);
-  const totalInteractions = heatmapData.reduce((sum, point) => sum + point.intensity, 0);
-  
-  // Above/below the fold statistics (fixed calculation)
-  const aboveFoldInteractions = heatmapData.filter(p => {
-    const yCoord = p.grid_y !== undefined ? 
-      (p.grid_y / 50) * getViewportSize(filters?.deviceType || 'desktop').height : // Use correct viewport height
-      (p.y_coordinate || 0);
-    return yCoord < FOLD_LINE;
-  }).reduce((sum, point) => sum + point.intensity, 0);
-  
-  const belowFoldInteractions = heatmapData.filter(p => {
-    const yCoord = p.grid_y !== undefined ? 
-      (p.grid_y / 50) * getViewportSize(filters?.deviceType || 'desktop').height : // Use correct viewport height
-      (p.y_coordinate || 0);
-    return yCoord >= FOLD_LINE;
-  }).reduce((sum, point) => sum + point.intensity, 0);
-  
-  const aboveFoldPercentage = totalInteractions > 0 ? Math.round((aboveFoldInteractions / totalInteractions) * 100) : 0;
-  const belowFoldPercentage = totalInteractions > 0 ? Math.round((belowFoldInteractions / totalInteractions) * 100) : 0;
-
-  const getInteractionTypeIcon = (type: string) => {
-    switch (type) {
-      case 'click': return '🖱️';
-      case 'scroll': return '📜';
-      case 'mousemove': return '🖱️';
-      default: return '👆';
-    }
+  const getIntensityColor = (count: number) => {
+    const ratio = count / maxCount;
+    if (ratio > 0.8) return 'bg-red-600';
+    if (ratio > 0.6) return 'bg-red-500';
+    if (ratio > 0.4) return 'bg-orange-500';
+    if (ratio > 0.2) return 'bg-yellow-500';
+    return 'bg-blue-500';
   };
 
   const getDeviceIcon = (deviceType: string) => {
     switch (deviceType?.toLowerCase()) {
       case 'mobile': return <Smartphone className="h-4 w-4" />;
       case 'tablet': return <Tablet className="h-4 w-4" />;
-      case 'desktop': return <Monitor className="h-4 w-4" />;
       default: return <Monitor className="h-4 w-4" />;
     }
   };
 
+  const interactionLabel = filters?.interactionType === 'all' ? 'interactions' : `${filters?.interactionType || 'click'}s`;
 
   if (loading) {
     return (
@@ -253,8 +213,8 @@ export function HeatmapVisualization({
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <div className="flex-1">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex-1 min-w-0">
             <CardTitle className="flex items-center gap-2 text-xl">
               <Flame className="h-6 w-6 text-red-500" />
               Heatmap Visualization
@@ -265,28 +225,29 @@ export function HeatmapVisualization({
                   {pageTitle}
                 </div>
               )}
-              <div className="text-sm text-muted-foreground font-mono bg-muted/50 px-2 py-1 rounded">
+              <div className="text-sm text-muted-foreground font-mono bg-muted/50 px-2 py-1 rounded truncate">
                 {selectedUrl}
               </div>
               <CardDescription>
-                Showing {filters?.interactionType === 'all' ? 'all interactions' : filters?.interactionType || 'clicks'}
-                {filters?.deviceType && filters.deviceType !== 'all' && (
+                Showing {interactionLabel}
+                {deviceFilter !== 'all' && (
                   <span className="inline-flex items-center gap-1 ml-2">
-                    {getDeviceIcon(filters.deviceType)}
-                    {filters.deviceType}
+                    {getDeviceIcon(deviceFilter)}
+                    {deviceFilter}
                   </span>
                 )}
-                {' '}on this page. Each dot is a cluster of interactions at that position; warmer colours
-                mean more interactions. The dashed line marks the fold for the selected device, so
-                anything below it was only reached by visitors who scrolled. Positions are laid over a
-                screenshot of the page, so take or update the screenshot after a redesign. Data comes from
-                the CortIQ tracking script and is recorded only for visitors who accepted analytics cookies.
+                {' '}on this page. Each spot is where visitors clicked, placed by its position on the whole
+                page; warmer colours mean more clicks in the same spot. The dashed line marks a typical first
+                screen, so anything below it was only reached by visitors who scrolled. Positions are laid over
+                a screenshot of the page, so update the screenshot after a redesign. Data comes from the CortIQ
+                tracking script and is recorded only after a visitor accepts analytics cookies, so clicks on
+                the cookie banner itself are never in the heatmap.
               </CardDescription>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               size="sm"
               onClick={handleTakeScreenshot}
               disabled={screenshotLoading || !siteId}
@@ -298,7 +259,7 @@ export function HeatmapVisualization({
               )}
               {currentScreenshot ? 'Update screenshot' : 'Take screenshot'}
             </Button>
-            
+
             <div className="flex flex-col gap-2">
               <div className="flex items-center">
                 <label htmlFor="screenshot-upload" className="cursor-pointer">
@@ -326,26 +287,13 @@ export function HeatmapVisualization({
                   className="hidden"
                 />
               </div>
-              {(() => {
-                const deviceType = filters?.deviceType || 'desktop';
-                const getRecommendedSize = () => {
-                  switch (deviceType) {
-                    case 'mobile': return '375×667px (or similar mobile format)';
-                    case 'tablet': return '768×1024px (or similar tablet format)';
-                    case 'desktop': return '1920×1080px (or larger)';
-                    default: return '1920×1080px (or larger)';
-                  }
-                };
-                return (
-                  <p className="text-xs text-muted-foreground">
-                    Recommended size: {getRecommendedSize()}
-                  </p>
-                );
-              })()}
+              <p className="text-xs text-muted-foreground">
+                Full-page screenshot, {deviceFilter === 'mobile' ? '375' : deviceFilter === 'tablet' ? '768' : '1920'}px wide
+              </p>
             </div>
-            
-            <Button 
-              variant="outline" 
+
+            <Button
+              variant="outline"
               size="sm"
               onClick={() => window.open(selectedUrl, '_blank')}
             >
@@ -360,332 +308,186 @@ export function HeatmapVisualization({
           {/* Statistics */}
           <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
             <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg">
-              <BarChart3 className="h-4 w-4 text-blue-500" />
+              <Zap className="h-4 w-4 text-orange-500" />
               <div>
-                <div className="text-sm font-medium">{heatmapData.length}</div>
-                <div className="text-xs text-muted-foreground">Points</div>
+                <div className="text-sm font-medium">{totalInteractions.toLocaleString()}</div>
+                <div className="text-xs text-muted-foreground">Clicks</div>
               </div>
             </div>
             <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg">
-              <Zap className="h-4 w-4 text-orange-500" />
+              <BarChart3 className="h-4 w-4 text-blue-500" />
               <div>
-                <div className="text-sm font-medium">{totalInteractions}</div>
-                <div className="text-xs text-muted-foreground">Interactions</div>
+                <div className="text-sm font-medium">{cells.length.toLocaleString()}</div>
+                <div className="text-xs text-muted-foreground">Spots</div>
               </div>
             </div>
             <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg">
               <Flame className="h-4 w-4 text-red-500" />
               <div>
-                <div className="text-sm font-medium">{maxIntensity}</div>
-                <div className="text-xs text-muted-foreground">Max intensity</div>
+                <div className="text-sm font-medium">{cells.length ? maxCount : 0}</div>
+                <div className="text-xs text-muted-foreground">Clicks in busiest spot</div>
               </div>
             </div>
-            <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg">
+            <div className="flex items-center gap-2 p-3 rounded-lg border border-green-500/30 bg-green-500/10">
               <Eye className="h-4 w-4 text-green-600" />
               <div>
-                <div className="text-sm font-medium text-green-800">{aboveFoldPercentage}%</div>
-                <div className="text-xs text-green-600">Above fold</div>
+                <div className="text-sm font-medium text-green-800 dark:text-green-300">{aboveFoldPercentage}%</div>
+                <div className="text-xs text-green-700 dark:text-green-400">In first screen</div>
               </div>
             </div>
-            <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+            <div className="flex items-center gap-2 p-3 rounded-lg border border-blue-500/30 bg-blue-500/10">
               <TrendingDown className="h-4 w-4 text-blue-600" />
               <div>
-                <div className="text-sm font-medium text-blue-800">{belowFoldPercentage}%</div>
-                <div className="text-xs text-blue-600">Below fold</div>
+                <div className="text-sm font-medium text-blue-800 dark:text-blue-300">{belowFoldPercentage}%</div>
+                <div className="text-xs text-blue-700 dark:text-blue-400">After scrolling</div>
               </div>
             </div>
             <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg">
-              <div className="text-sm font-medium">{filters?.days || 7}</div>
-              <div className="text-xs text-muted-foreground">Days</div>
+              <div>
+                <div className="text-sm font-medium">{periodLabel ?? `Last ${filters?.days ?? 365} days`}</div>
+                <div className="text-xs text-muted-foreground">Period</div>
+              </div>
             </div>
           </div>
 
+          {capped && (
+            <p className="text-xs text-muted-foreground">
+              Showing the newest {HEATMAP_POINT_LIMIT.toLocaleString()} clicks. Shorten the period to see an older stretch.
+            </p>
+          )}
+
           {/* View Mode Tabs */}
-          <Tabs value={viewMode} onValueChange={(value) => setViewMode(value as any)}>
+          <Tabs value={viewMode} onValueChange={(value) => setViewMode(value as 'heatmap' | 'points')}>
             <TabsList>
               <TabsTrigger value="heatmap">Heatmap</TabsTrigger>
-              <TabsTrigger value="points">Points</TabsTrigger>
+              <TabsTrigger value="points">Spots</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="heatmap" className="mt-4">
-              <div className="relative bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg border-2 border-dashed border-gray-200 min-h-[800px] overflow-hidden">
-                {/* Browser-like header */}
-                <div className="bg-gray-200 px-4 py-2 border-b flex items-center gap-2">
-                  <div className="flex gap-1">
-                    <div className="w-3 h-3 bg-red-400 rounded-full"></div>
-                    <div className="w-3 h-3 bg-yellow-400 rounded-full"></div>
-                    <div className="w-3 h-3 bg-green-400 rounded-full"></div>
-                  </div>
-                  <div className="text-xs text-gray-600 bg-white px-2 py-1 rounded flex-1 truncate">
-                    {selectedUrl}
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-gray-500">
-                    {getDeviceIcon(filters?.deviceType || 'desktop')}
-                    <span>{getViewportSize(filters?.deviceType || 'desktop').width}px × {getViewportSize(filters?.deviceType || 'desktop').height}px</span>
-                  </div>
+            <TabsContent value="heatmap" className="mt-4 space-y-2">
+              {currentScreenshot && (
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground flex-wrap">
+                  <span className="inline-flex items-center gap-1">
+                    {getDeviceIcon(screenshotDevice || 'desktop')}
+                    Screenshot {screenshotDevice && screenshotDevice !== 'all' ? `(${screenshotDevice}) ` : ''}
+                    taken {new Date(currentScreenshot.timestamp).toLocaleDateString('sv-SE')}
+                  </span>
+                  <span>Scroll inside the frame to see the whole page.</span>
                 </div>
+              )}
+              {layoutMismatch && (
+                <div className="p-2 rounded border border-yellow-500/30 bg-yellow-500/10 text-xs text-yellow-800 dark:text-yellow-300">
+                  No {deviceFilter} screenshot of this page yet, so the {screenshotDevice || 'desktop'} layout is shown.
+                  {' '}{deviceFilter} clicks follow the {deviceFilter} layout and will not line up. Take a {deviceFilter} screenshot.
+                </div>
+              )}
 
-                {/* Heatmap content area */}
-                <div className="relative min-h-[750px]">
-                  {/* Above the fold area */}
-                  <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-green-50/30 to-green-100/20 border-b-2 border-green-200 border-dashed" 
-                       style={{ height: `${FOLD_LINE}px` }}>
-                    <div className="absolute top-2 left-4 text-xs font-medium text-green-700 bg-green-100 px-2 py-1 rounded shadow z-20">
-                      Above the fold ({aboveFoldPercentage}%)
+              {/* The page at its own proportions; clicks are percent of the whole page, so they line up. */}
+              <div className="max-h-[800px] overflow-y-auto rounded-lg border bg-muted/30">
+                <div
+                  className="relative w-full"
+                  style={currentScreenshot ? undefined : { paddingTop: `${Math.min(canvasAspect ?? 150, 600)}%` }}
+                >
+                  {currentScreenshot && (
+                    <img
+                      src={currentScreenshot.url}
+                      alt="Page screenshot"
+                      className="block w-full h-auto"
+                    />
+                  )}
+
+                  {!currentScreenshot && (
+                    <div className="absolute inset-x-0 top-0 flex flex-col items-center text-center p-8 text-muted-foreground">
+                      <Camera className="h-10 w-10 mb-3" />
+                      <h3 className="text-base font-medium text-foreground mb-1">No screenshot of this page</h3>
+                      <p className="text-sm max-w-md mb-4">
+                        The clicks are drawn on a blank page of the same shape. Take a screenshot to see them on the actual design.
+                      </p>
+                      <Button onClick={handleTakeScreenshot} disabled={screenshotLoading || !siteId} size="sm">
+                        {screenshotLoading ? (
+                          <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Camera className="h-4 w-4 mr-2" />
+                        )}
+                        {screenshotLoading ? 'Taking screenshot...' : 'Take screenshot'}
+                      </Button>
                     </div>
-                  </div>
-                  
-                  {/* Below the fold area */}
-                  <div className="absolute inset-x-0 bg-gradient-to-b from-blue-50/20 to-blue-100/10"
-                       style={{ top: `${FOLD_LINE}px`, bottom: 0 }}>
-                    <div className="absolute top-2 left-4 text-xs font-medium text-blue-700 bg-blue-100 px-2 py-1 rounded shadow z-20">
-                      Below the fold ({belowFoldPercentage}%)
+                  )}
+
+                  {foldPercent != null && cells.length > 0 && (
+                    <div
+                      className="absolute inset-x-0 border-t-2 border-dashed border-foreground/60 pointer-events-none z-10"
+                      style={{ top: `${foldPercent}%` }}
+                    >
+                      <span className="absolute -top-3 right-2 text-xs font-medium bg-background/90 text-foreground px-2 py-0.5 rounded shadow">
+                        Typical first screen
+                      </span>
                     </div>
+                  )}
+
+                  <div className="absolute inset-0 z-20">
+                    {cells.map((cell) => {
+                      const rgb = getHeatColor(cell.count);
+                      const size = 18 + Math.round((cell.count / maxCount) * 22);
+                      return (
+                        <div
+                          key={`${cell.x},${cell.y}`}
+                          className="absolute rounded-full"
+                          style={{
+                            left: `${cell.x}%`,
+                            top: `${cell.y}%`,
+                            width: size,
+                            height: size,
+                            transform: 'translate(-50%, -50%)',
+                            background: `radial-gradient(circle, rgba(${rgb}, 0.85) 0%, rgba(${rgb}, 0.45) 55%, rgba(${rgb}, 0) 100%)`,
+                          }}
+                          title={`${cell.count} ${cell.count === 1 ? 'click' : 'clicks'} • ${cell.x}% across, ${cell.y}% down the page • ${cell.aboveFold} in the visitor's first screen`}
+                        />
+                      );
+                    })}
                   </div>
-                  
-                  {/* Attention decay gradient overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-b from-transparent via-gray-900/5 to-gray-900/20 pointer-events-none"></div>
-                  
-                  {/* Fold line */}
-                  <div className="absolute inset-x-0 border-t-2 border-dashed border-gray-400 z-10"
-                       style={{ top: `${FOLD_LINE}px` }}>
-                     <div className="absolute -top-3 right-4 text-xs font-medium text-gray-600 bg-white px-2 py-1 rounded shadow">
-                       The Fold ({FOLD_LINE}px)
-                     </div>
-                  </div>
-                  
-                  <div className="p-4 min-h-[750px] relative">
-                    {/* Website Preview Background with screenshot or fallback */}
-                    <div className="absolute inset-4 bg-white rounded border overflow-hidden">
-                      {validScreenshot ? (
-                        <div className="relative w-full h-full">
-                          <img
-                            src={currentScreenshot.url}
-                            alt="Website screenshot"
-                            className="w-full h-full object-cover object-top"
-                            style={{
-                              imageRendering: 'crisp-edges'
-                            }}
-                          />
-                          <div className="absolute top-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded">
-                            {new Date(currentScreenshot.timestamp).toLocaleDateString('sv-SE')}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center h-full text-gray-500 bg-gray-50">
-                          <Camera className="h-12 w-12 mb-4 text-gray-400" />
-                          <h3 className="text-lg font-medium mb-2">No screenshot available</h3>
-                          <p className="text-sm text-center max-w-md mb-4">
-                            Take a screenshot of this page to see the heatmap overlaid on the actual design.
-                          </p>
-                          <Button 
-                            onClick={handleTakeScreenshot}
-                            disabled={screenshotLoading || !siteId}
-                            size="sm"
-                          >
-                            {screenshotLoading ? (
-                              <>
-                                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                                Taking screenshot...
-                              </>
-                            ) : (
-                              <>
-                                <Camera className="h-4 w-4 mr-2" />
-                                Take screenshot
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      )}
+
+                  {heatmapData.length === 0 && (
+                    <div className="absolute inset-x-0 top-0 z-30 flex justify-center p-6">
+                      <div className="bg-background/95 border rounded-lg p-6 max-w-md shadow">
+                        <h3 className="text-lg font-medium text-foreground mb-2">No {interactionLabel} in this selection</h3>
+                        <p className="text-sm text-muted-foreground">
+                          No {interactionLabel} were recorded for this page{deviceFilter !== 'all' ? ` on ${deviceFilter}` : ''} in the selected period.
+                        </p>
+                        <ul className="mt-4 text-xs text-muted-foreground text-left list-disc pl-5 space-y-1">
+                          <li>Install the CortIQ tracking script or the WordPress plugin on the site (Setup tab).</li>
+                          <li>Heatmap data is recorded only for visitors who accept analytics cookies.</li>
+                          <li>Pick another device, a page with traffic above, or widen the period in the filters below.</li>
+                        </ul>
+                      </div>
                     </div>
-                    
-                     {heatmapData.length === 0 && (
-                       <div className="absolute inset-0 flex flex-col items-center justify-center text-center z-30 bg-black/50 backdrop-blur-sm">
-                         <div className="bg-white/90 rounded-lg p-6 max-w-md">
-                           <div className="text-4xl mb-4">🔍</div>
-                           <h3 className="text-lg font-medium text-gray-800 mb-2">No heatmap data yet</h3>
-                           <p className="text-sm text-gray-600">
-                             No {filters?.interactionType === 'all' ? 'interaction' : filters?.interactionType || 'click'} data was recorded for this page in the selected period.
-                           </p>
-                           <ul className="mt-4 text-xs text-gray-600 text-left list-disc pl-5 space-y-1">
-                             <li>Install the CortIQ tracking script or the WordPress plugin on the site (Setup tab).</li>
-                             <li>Heatmap data is recorded only for visitors who accept analytics cookies.</li>
-                             <li>Pick a page with traffic above, or widen the period in the filters below.</li>
-                           </ul>
-                         </div>
-                       </div>
-                     )}
-                     
-                     {heatmapData.length > 0 && (
-                       <>
-                         {/* Heatmap gradient overlay */}
-                         <div className="absolute inset-0 pointer-events-none z-20">
-                           {heatmapData.map((point, index) => {
-                             // Scale coordinates based on screenshot viewport vs actual viewport
-                             const screenshot = currentScreenshot;
-                             const scaleX = screenshot ? (screenshot.viewport_width / 1920) : 1;
-                             const scaleY = screenshot ? (screenshot.viewport_height / 1080) : 1;
-                             
-                             // Handle both grid and legacy coordinate systems
-                               let leftPercent, topPercent;
-                                
-                                if (point.grid_x !== null && point.grid_y !== null && point.grid_x !== undefined && point.grid_y !== undefined) {
-                                  // New grid system: each grid cell is 2% of screen (50x50 = 100%)
-                                  leftPercent = (point.grid_x * 2);
-                                  topPercent = (point.grid_y * 2);
-                                  
-                                  console.log(`Grid point: (${point.grid_x}, ${point.grid_y}) -> (${leftPercent}%, ${topPercent}%)`);
-                                } else {
-                                  // Legacy coordinate system: konvertera pixlar till procent
-                                  const viewportWidth = point.viewport_width || 1920;
-                                  const viewportHeight = point.viewport_height || 1080;
-                                  
-                                  leftPercent = Math.min(Math.max(((point.x_coordinate || 0) / viewportWidth) * 100, 0), 98);
-                                  topPercent = Math.min(Math.max(((point.y_coordinate || 0) / viewportHeight) * 100, 0), 98);
-                                  
-                                  console.log(`Legacy point: (${point.x_coordinate}, ${point.y_coordinate}) viewport:(${viewportWidth}x${viewportHeight}) -> (${leftPercent}%, ${topPercent}%)`);
-                                }
-
-                              return (
-                                <div
-                                  key={`heatmap-${index}`}
-                                  className="absolute"
-                                  style={{
-                                    left: `${leftPercent}%`,
-                                    top: `${topPercent}%`,
-                                    width: '2%', // Fixed grid cell size 
-                                    height: '2%', // Fixed grid cell size
-                                    backgroundColor: getHeatmapGradient(point.intensity, maxIntensity),
-                                    transform: 'translate(-50%, -50%)',
-                                    border: '1px solid rgba(255,255,255,0.3)',
-                                    opacity: 0.7
-                                  }}
-                                />
-                             );
-                           })}
-                         </div>
-
-                         {/* Interaction points with enhanced styling */}
-                         {heatmapData.map((point, index) => {
-                           // Scale coordinates based on screenshot viewport vs actual viewport
-                           const screenshot = currentScreenshot;
-                           const scaleX = screenshot ? (screenshot.viewport_width / 1920) : 1;
-                           const scaleY = screenshot ? (screenshot.viewport_height / 1080) : 1;
-                           
-                               // Handle both grid and legacy coordinate systems
-                                let leftPercent, topPercent, xCoord, yCoord;
-                                
-                                if (point.grid_x !== null && point.grid_y !== null && point.grid_x !== undefined && point.grid_y !== undefined) {
-                                  // New grid system: fyrkantiga grid-celler
-                                  leftPercent = (point.grid_x * 2);
-                                  topPercent = (point.grid_y * 2);
-                                  xCoord = Math.round((point.grid_x * 2) * (point.viewport_width || 1920) / 100);
-                                  yCoord = Math.round((point.grid_y * 2) * (point.viewport_height || 1080) / 100);
-                                } else {
-                                  // Legacy coordinate system: konvertera pixlar till procent
-                                  const viewportWidth = point.viewport_width || 1920;
-                                  const viewportHeight = point.viewport_height || 1080;
-                                  
-                                  leftPercent = Math.min(Math.max(((point.x_coordinate || 0) / viewportWidth) * 100, 0), 98);
-                                  topPercent = Math.min(Math.max(((point.y_coordinate || 0) / viewportHeight) * 100, 0), 98);
-                                  xCoord = point.x_coordinate || 0;
-                                  yCoord = point.y_coordinate || 0;
-                                 leftPercent = Math.min(Math.max((point.x_coordinate || 0) / 10, 0), 95);
-                                 topPercent = Math.min(Math.max((point.y_coordinate || 0) / 10, 0), 90);
-                                 xCoord = point.x_coordinate || 0;
-                                 yCoord = point.y_coordinate || 0;
-                               }
-
-                              return (
-                                <div
-                                  key={`point-${index}`}
-                                  className={`absolute border-2 border-white cursor-pointer hover:scale-110 transition-all duration-200 z-30 ${getIntensityColor(point.intensity, maxIntensity)}`}
-                                  style={{
-                                    left: `${leftPercent}%`,
-                                    top: `${topPercent}%`,
-                                    width: '2%', // Fyrkantiga grid-celler 
-                                    height: '2%', // Fyrkantiga grid-celler
-                                    transform: 'translate(-50%, -50%)',
-                                    borderRadius: point.grid_x !== undefined ? '2px' : '50%', // Fyrkanter för grid, cirklar för legacy
-                                    boxShadow: `0 0 ${Math.min(point.intensity * 2 + 4, 20)}px ${getHeatmapGradient(point.intensity, maxIntensity)}50`
-                                  }}
-                                  title={`${getInteractionTypeIcon(point.interaction_type)} ${point.intensity} ${point.interaction_type}s på (${xCoord}, ${yCoord}) • ${yCoord < FOLD_LINE ? 'Above fold' : 'Below fold'} ${point.grid_x !== undefined ? ' • Grid(' + point.grid_x + ',' + point.grid_y + ')' : ' • Legacy'}`}
-                                />
-                             );
-                         })}
-                       </>
-                     )}
-                     
-                     {!validScreenshot && heatmapData.length === 0 && (
-                       <div className="absolute inset-0 flex flex-col items-center justify-center text-center z-30 bg-white/90 backdrop-blur-sm">
-                         <Camera className="h-12 w-12 mb-4 text-gray-400" />
-                         <h3 className="text-lg font-medium text-gray-600 mb-2">Screenshot needed</h3>
-                         <p className="text-sm text-gray-500 max-w-md mb-4">
-                           Take a screenshot of this page to visualize the heatmap data on the actual design.
-                         </p>
-                         <Button 
-                           onClick={handleTakeScreenshot}
-                           disabled={screenshotLoading || !siteId}
-                           size="sm"
-                         >
-                           {screenshotLoading ? (
-                             <>
-                               <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                               Taking screenshot...
-                             </>
-                           ) : (
-                             <>
-                               <Camera className="h-4 w-4 mr-2" />
-                               Take screenshot
-                             </>
-                           )}
-                         </Button>
-                       </div>
-                     )}
-                   </div>
-                 </div>
-               </div>
-             </TabsContent>
+                  )}
+                </div>
+              </div>
+            </TabsContent>
 
             <TabsContent value="points" className="mt-4">
               <div className="space-y-4">
-                {heatmapData.length === 0 ? (
+                {cells.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
                     No data to display
                   </div>
                 ) : (
                   <div className="grid gap-2 max-h-[400px] overflow-y-auto">
-                    {heatmapData.slice(0, 50).map((point, index) => (
-                      <div key={index} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
+                    {cells.slice(0, 50).map((cell) => (
+                      <div key={`${cell.x},${cell.y}`} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
                         <div className="flex items-center gap-3">
-                          <div className={`w-4 h-4 rounded-full ${getIntensityColor(point.intensity, maxIntensity)}`}></div>
-                          <div>
-                            <div className="text-sm font-medium">
-                              {getInteractionTypeIcon(point.interaction_type)} {point.interaction_type}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {point.grid_x !== undefined && point.grid_y !== undefined ? (
-                                <>Grid: ({point.grid_x}, {point.grid_y}) • GDPR-safe</>
-                              ) : (
-                                <>Position: ({point.x_coordinate || 0}, {point.y_coordinate || 0}) • Legacy</>
-                              )}
-                              {point.device_type && ` • ${point.device_type}`}
-                               <span className={`ml-2 px-2 py-0.5 rounded-full text-xs ${
-                                 (point.grid_y !== undefined ? 
-                                   (point.grid_y / 50) * getViewportSize(filters?.deviceType || 'desktop').height : 
-                                   (point.y_coordinate || 0)) < FOLD_LINE
-                                  ? 'bg-green-100 text-green-700' 
-                                  : 'bg-blue-100 text-blue-700'
-                              }`}>
-                                 {(point.grid_y !== undefined ? 
-                                   (point.grid_y / 50) * getViewportSize(filters?.deviceType || 'desktop').height : 
-                                   (point.y_coordinate || 0)) < FOLD_LINE ? 'Above fold' : 'Below fold'}
-                              </span>
-                            </div>
+                          <div className={`w-4 h-4 rounded-full ${getIntensityColor(cell.count)}`}></div>
+                          <div className="text-sm">
+                            {cell.x}% across, {cell.y}% down the page
+                            <span className="ml-2 text-xs text-muted-foreground">
+                              {cell.aboveFold === cell.count
+                                ? 'first screen'
+                                : cell.aboveFold === 0 ? 'after scrolling' : `${cell.aboveFold} of ${cell.count} in first screen`}
+                            </span>
                           </div>
                         </div>
                         <Badge variant="secondary">
-                          {point.intensity}x
+                          {cell.count}×
                         </Badge>
                       </div>
                     ))}
@@ -695,51 +497,28 @@ export function HeatmapVisualization({
             </TabsContent>
           </Tabs>
 
-          {/* Enhanced Legend */}
+          {/* Legend */}
           <div className="space-y-3 pt-4 border-t">
-            <div className="flex items-center gap-4">
-              <span className="text-sm font-medium text-muted-foreground">Intensity:</span>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-blue-500 rounded-full shadow-sm"></div>
-                  <span className="text-xs">Low (1-20%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-yellow-500 rounded-full shadow-sm"></div>
-                  <span className="text-xs">Medium (21-40%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-orange-500 rounded-full shadow-md shadow-orange-400/50"></div>
-                  <span className="text-xs">High (41-60%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-red-500 rounded-full shadow-md shadow-red-400/50"></div>
-                  <span className="text-xs">Very high (61-80%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-red-600 rounded-full shadow-lg shadow-red-500/60"></div>
-                  <span className="text-xs">Extremely high (81-100%)</span>
-                </div>
+            <div className="flex items-center gap-4 flex-wrap">
+              <span className="text-sm font-medium text-muted-foreground">Clicks per spot, relative to the busiest:</span>
+              <div className="flex items-center gap-3 flex-wrap">
+                {[
+                  ['bg-blue-500', 'Low'],
+                  ['bg-yellow-500', 'Medium'],
+                  ['bg-orange-500', 'High'],
+                  ['bg-red-500', 'Very high'],
+                  ['bg-red-600', 'Highest'],
+                ].map(([cls, label]) => (
+                  <div key={label} className="flex items-center gap-2">
+                    <div className={`w-4 h-4 rounded-full ${cls}`}></div>
+                    <span className="text-xs">{label}</span>
+                  </div>
+                ))}
               </div>
             </div>
-            
-            <div className="flex items-center gap-4">
-              <span className="text-sm font-medium text-muted-foreground">Zones:</span>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-green-100 border border-green-200 rounded"></div>
-                  <span className="text-xs">Above the fold (0-600px)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-blue-100 border border-blue-200 rounded"></div>
-                  <span className="text-xs">Below the fold (600px+)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-gradient-to-b from-transparent to-gray-300 rounded"></div>
-                  <span className="text-xs">Attention decreases downward</span>
-                </div>
-              </div>
-            </div>
+            <p className="text-xs text-muted-foreground">
+              First screen = the part of the page each visitor saw before scrolling, measured with their own window size.
+            </p>
           </div>
         </div>
       </CardContent>
