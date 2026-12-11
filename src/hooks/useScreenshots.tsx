@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { screenshotKey, type ScreenshotVariant } from '../../supabase/functions/_shared/screenshot-variants.ts';
+
+export { SCREENSHOT_VARIANTS, screenshotKey, type ScreenshotVariant } from '../../supabase/functions/_shared/screenshot-variants.ts';
 
 export interface ScreenshotData {
   url: string;
@@ -9,6 +12,9 @@ export interface ScreenshotData {
   viewport_width: number;
   viewport_height: number;
   placeholder?: boolean;
+  uploaded?: boolean;
+  /** Missing on screenshots taken before variants existed (they may show the cookie banner). */
+  variant?: ScreenshotVariant;
 }
 
 export interface SiteScreenshots {
@@ -21,8 +27,12 @@ export function useScreenshots() {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
-  const takeScreenshot = async (url: string, siteId: string, deviceType: 'desktop' | 'mobile' | 'tablet' = 'desktop') => {
-    console.log('takeScreenshot called:', { url, siteId, deviceType });
+  const takeScreenshot = async (
+    url: string,
+    siteId: string,
+    deviceType: 'desktop' | 'mobile' | 'tablet' = 'desktop',
+    variant: Exclude<ScreenshotVariant, 'logged_in'> = 'clean',
+  ) => {
     setLoading(true);
     
     try {
@@ -31,7 +41,8 @@ export function useScreenshots() {
         body: {
           url,
           siteId,
-          deviceType
+          deviceType,
+          variant
         }
       });
 
@@ -92,13 +103,18 @@ export function useScreenshots() {
     }
   };
 
-  const getScreenshotForPage = (screenshots: SiteScreenshots, url: string, deviceType: string = 'desktop'): ScreenshotData | null => {
-    // Requested device type, then 'all', then 'desktop'. Placeholder SVGs saved by the old
-    // screenshot function are not screenshots: skip them so the UI offers "Take screenshot".
+  const getScreenshotForPage = (
+    screenshots: SiteScreenshots,
+    url: string,
+    deviceType: string = 'desktop',
+    variant: ScreenshotVariant = 'clean',
+  ): ScreenshotData | null => {
+    // Requested device type, then 'all', then 'desktop', within one variant. Placeholder SVGs saved
+    // by the old screenshot function are not screenshots: skip them so the UI offers "Take screenshot".
     const urlData = screenshots[url];
     if (!urlData) return null;
-    for (const key of [deviceType, 'all', 'desktop']) {
-      const shot = urlData[key];
+    for (const device of [deviceType, 'all', 'desktop']) {
+      const shot = urlData[screenshotKey(device, variant)];
       if (shot && !shot.placeholder) return shot;
     }
     return null;

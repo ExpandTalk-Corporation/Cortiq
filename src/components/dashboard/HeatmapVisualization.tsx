@@ -6,11 +6,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ExternalLink, Flame, BarChart3, Zap, Monitor, Smartphone, Tablet, TrendingDown, Eye, Camera, RefreshCw, Upload } from 'lucide-react';
 import { aggregateCells, foldShare, foldPercentOfPage, pageAspectPercent } from '@/lib/heatmapGeometry';
 import { HEATMAP_POINT_LIMIT } from '@/hooks/useHeatmapData';
-import { useScreenshots, type SiteScreenshots } from '@/hooks/useScreenshots';
+import { useScreenshots, screenshotKey, type SiteScreenshots, type ScreenshotVariant } from '@/hooks/useScreenshots';
 import { supabase } from '@/integrations/supabase/client';
 
 // Use the shared type from dashboard.ts
 import type { HeatmapPoint } from '@/types/dashboard';
+
+const SCREENSHOT_VARIANT_OPTIONS: { value: ScreenshotVariant; label: string }[] = [
+  { value: 'clean', label: 'Page' },
+  { value: 'banner', label: 'With cookie banner' },
+  { value: 'logged_in', label: 'Logged in' },
+];
 
 interface HeatmapVisualizationProps {
   heatmapData: HeatmapPoint[];
@@ -39,6 +45,8 @@ export function HeatmapVisualization({
   const [viewMode, setViewMode] = useState<'heatmap' | 'points'>('heatmap');
   const [screenshots, setScreenshots] = useState<SiteScreenshots>({});
   const [isUploading, setIsUploading] = useState(false);
+  // Clicks are recorded after consent, so the heatmap belongs on the page without its banner.
+  const [variant, setVariant] = useState<ScreenshotVariant>('clean');
   const { takeScreenshot, getScreenshots, getScreenshotForPage, loading: screenshotLoading } = useScreenshots();
 
   useEffect(() => {
@@ -61,7 +69,8 @@ export function HeatmapVisualization({
     
     
     try {
-      const result = await takeScreenshot(selectedUrl, siteId, filters?.deviceType as any || 'desktop');
+      if (variant === 'logged_in') return; // upload only
+      await takeScreenshot(selectedUrl, siteId, filters?.deviceType as any || 'desktop', variant);
       await loadScreenshots(); // Reload screenshots after taking new one
     } catch (error) {
       console.error('Failed to take screenshot:', error);
@@ -83,7 +92,7 @@ export function HeatmapVisualization({
     try {
       // Generate unique filename
       const fileExt = file.name.split('.').pop();
-      const fileName = `${siteId}/${selectedUrl.replace(/[^a-zA-Z0-9]/g, '_')}_${filters?.deviceType || 'all'}_${Date.now()}.${fileExt}`;
+      const fileName = `${siteId}/${selectedUrl.replace(/[^a-zA-Z0-9]/g, '_')}_${filters?.deviceType || 'all'}_${variant}_${Date.now()}.${fileExt}`;
       
       // Upload to Supabase Storage
       const { data: uploadData, error: uploadError } = await supabase.storage
@@ -106,13 +115,14 @@ export function HeatmapVisualization({
         ...screenshots,
         [selectedUrl]: {
           ...screenshots[selectedUrl],
-          [deviceType]: {
+          [screenshotKey(deviceType, variant)]: {
             url: publicUrl,
             filename: fileName,
             timestamp: new Date().toISOString(),
             viewport_width: deviceType === 'mobile' ? 375 : deviceType === 'tablet' ? 768 : 1920,
             viewport_height: deviceType === 'mobile' ? 667 : deviceType === 'tablet' ? 1024 : 1080,
-            uploaded: true
+            uploaded: true,
+            variant
           }
         }
       };
@@ -140,14 +150,18 @@ export function HeatmapVisualization({
     }
   };
 
-  const currentScreenshot = getScreenshotForPage(screenshots, selectedUrl, filters?.deviceType || 'desktop');
+  const currentScreenshot = getScreenshotForPage(screenshots, selectedUrl, filters?.deviceType || 'desktop', variant);
   const deviceFilter = filters?.deviceType || 'all';
   // Which device the shown screenshot was taken for (lookup falls back to 'all', then 'desktop').
   const screenshotDevice = (() => {
     const urlShots = screenshots[selectedUrl] as Record<string, unknown> | undefined;
     if (!currentScreenshot || !urlShots) return null;
-    return Object.keys(urlShots).find((k) => urlShots[k] === currentScreenshot) ?? null;
+    const key = Object.keys(urlShots).find((k) => urlShots[k] === currentScreenshot);
+    return key ? key.split(':')[0] : null;
   })();
+  // Taken before banner hiding existed: it may still show the cookie banner.
+  const legacyCleanShot = variant === 'clean' && Boolean(currentScreenshot)
+    && !currentScreenshot?.variant && !currentScreenshot?.uploaded;
   const layoutMismatch = Boolean(currentScreenshot) && deviceFilter !== 'all' && screenshotDevice !== deviceFilter
     && !(deviceFilter === 'desktop' && screenshotDevice === 'all');
 
@@ -246,19 +260,36 @@ export function HeatmapVisualization({
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleTakeScreenshot}
-              disabled={screenshotLoading || !siteId}
-            >
-              {screenshotLoading ? (
-                <RefreshCw className="h-4 w-4 mr-1 animate-spin" />
-              ) : (
-                <Camera className="h-4 w-4 mr-1" />
-              )}
-              {currentScreenshot ? 'Update screenshot' : 'Take screenshot'}
-            </Button>
+            <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Screenshot version">
+              {SCREENSHOT_VARIANT_OPTIONS.map((o) => (
+                <Button
+                  key={o.value}
+                  variant={variant === o.value ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  aria-pressed={variant === o.value}
+                  onClick={() => setVariant(o.value)}
+                >
+                  {o.label}
+                </Button>
+              ))}
+            </div>
+
+            {variant !== 'logged_in' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleTakeScreenshot}
+                disabled={screenshotLoading || !siteId}
+              >
+                {screenshotLoading ? (
+                  <RefreshCw className="h-4 w-4 mr-1 animate-spin" />
+                ) : (
+                  <Camera className="h-4 w-4 mr-1" />
+                )}
+                {currentScreenshot ? 'Update screenshot' : 'Take screenshot'}
+              </Button>
+            )}
 
             <div className="flex flex-col gap-2">
               <div className="flex items-center">
@@ -289,6 +320,7 @@ export function HeatmapVisualization({
               </div>
               <p className="text-xs text-muted-foreground">
                 Full-page screenshot, {deviceFilter === 'mobile' ? '375' : deviceFilter === 'tablet' ? '768' : '1920'}px wide
+                {variant === 'logged_in' && ". Log in, then use the browser's full-size screenshot (DevTools → Capture full size screenshot)."}
               </p>
             </div>
 
@@ -374,6 +406,18 @@ export function HeatmapVisualization({
                   <span>Scroll inside the frame to see the whole page.</span>
                 </div>
               )}
+              {variant !== 'clean' && (
+                <div className="p-2 rounded border border-blue-500/30 bg-blue-500/10 text-xs text-blue-800 dark:text-blue-300">
+                  {variant === 'banner'
+                    ? 'Reference image with the cookie banner open. Clicks are only recorded after consent, so none of them were made with the banner showing.'
+                    : 'Reference image of the logged-in page. Clicks are not marked as logged in or out, so all clicks on this address are drawn on it and may not line up.'}
+                </div>
+              )}
+              {legacyCleanShot && (
+                <div className="p-2 rounded border border-yellow-500/30 bg-yellow-500/10 text-xs text-yellow-800 dark:text-yellow-300">
+                  This screenshot was taken before the cookie banner was hidden and may show it. Update the screenshot.
+                </div>
+              )}
               {layoutMismatch && (
                 <div className="p-2 rounded border border-yellow-500/30 bg-yellow-500/10 text-xs text-yellow-800 dark:text-yellow-300">
                   No {deviceFilter} screenshot of this page yet, so the {screenshotDevice || 'desktop'} layout is shown.
@@ -400,16 +444,19 @@ export function HeatmapVisualization({
                       <Camera className="h-10 w-10 mb-3" />
                       <h3 className="text-base font-medium text-foreground mb-1">No screenshot of this page</h3>
                       <p className="text-sm max-w-md mb-4">
-                        The clicks are drawn on a blank page of the same shape. Take a screenshot to see them on the actual design.
+                        The clicks are drawn on a blank page of the same shape.{' '}
+                        {variant === 'logged_in'
+                          ? 'Upload a screenshot of the logged-in page to see them on it.'
+                          : 'Take a screenshot to see them on the actual design.'}
                       </p>
-                      <Button onClick={handleTakeScreenshot} disabled={screenshotLoading || !siteId} size="sm">
+                      {variant !== 'logged_in' && <Button onClick={handleTakeScreenshot} disabled={screenshotLoading || !siteId} size="sm">
                         {screenshotLoading ? (
                           <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
                         ) : (
                           <Camera className="h-4 w-4 mr-2" />
                         )}
                         {screenshotLoading ? 'Taking screenshot...' : 'Take screenshot'}
-                      </Button>
+                      </Button>}
                     </div>
                   )}
 
