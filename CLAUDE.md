@@ -215,6 +215,10 @@ Spec: `docs/superpowers/specs/2026-11-12-cookieless-session-stitching.md`.
 - Never cookies or localStorage in cookieless mode; click IDs stay marketing-gated (off in cookieless).
 - Copy: "sessionStorage after consent" — never "nothing stored" for cookieless, never "no consent needed".
 - Phase 2 (not built): daily-salted server hash, consent-only, after jurist review + DPA 1.6.
+- **Owner of the mode: `sites.tracking_mode`.** The server enforces it (visitor-identification and record-conversion
+  refuse, track-event skips the reported-channel config for `cookieless`). The snippet's `data-cookieless` and the WP
+  plugin's `tracking_mode` option are client copies: the snippet setup writes `sites.tracking_mode` when the policy is
+  confirmed; the WP option is not synced yet (the tracker does not report its mode, so a mismatch is not detected).
 
 ---
 
