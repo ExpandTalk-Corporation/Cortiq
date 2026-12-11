@@ -350,7 +350,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
       // in the range is included, not only the first 1,000 rows.
       const today = new Date().toISOString().slice(0, 10);
       const defaultFrom = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      const { data, error } = await (supabase as any).rpc('get_source_breakdown', {
+      const { data, error } = await supabase.rpc('get_source_breakdown', {
         p_site_id: siteId,
         p_from: startDate ? startDate.slice(0, 10) : defaultFrom,
         p_to: endDate ? endDate.slice(0, 10) : today,
@@ -360,8 +360,10 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
       if (stale()) return;
       if (error) throw error;
 
-      const totalSessions = Number(data?.total_sessions ?? 0);
-      const sources: TrafficSource[] = (data?.sources ?? []).map((s: {
+      // jsonb RPC: the shape is defined by get_source_breakdown.
+      const breakdown = data as unknown as { total_sessions?: number; sources?: unknown[] } | null;
+      const totalSessions = Number(breakdown?.total_sessions ?? 0);
+      const sources: TrafficSource[] = (breakdown?.sources ?? []).map((s: {
         source: string; medium: string; sessions: number; page_views: number;
         bounces: number; duration_seconds: number; conversions: number;
       }) => {

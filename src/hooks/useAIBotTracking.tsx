@@ -25,7 +25,7 @@ export const useAIBotTracking = (siteId: string | null, range: { from: string; t
 
       // Aggregated server-side (get_ai_bot_tracking date-range overload): breakdown by
       // category stored at ingest, daily trend, and top non-asset URLs.
-      const { data, error } = await (supabase as any).rpc('get_ai_bot_tracking', {
+      const { data, error } = await supabase.rpc('get_ai_bot_tracking', {
         p_site_id: siteId, p_from: range.from, p_to: range.to, p_path: path,
       });
       if (error) throw error;

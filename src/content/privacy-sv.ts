@@ -2,7 +2,7 @@ import type { ContentPageData } from './types';
 
 // Swedish version of the privacy policy in privacy.ts. Same structure and section numbers;
 // change both in the same commit. tests/foundation/privacy-policy.test.mjs keeps the sections aligned.
-export const PRIVACY_SV_UPDATED = '4 december 2026';
+export const PRIVACY_SV_UPDATED = '10 december 2026';
 
 export const PRIVACY_SV: ContentPageData = {
   path: '/privacy/sv/',
@@ -76,7 +76,8 @@ export const PRIVACY_SV: ContentPageData = {
             ['Konto', 'E-postadress, lösenord (lagras bara som hash hos vår leverantör Supabase), namn om du anger det, vilken version av villkoren du godkänt och när', 'Skapa och driva ditt konto, logga in dig, kontakta dig om tjänsten', 'Avtal (artikel 6.1 b) eller berättigat intresse (artikel 6.1 f) när du agerar för ett företag', 'Så länge kontot finns; raderas inom 30 dagar efter att du avslutat det, om inte lag kräver att vi sparar uppgifterna längre'],
             ['Webbplatser, inställningar och integrationer', 'Webbplatsadresser, inställningar, mål, larm, sparade rapporter, körningar av AI-insikter och åtkomsttoken för tjänster du kopplar in', 'Tillhandahålla funktionerna du använder', 'Avtal (artikel 6.1 b)', 'Tills du raderar objektet eller webbplatsen; när en webbplats raderas försvinner alla dess uppgifter direkt'],
             ['E-post om tjänsten', 'Din e-postadress; vid stora rapportexporter en nedladdningslänk som slutar gälla efter en timme', 'Skicka exporter, larm och meddelanden om tjänsten', 'Avtal (artikel 6.1 b)', 'Sparas inte utöver leveransloggen hos vår e-postleverantör'],
-            ['Anrop till API och MCP', 'API-nyckel, endpoint, svarstid, IP-adress och User-Agent', 'Skydda tjänsten och begränsa antalet anrop', 'Berättigat intresse (artikel 6.1 f)', 'IP-adress och User-Agent raderas efter 90 dagar; resten raderas med API-nyckeln'],
+            ['Anrop till API och MCP', 'API-nyckel, endpoint, metod, statuskod, svarstid och User-Agent. IP-adressen lagras inte.', 'Skydda tjänsten och begränsa antalet anrop', 'Berättigat intresse (artikel 6.1 f)', 'User-Agent (och IP-adresser loggade före den 8 december 2026) raderas efter 90 dagar; resten raderas med API-nyckeln'],
+            ['Verktygsanrop via MCP', 'API-nyckel, webbplats, verktyg, behörighet, utfall (till exempel nekat eller begränsat), kostnadsenheter, tidsåtgång, antal rader och byte som returnerades samt tidpunkt. Inte själva svaren.', 'Granska agenters åtkomst, upprätthålla behörigheter och gränser, visa dig de senaste anropen', 'Berättigat intresse (artikel 6.1 f)', '400 dagar. Raderas API-nyckeln tas kopplingen till nyckeln bort, inte loggraden; raderas webbplatsen raderas dess rader'],
             ['Tracking Check', 'Adresserna du kontrollerar (sökvägar utan frågesträng), policyinställningar, resultat, scheman och delningslänkar. Kvoter räknas per konto, inte per IP-adress.', 'Göra kontrollerna du begär och visa resultaten', 'Avtal (artikel 6.1 b)', 'Detaljerade observationer 90 dagar; körningar, fynd och scheman tills du raderar dem eller kontot. Delningslänkar slutar gälla efter högst 90 dagar.'],
           ],
         },
@@ -330,7 +331,8 @@ export const PRIVACY_SV: ContentPageData = {
             ['Aggregerad mätning: dygnssummor', 'Webbplatsens lagringstid (365 dagar om inget annat är inställt)'],
             ['Registreringar av samtycke (bevis på samtycke)', '2 år. Själva samtyckesvalet slutar gälla tidigare: 12 månader efter att du godkänt, 6 månader efter att du valt endast nödvändiga, om inget annat är inställt'],
             ['Kontouppgifter', 'Så länge kontot finns; raderas inom 30 dagar efter att det avslutats'],
-            ['Loggar över anrop till API och MCP', 'IP-adress och User-Agent 90 dagar; resten tills API-nyckeln raderas'],
+            ['Loggar över anrop till API och MCP', 'User-Agent 90 dagar; resten tills API-nyckeln raderas. IP-adressen lagras inte'],
+            ['Logg över verktygsanrop via MCP', '400 dagar, eller tills webbplatsen raderas'],
             ['Tracking Check', 'Detaljerade observationer 90 dagar; körningar, fynd och scheman tills de raderas'],
             ['Kontaktformuläret för företag', '12 månader efter din senaste kontakt med oss'],
             ['Begäran om att utöva dina rättigheter', '1 år efter att begäran är klar, senast 3 år'],

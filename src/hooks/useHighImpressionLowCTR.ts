@@ -17,7 +17,7 @@ export function useHighImpressionLowCTR(
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<LowCTRPage[]> => {
       // gsc_data is not in the generated Supabase types yet.
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from('gsc_data')
         .select('value, impressions, clicks, ctr, position, period_end')
         .eq('site_id', siteId!)

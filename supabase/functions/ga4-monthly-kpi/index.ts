@@ -4,6 +4,7 @@ import { mergeDateRangeRows, resolveRange, validRange } from '../_shared/report-
 import {
   GA4Error, ga4ErrorBody, inGA4Bounds, parseServiceAccount, toClientError, upstreamError,
 } from '../_shared/ga4-guard.ts';
+import { requireSiteAccess } from '../_shared/site-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,13 +21,6 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
-
-    const authHeader = req.headers.get('Authorization') || '';
-    const token = authHeader.replace('Bearer ', '');
-    const { data: user } = await supabase.auth.getUser(token);
-    if (!user.user) {
-      return new Response('Unauthorized', { status: 401, headers: corsHeaders });
-    }
 
     let body: {
       siteId: string;
@@ -47,15 +41,27 @@ serve(async (req) => {
       throw new GA4Error('invalid_date_range', 400);
     }
 
-    // Fetch site and verify ownership
+    // Caller must be signed in and have access to the site (owner or organization member, RLS on sites).
+    const authorization = req.headers.get('Authorization');
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authorization ?? '' } } },
+    );
+    const access = await requireSiteAccess(userClient, authorization, siteId);
+    if (!access.ok) {
+      if (access.status === 401) return new Response('Unauthorized', { status: 401, headers: corsHeaders });
+      throw new GA4Error(access.status === 400 ? 'invalid_request' : 'forbidden', access.status);
+    }
+
+    // Fetch site
     const { data: site, error: siteError } = await supabase
       .from('sites')
-      .select('ga_property_id, site_name, user_id')
+      .select('ga_property_id, site_name')
       .eq('id', siteId)
       .single();
 
     if (siteError || !site) throw new GA4Error('site_not_found', 404);
-    if (site.user_id !== user.user.id) throw new GA4Error('forbidden', 403);
     if (!site.ga_property_id) throw new GA4Error('ga4_not_configured', 400);
 
     const { startDate, endDate } = range;
