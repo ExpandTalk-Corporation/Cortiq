@@ -26,9 +26,9 @@ const FunnelStepNode = ({ data }: { data: any }) => {
   const { field, step, index, totalSteps } = data;
   
   const getStepColor = (completionRate: number) => {
-    if (completionRate >= 80) return 'border-green-500 bg-green-50';
-    if (completionRate >= 60) return 'border-yellow-500 bg-yellow-50';
-    return 'border-red-500 bg-red-50';
+    if (completionRate >= 80) return 'border-green-500 bg-green-500/10';
+    if (completionRate >= 60) return 'border-yellow-500 bg-yellow-500/10';
+    return 'border-red-500 bg-red-500/10';
   };
 
   const getFieldTypeIcon = (type: string) => {
@@ -45,7 +45,7 @@ const FunnelStepNode = ({ data }: { data: any }) => {
   };
 
   return (
-    <div className={`p-4 rounded-lg border-2 bg-white min-w-[280px] ${getStepColor(step.completionRate)}`}>
+    <div className={`p-4 rounded-lg border-2 min-w-[280px] ${getStepColor(step.completionRate)}`}>
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <span className="text-lg">{getFieldTypeIcon(field.field_type)}</span>
@@ -196,10 +196,10 @@ export function FormFunnelVisualization({ siteId, formId, formName }: FormFunnel
     default: ({ data }: { data: any }) => {
       if (data.isCompletion) {
         return (
-          <div className="p-4 rounded-lg border-2 border-green-500 bg-green-50 min-w-[280px]">
+          <div className="p-4 rounded-lg border-2 border-green-500 bg-green-500/10 min-w-[280px]">
             <div className="text-center">
               <div className="text-2xl mb-2">🎉</div>
-              <h4 className="font-bold text-green-700">Form completed!</h4>
+              <h4 className="font-bold text-green-700 dark:text-green-300">Form completed!</h4>
               <div className="mt-2">
                 <div className="text-2xl font-bold text-green-600">
                   {data.completionRate.toFixed(1)}%
@@ -304,11 +304,11 @@ export function FormFunnelVisualization({ siteId, formId, formName }: FormFunnel
             {funnelData.steps
               .filter(step => step.dropOffRate > 20 || step.error_rate > 10)
               .map((step, index) => (
-                <div key={index} className="p-3 border-l-4 border-yellow-500 bg-yellow-50">
-                  <h4 className="font-medium text-yellow-800">
+                <div key={index} className="p-3 border-l-4 border-yellow-500 bg-yellow-500/10">
+                  <h4 className="font-medium text-yellow-800 dark:text-yellow-300">
                     {step.field_label || step.field_name}
                   </h4>
-                  <ul className="text-sm text-yellow-700 mt-1 space-y-1">
+                  <ul className="text-sm text-yellow-700 dark:text-yellow-300 mt-1 space-y-1">
                     {step.dropOffRate > 20 && (
                       <li>• High drop-off rate ({step.dropOffRate.toFixed(1)}%) — consider simplifying or moving the field</li>
                     )}
@@ -323,8 +323,8 @@ export function FormFunnelVisualization({ siteId, formId, formName }: FormFunnel
               ))}
             
             {funnelData.steps.filter(step => step.dropOffRate > 20 || step.error_rate > 10).length === 0 && (
-              <div className="p-3 border-l-4 border-green-500 bg-green-50">
-                <p className="text-green-700">
+              <div className="p-3 border-l-4 border-green-500 bg-green-500/10">
+                <p className="text-green-700 dark:text-green-300">
                   🎉 Good job! This form is performing well without major issues.
                 </p>
               </div>
