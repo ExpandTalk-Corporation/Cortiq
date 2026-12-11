@@ -58,7 +58,7 @@ function MapSvg({ idPrefix, selected, onSelect }: SvgProps) {
             : {})}
         >
           {interactive && <title>{marketName(market)}</title>}
-          {interactive ? shapes.map((s) => <path key={s.codes[0]} d={s.d} />) : <path d={MAP_THUMB[market]} />}
+          {interactive ? shapes.map((s, i) => <path key={`${s.codes[0]}-${i}`} d={s.d} />) : <path d={MAP_THUMB[market]} />}
         </g>
       ))}
       <g className="mm-borders" aria-hidden="true">
