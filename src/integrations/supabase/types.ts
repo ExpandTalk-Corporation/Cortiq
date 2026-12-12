@@ -11534,7 +11534,13 @@ export type Database = {
         Returns: Json
       }
       get_gsc_aggregated: {
-        Args: { p_dimension: string; p_limit?: number; p_site_id: string }
+        Args: {
+          p_dimension: string
+          p_from?: string
+          p_limit?: number
+          p_site_id: string
+          p_to?: string
+        }
         Returns: Json
       }
       get_gsc_monthly: {
