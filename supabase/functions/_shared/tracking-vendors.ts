@@ -49,6 +49,14 @@ function embedNote(what: string, company: string): string {
 }
 
 export interface PrivacySource { title: string; ref: string; checked: string }
+/** Spec 2026-12-12 §2.2: does the recipient use the data for its own purposes (or can it link visits across sites)? */
+export type RecipientRole = 'own_purposes' | 'processor';
+export interface SourcedRole { value: RecipientRole; source: PrivacySource }
+/**
+ * Spec 2026-12-12 §4.2: query parameter names in which the vendor's requests carry the page address, title or
+ * referrer. basis 'tag_script': the names are keys in the vendor's own tag script, not documented by the vendor.
+ */
+export interface SourcedPageParams { names: readonly string[]; basis: 'vendor_docs' | 'tag_script'; source: PrivacySource }
 export interface VendorTransfer { dpf: boolean | null; scc: boolean | null; other: string | null; source: PrivacySource }
 /** Site setup an IP processing entry depends on; null = applies whenever the vendor's tag runs. */
 export type IpCondition = 'google_ads_link';
@@ -65,11 +73,19 @@ export interface VendorPrivacy {
   transfer: VendorTransfer | null; retention: string | null; privacyUrl: string | null;
   /** Ids into the vendor-terms pack (jurisdiction/vendor-terms.ts). */
   termsRefs: readonly string[]; ipProcessing: readonly IpProcessing[];
+  /** null = unknown; read as own_purposes by the risk assessment (uncertainty never lowers a level). */
+  recipientRole: SourcedRole | null;
+  /** null = cannot determine whether the page address is sent, never "not sent". */
+  pageParams: SourcedPageParams | null;
 }
 export const UNKNOWN_PRIVACY: VendorPrivacy = {
   legalEntity: null, processingCountries: null, storageCountries: null, remoteAccessCountries: null,
   transfer: null, retention: null, privacyUrl: null, termsRefs: [], ipProcessing: [],
+  recipientRole: null, pageParams: null,
 };
+const CHECKED_RISK = '2026-12-12';
+const GTAG_SCRIPT: PrivacySource = { title: 'Google tag script (gtag.js): dl and dt keys', ref: 'https://www.googletagmanager.com/gtag/js', checked: CHECKED_RISK };
+
 // Same source and start date as vendor-terms' google.ip_based_ads (a test keeps them equal).
 const GOOGLE_IP: IpProcessing = {
   purposes: ['ad_measurement', 'ad_personalization'], from: '2026-08-03', markets: ['eu', 'uk', 'ch'], termsRef: 'google.ip_based_ads', condition: null,
@@ -99,7 +115,8 @@ export const TRACKING_VENDORS: Vendor[] = [
   },
   {
     id: 'ga4', name: 'Google Analytics 4', category: 'analytics', googleTag: true, sriPossible: false,
-    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.ip_based_ads'], ipProcessing: [GA4_IP] },
+    privacy: { ...GOOGLE_PRIVACY, termsRefs: ['google.ip_based_ads'], ipProcessing: [GA4_IP],
+      pageParams: { names: ['dl', 'dt'], basis: 'tag_script', source: GTAG_SCRIPT } },
     requests: [
       { host: /^www\.googletagmanager\.com$/, path: /^\/gtag\/js/, query: /[?&]id=(G|GT)-/ },
       { host: /^((region\d+|www)\.)?google-analytics\.com$|^(region\d+\.)?analytics\.google\.com$/, path: /^\/(g|j)\/collect/ },
@@ -204,6 +221,11 @@ export const TRACKING_VENDORS: Vendor[] = [
     idFrom: (u) => (u.hostname === 'www.facebook.com' ? u.searchParams.get('id') : null),
     csp: { 'script-src': ['connect.facebook.net'], 'connect-src': ['www.facebook.com', 'connect.facebook.net'], 'img-src': ['www.facebook.com'], 'frame-src': ['www.facebook.com'] },
     impact: 'Meta Ads cannot attribute conversions to ads.',
+    privacy: {
+      ...UNKNOWN_PRIVACY,
+      recipientRole: { value: 'own_purposes', source: { title: 'Meta Business Tools Terms: event data used for ad delivery and personalisation', ref: 'https://www.facebook.com/legal/businesstech', checked: CHECKED_RISK } },
+      pageParams: { names: ['dl', 'rl'], basis: 'tag_script', source: { title: 'Meta Pixel script (fbevents.js): dl and rl keys', ref: 'https://connect.facebook.net/en_US/fbevents.js', checked: CHECKED_RISK } },
+    },
   },
   {
     id: 'linkedin', name: 'LinkedIn Insight Tag', category: 'marketing', googleTag: false, sriPossible: false,
@@ -351,6 +373,10 @@ export const TRACKING_VENDORS: Vendor[] = [
     csp: { 'connect-src': ['*.supabase.co'] },
     impact: 'CortIQ records no visits.',
     sriNote: 'CortIQ\'s install snippet has a pinned option that loads a versioned copy with integrity and crossorigin already set.',
+    privacy: {
+      ...UNKNOWN_PRIVACY,
+      recipientRole: { value: 'processor', source: { title: 'CortIQ Terms of Service and Data Processing Agreement', ref: 'https://cortiq.se/terms/', checked: CHECKED_RISK } },
+    },
   },
   // B2B visitor identification. Verified 2026-11-06 against a production site's GTM container.
   {

@@ -182,7 +182,7 @@ yields level 3.
 ## 9. Delivery order
 
 1. Pure code: `sensitivity-terms.ts`, `observation-classes.ts`, `risk.ts`, vendor fields `recipientRole` and
-   `pageParams` (with sources), tests. No SQL.
+   `pageParams` (with sources), tests. No SQL. — **built 2026-12-12** (branch feat/context-privacy-risk-phase1).
 2. Probe: `title`, `h1`, referrer policy; public Tracking Check report section for levels 1–4.
 3. Logged-in: migration (`site_sensitive_paths`, `sites.sensitive_industry`), worker writes suggestions, UI list,
    Setup preset. Jurist-agent review before merge.
