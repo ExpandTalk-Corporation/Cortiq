@@ -5,7 +5,7 @@
 // record yet (title, h1, lang, referrer policy, cookies present before the visit, identifier verdicts) are optional:
 // absent = not measured, and the class they feed is not derived. First party = the site host without "www." and its
 // subdomains (no public-suffix list; a site on a sibling subdomain is treated as third party). Erasable TS only.
-import type { ConsentState, ObservedRequest, PageObservation } from '../tracking-check/types.ts';
+import type { ConsentState, IdentifierVerdict, ObservedRequest, PageObservation } from '../tracking-check/types.ts';
 import { vendorForUrl, vendorPrivacy } from '../tracking-vendors.ts';
 import type { RecipientRole } from '../tracking-vendors.ts';
 import { cookieEntry } from '../cookie-registry.ts';
@@ -14,8 +14,8 @@ import type { Art9Category, Sensitivity } from './sensitivity-terms.ts';
 import { assessRisk, PUBLIC_CLASSES } from './risk.ts';
 import type { ObservationClass, RiskAssessment, RiskLevel } from './risk.ts';
 
-/** Verdict the probe computes in the browser worker; the value itself never leaves it (spec §2.1). */
-export interface IdentifierVerdict { name: string; domain: string | null; kind: 'cookie' | 'local_storage'; longLived: boolean; highEntropy: boolean }
+export type { IdentifierVerdict };
+
 export interface RiskState {
   state: ConsentState;
   requests: ObservedRequest[];

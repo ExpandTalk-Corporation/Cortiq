@@ -104,5 +104,29 @@ export function makeSanitiser() {
     return out;
   }
 
-  return { sanitiseUrl, sanitiseText, containsEmail };
+  // Spec 2026-12-12 §4.1: the page's own title/h1, sanitised like excerpts. Phone-like digit runs (also dates and
+  // number ranges — masking too much is the safe side) and long letter+digit IDs become '~'. Max 200 characters.
+  function sanitisePageText(s) {
+    if (typeof s !== 'string') return null;
+    const out = sanitiseText(s)
+      .replace(/\+?\d[\d\s().-]{5,}\d/g, '~')
+      .replace(/[A-Za-z0-9_-]{24,}/g, (m) => (/\d/.test(m) && /[A-Za-z]/.test(m) ? '~' : m))
+      .replace(/\s+/g, ' ').trim().slice(0, 200);
+    return out || null;
+  }
+
+  const REFERRER_POLICIES = ['no-referrer', 'no-referrer-when-downgrade', 'origin', 'origin-when-cross-origin',
+    'same-origin', 'strict-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
+  function sanitisePageMeta(m) {
+    if (!m || typeof m !== 'object') return null;
+    const lang = typeof m.lang === 'string' ? m.lang.trim().toLowerCase() : '';
+    return {
+      title: sanitisePageText(m.title),
+      h1: sanitisePageText(m.h1),
+      lang: /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/.test(lang) ? lang : null,
+      referrerPolicy: REFERRER_POLICIES.includes(m.referrerPolicy) ? m.referrerPolicy : null,
+    };
+  }
+
+  return { sanitiseUrl, sanitiseText, containsEmail, sanitisePageText, sanitisePageMeta };
 }

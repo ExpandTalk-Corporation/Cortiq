@@ -499,7 +499,9 @@ async function observeState(browser, state, context, inPageSource) {
 /** Node context: strips query values, emails and identifiers before the observation leaves the browser service.
  * The per-state field list here mirrors sanitiseState in sanitise-observation.ts — kept separate because this
  * one must stay self-contained (serialised with toString() into the probe); the two are checked for parity in
- * tracking-check-sanitise-observation.test.mjs. Keep both in sync when a state field changes. */
+ * tracking-check-sanitise-observation.test.mjs. Keep both in sync when a state field changes.
+ * `identifiers` carries names and booleans only and passes through; `pageMeta` goes through
+ * `makeSanitiser().sanitisePageMeta` on both sides. */
 export function sanitiseProbeOutput(data, s) {
   const st = (x) => ({
     ...x,
@@ -508,7 +510,7 @@ export function sanitiseProbeOutput(data, s) {
     cspViolations: x.cspViolations.map((v) => ({ ...v, blockedUrl: s.sanitiseUrl(v.blockedUrl) })),
     ...(x.scripts ? { scripts: x.scripts.map((y) => ({ ...y, url: s.sanitiseUrl(y.url) })) } : {}),
   });
-  return { ...data, url: s.sanitiseUrl(data.url), states: data.states.map(st) };
+  return { ...data, url: s.sanitiseUrl(data.url), states: data.states.map(st), ...('pageMeta' in data ? { pageMeta: s.sanitisePageMeta(data.pageMeta) } : {}) };
 }
 
 async function probeMain({ page, context, inPageSource }) {

@@ -44,6 +44,13 @@ export interface ObservedScript {
   bytes?: number;
 }
 
+/** Probe verdict on one cookie or localStorage key: only these booleans leave the browser, never the value
+ * (spec 2026-12-12 §2.1, PI spec §11.3). domain is null for localStorage (the page's own origin). */
+export interface IdentifierVerdict { name: string; domain: string | null; kind: 'cookie' | 'local_storage'; longLived: boolean; highEntropy: boolean }
+
+/** The page's own text and referrer policy, sanitised (spec 2026-12-12 §4.1–4.2). null = not found on the page. */
+export interface PageMeta { title: string | null; h1: string | null; lang: string | null; referrerPolicy: string | null }
+
 export interface StateObservation {
   state: ConsentState;
   method: ConsentMethod;
@@ -66,6 +73,8 @@ export interface StateObservation {
   bannerAfterChoice?: boolean | null;
   /** External scripts of the main document after the last load. Absent in observations from before this field. */
   scripts?: ObservedScript[];
+  /** Absent in observations from before phase 2 of context privacy risk. */
+  identifiers?: IdentifierVerdict[];
 }
 
 export interface FormHit {
@@ -83,6 +92,9 @@ export interface BrowserObservation {
   forms: FormHit[];
   /** HubSpot form embed seen in the rendered page; null when none. Absent in older observations. */
   hubspotForms?: HubSpotFormEmbed | null;
+  /** The page's own title/h1/lang and effective referrer policy (spec 2026-12-12 §4.1–4.2). Absent in older
+   * observations. */
+  pageMeta?: PageMeta | null;
 }
 
 export interface PageObservation {

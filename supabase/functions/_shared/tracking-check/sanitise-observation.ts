@@ -1,13 +1,15 @@
 // Server-side pass over observations and finding evidence before storage. The probe already sanitises; this
 // covers fetch observations, older probe sources and anything a future field adds (spec §11, AC16).
 import { makeSanitiser } from './url-sanitise.js';
-import type { BrowserObservation, FetchObservation, StateObservation } from './types.ts';
+import type { BrowserObservation, FetchObservation, PageMeta, StateObservation } from './types.ts';
 
-const { sanitiseUrl, sanitiseText } = makeSanitiser();
+const { sanitiseUrl, sanitiseText, sanitisePageMeta } = makeSanitiser();
 
 // Mirrors the `st` helper inside browser-probe.js's sanitiseProbeOutput — kept separate because that one runs
 // inside the serialised probe and must stay self-contained. Checked for parity in
 // tracking-check-sanitise-observation.test.mjs; keep both in sync when a state field changes.
+// `identifiers` carries names and booleans only and passes through; `pageMeta` goes through
+// `makeSanitiser().sanitisePageMeta` on both sides.
 function sanitiseState(s: StateObservation): StateObservation {
   return {
     ...s,
@@ -23,7 +25,10 @@ function sanitiseState(s: StateObservation): StateObservation {
 export function sanitiseObservation<T extends FetchObservation | BrowserObservation>(o: T): T {
   if ('states' in o) {
     const b = o as BrowserObservation;
-    return { ...b, url: sanitiseUrl(b.url), states: Array.isArray(b.states) ? b.states.map(sanitiseState) : b.states } as T;
+    return {
+      ...b, url: sanitiseUrl(b.url), states: Array.isArray(b.states) ? b.states.map(sanitiseState) : b.states,
+      ...('pageMeta' in b ? { pageMeta: sanitisePageMeta(b.pageMeta) as PageMeta | null } : {}),
+    } as T;
   }
   const f = o as FetchObservation;
   return {
