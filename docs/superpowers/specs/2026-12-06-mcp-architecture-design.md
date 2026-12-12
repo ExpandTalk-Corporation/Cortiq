@@ -11,6 +11,18 @@ reference this file and do not repeat it.
 | 2. GA4 | Per-customer OAuth (`analytics.readonly`), sealed refresh token, verified property binding, `_shared/ga4.ts`, GA4 MCP tools, retire the service account | Plan 1 (registry, permissions) |
 | 3. Analytics layer & SQL | Documented views and metrics, rollups, `cortiq_execute_query` in a separate analytics database | Plan 1; architecture decision §7.1 |
 
+**Re-prioritised 2026-12-08** (see "Decisions 2026-12-08" at the end and `2026-12-08-mcp-gap-analysis.md`):
+
+| Prio | Plan | Scope | Status |
+|---|---|---|---|
+| P0 | 1 | #237 + M2/M8/M8b/M8c/M10 | PR open, internal deploy per runbook allowed |
+| P0 | 1b | DB-enforced isolation for existing tools: minted per-request JWT + RESTRICTIVE site/read-only policies | Not started |
+| P0 | — | GA4 security fixes F1–F5 (independent small PR) | Not started |
+| P1 | 4 | Inbound OAuth 2.1, Streamable HTTP, public MCP URL, onboarding (`plans/2026-12-08-mcp-plan4-connectivity.md`) | Plan written |
+| P1 | 5 | Response contract + analytics intelligence on existing RPCs, rollups in main DB (`plans/2026-12-08-mcp-plan5-response-contract-and-intelligence.md`) | Stub |
+| P2 | 2 | GA4 OAuth, verified binding, service account retired | Plan written |
+| P3 | 3 | Database B + `cortiq_execute_query`, only after verified need + security approval | Plan written, subordinated |
+
 **Gate for all plans:** no new capability is enabled for external customers until customer isolation for that
 capability is verified by the tests in §9 on synthetic data. Expandtalk's own sites are the pilot.
 
@@ -26,7 +38,7 @@ Goals
 
 Non-goals (now)
 - Inbound MCP OAuth (the client signs in with a CortIQ account). The principal interface in §5.2 is shaped for it;
-  building it is a later spec.
+  building it is a later spec. *(Superseded 2026-12-08: now P1, Plan 4.)*
 - Rewriting dashboard hooks or the REST API onto the analytics layer. §7.6 only lists candidates.
 - Write tools. Every MCP tool is read-only.
 
@@ -179,6 +191,8 @@ authorize(principal, tool, input): SiteId | AuthError   // site must be in princ
 - Errors: fixed codes and messages; internal `error.message` only to logs.
 
 ### 5.6 Isolation in plan 1
+*(2026-12-08: interim only. Plan 1b replaces the service role in the MCP/REST read path with a minted per-request
+JWT so RLS and the dashboard RPCs enforce isolation; see Decisions 2026-12-08.)*
 The service role stays for the existing tools in plan 1 (moving them onto the analytics layer is plan 3). Controls:
 - Handlers get a `ctx.db` that only exposes `from(table)` pre-filtered with `.eq('site_id', ctx.siteId)`; the raw
   client is not passed to handlers.
@@ -361,3 +375,34 @@ Plan 3
 3. Do any agents use multi-site keys today? (Keys are single-site; a multi-site principal is supported by the
    interface but needs a UI decision.)
 4. Keep `ga4-*-debug` functions? Default: delete.
+
+---
+
+## Decisions 2026-12-08
+
+Basis: `2026-12-08-mcp-gap-analysis.md`. These override §10/§11 where they differ.
+
+1. **Order:** P0 = Plan 1 (#237 + M2/M8/M8b/M8c/M10), Plan 1b (DB-enforced isolation) and GA4 fixes F1–F5 in a
+   separate small PR. P1 = Plan 4 (connectivity) and Plan 5 (response contract + intelligence), in parallel after 1b.
+   P2 = Plan 2 (GA4 OAuth). P3 = Plan 3 (SQL), gated.
+2. **Service role + ScopedDb is interim.** It may ship internally with #237. Before any external customer, Plan 1b
+   moves every MCP read to a per-request minted JWT (≤ 60 s, `role=authenticated`, `sub` = site owner,
+   `cortiq_site` claim) plus RESTRICTIVE policies (site narrowing, write deny when the claim is present) and a claim
+   check in SECURITY DEFINER RPCs. Target state: a dedicated `mcp_reader` role (option E). Rejected: a Postgres role per
+   site (C) and `set_config` from the service role (D). Open item: the signing key (imported asymmetric key or the
+   legacy HS256 secret) — decided in Plan 1b Task 0.
+3. **Inbound OAuth is a P1 goal** (the §1 non-goal is superseded). CortIQ runs its own thin authorization server
+   (`mcp-oauth`, opaque hashed per-client tokens, `mcp_auth` schema); Supabase Auth is used only for sign-in on the
+   consent page. Re-evaluate Supabase's OAuth server when supabase/auth #2820, #2894 and #2850 are closed.
+4. **Transport is dual-era:** legacy `initialize` (2025-03-26 … 2025-11-25) and stateless 2026-07-28 with
+   `server/discover`, on one endpoint, JSON responses only.
+5. **Public URL:** `https://mcp.cortiq.se/` via a reverse proxy we control (new sub-processor, jurist review). Until
+   then the Supabase function URL is the interim endpoint for API-key clients only.
+6. **Connections:** one OAuth grant per client, scoped to chosen sites and scopes, revocable per client in Settings.
+   API keys remain for automation (n8n, scripts, CI).
+7. **Response contract** (data + meta: definitions, method, source, period, freshness, quality, untrusted fields) is
+   required before new intelligence tools; new tools reuse existing RPCs, never a parallel engine.
+8. **Plan 3 is gated:** its rollups and metric registry (Tasks 7, 15) move to Plan 5 in the main database; database B
+   and `cortiq_execute_query` only after a verified customer need and a separate security approval.
+9. **GA4:** the service account is retired in Plan 2 (static test that no service-account path remains); the GA4
+   MCP output is privacy-reviewed before release.
