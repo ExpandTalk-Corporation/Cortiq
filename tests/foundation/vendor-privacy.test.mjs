@@ -47,7 +47,7 @@ test('unverified facts stay null: unknown is shown as unknown', () => {
   assert.equal(g.legalEntity, null);
   assert.equal(g.transfer, null);
   assert.equal(g.privacyUrl, 'https://policies.google.com/privacy');
-  assert.deepEqual(vendorPrivacy('meta'), UNKNOWN_PRIVACY);
+  assert.deepEqual(vendorPrivacy('hotjar'), UNKNOWN_PRIVACY);
   assert.equal(vendorPrivacy('nope'), null);
   assert.equal(UNKNOWN_PRIVACY.processingCountries, null);
 });
@@ -60,4 +60,38 @@ test('minor 4: GA4 IP addresses serve ad purposes only when GA4 is linked to Goo
   const [ads] = vendorPrivacy('google-ads').ipProcessing;
   assert.equal(ads.condition, null, 'Google Ads itself needs no link');
   assert.deepEqual(ipProcessingPurposes('google-ads', '2026-12-03', 'eu'), ['ad_measurement', 'ad_personalization']);
+});
+
+test('every recipientRole and pageParams value is sourced and dated (spec 2026-12-12 §2.2, §4.2)', () => {
+  for (const v of TRACKING_VENDORS) {
+    const p = v.privacy;
+    if (!p) continue;
+    if (p.recipientRole) {
+      assert.ok(['own_purposes', 'processor'].includes(p.recipientRole.value), v.id);
+      assert.match(p.recipientRole.source.ref, /^https:\/\//, v.id);
+      assert.match(p.recipientRole.source.checked, DAY, v.id);
+    }
+    if (p.pageParams) {
+      assert.ok(p.pageParams.names.length > 0, v.id);
+      assert.ok(['vendor_docs', 'tag_script'].includes(p.pageParams.basis), v.id);
+      assert.match(p.pageParams.source.ref, /^https:\/\//, v.id);
+      assert.match(p.pageParams.source.checked, DAY, v.id);
+    }
+  }
+});
+
+test('unknown privacy has no role and no page parameters', () => {
+  assert.equal(UNKNOWN_PRIVACY.recipientRole, null);
+  assert.equal(UNKNOWN_PRIVACY.pageParams, null);
+  assert.equal(vendorPrivacy('hotjar').recipientRole, null);
+});
+
+test('verified roles and page parameters', () => {
+  assert.equal(vendorPrivacy('meta').recipientRole.value, 'own_purposes');
+  assert.equal(vendorPrivacy('cortiq').recipientRole.value, 'processor');
+  assert.equal(vendorPrivacy('google-ads').recipientRole, null);
+  assert.equal(vendorPrivacy('ga4').recipientRole, null);
+  assert.deepEqual([...vendorPrivacy('meta').pageParams.names], ['dl', 'rl']);
+  assert.deepEqual([...vendorPrivacy('ga4').pageParams.names], ['dl', 'dt']);
+  assert.equal(vendorPrivacy('ga4').ipProcessing[0].condition, 'google_ads_link');
 });
