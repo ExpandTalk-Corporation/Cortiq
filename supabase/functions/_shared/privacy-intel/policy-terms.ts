@@ -49,7 +49,7 @@ export const normalise = (text: string): string =>
   text.normalize('NFKC').replace(/­/g, '').toLowerCase().replace(/[\u2010-\u2015\-]/g, ' ').replace(/\s+/g, ' ').trim();
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const wordRe = (alias: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(normalise(alias))}(?![\\p{L}\\p{N}])`, 'gu');
+export const wordRe = (alias: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])${escape(normalise(alias))}(?![\\p{L}\\p{N}])`, 'gu');
 
 export function findConcepts(text: string, lang: PolicyLang): { id: string; alias: string; index: number; weak: boolean }[] {
   if (lang === 'other') return [];
