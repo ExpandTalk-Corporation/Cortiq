@@ -4,8 +4,9 @@
  *
  * Called by src/lib/aggregate-beacon.js on sites whose owner enabled sites.aggregate_measurement.
  * The beacon stores nothing on the device and sends no identifier. Here, IP + User-Agent are
- * folded into a daily-salted hash (the salt is deleted when the UTC day ends) and dropped; only
- * the hash and sanitized dimensions reach ingest_aggregate_hit: paths lose query and fragment,
+ * folded into a hash salted per site and day (the site's day, sites.timezone; the salt is deleted
+ * once that day has ended) and dropped; only the hash and sanitized dimensions reach
+ * ingest_aggregate_hit: paths lose query and fragment,
  * and emails, IDs and tokens in paths, UTM values and form ids are masked or dropped
  * (_shared/aggregate.js). Never logs IP, UA or hash.
  *
@@ -126,14 +127,19 @@ Deno.serve(async (req) => {
   if (allowed === false) return skipped('rate_limited');
   if (await decide()) return skipped('jurisdiction');
 
-  const { data: salt, error: saltError } = await supabase.rpc('aggregate_daily_salt');
-  if (saltError || typeof salt !== 'string' || !salt) {
+  // The salt of the site's current day, and the instant that day was read at. Every ingest call
+  // passes that instant as p_now, so the day key, the salt day and the visitor-hash day are one day
+  // even when the hit lands on a day boundary.
+  const { data: saltRow, error: saltError } = await supabase.rpc('aggregate_site_salt', { p_site_id: site.id });
+  const salt = saltRow?.salt;
+  const at = saltRow?.at;
+  if (saltError || typeof salt !== 'string' || !salt || typeof at !== 'string' || !at) {
     console.error('aggregate-hit: salt unavailable');
     return skipped('unavailable');
   }
   const hash = await visitorHash(salt, site.id, geo.ip ?? '', ua);
 
-  const base = { p_site_id: site.id, p_hash: hash, p_path: cleanPath(pageUrl), p_device: deviceFromUA(ua) };
+  const base = { p_site_id: site.id, p_hash: hash, p_path: cleanPath(pageUrl), p_device: deviceFromUA(ua), p_now: at };
   const noSource = { p_referrer_domain: '', p_utm_source: '', p_utm_medium: '', p_utm_campaign: '' };
   const ingest = async (args: Record<string, unknown>) => {
     const { data, error } = await supabase.rpc('ingest_aggregate_hit', args);
@@ -144,7 +150,7 @@ Deno.serve(async (req) => {
   // time-zone fallback is a guess and must not drive a per-country recommendation.
   const goalCountry = async (goalId: string) => {
     const { error } = await supabase.rpc('ingest_aggregate_goal_country',
-      { p_site_id: site.id, p_country: geo.source === 'ip' ? geo.country : '', p_goal_id: goalId });
+      { p_site_id: site.id, p_country: geo.source === 'ip' ? geo.country : '', p_goal_id: goalId, p_now: at });
     if (error) console.error('aggregate-hit: goal country ingest failed:', error.message);
   };
   const goals = normalizeGoals(site.conversion_goals);
@@ -155,7 +161,7 @@ Deno.serve(async (req) => {
     // false = dropped as part of a burst of new direct visitors (likely a crawler). A page-visit
     // goal would otherwise create the visitor the burst filter just refused.
     if (counted === false) return skipped('burst');
-    const { error: geoError } = await supabase.rpc('ingest_aggregate_country', { p_site_id: site.id, p_country: geo.country });
+    const { error: geoError } = await supabase.rpc('ingest_aggregate_country', { p_site_id: site.id, p_country: geo.country, p_now: at });
     if (geoError) console.error('aggregate-hit: country ingest failed:', geoError.message);
     for (const goal of matchPageVisitGoals(goals, pageUrl.href)) {
       const goalCounted = await ingest({ ...base, ...noSource, p_kind: 'goal', p_goal_id: goal.id, p_goal_name: goal.name, p_value: num(goal.value) });

@@ -25,7 +25,7 @@ function setup({ ingest = { data: true, error: null } } = {}) {
     return { data: null, error: null };
   }, async (name, args) => {
     rpcCalls.push({ name, args });
-    if (name === 'aggregate_daily_salt') return { data: 'f'.repeat(64), error: null };
+    if (name === 'aggregate_site_salt') return { data: { salt: 'f'.repeat(64), day: '2026-12-11', at: '2026-12-11T10:00:00.000Z' }, error: null };
     if (name === 'ingest_aggregate_hit') return ingest;
     if (name === 'get_site_jurisdiction') return { data: null, error: null };
     return { data: true, error: null };

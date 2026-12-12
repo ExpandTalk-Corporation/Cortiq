@@ -30,7 +30,6 @@ const ALLOWED = {
   'generate-dashboard-insights/index.ts': [2, 'validates a YYYY-MM-DD range; not a bucket'],
   'geo-analyze/index.ts': [1, 'fetch date of the analysed page (a fact label), not a report day'],
   'ai-bot-behavior-analysis/index.ts': [2, 'prompt period label for the legacy last-N-days window (UTC); follow-up: site day'],
-  'link-click-counter/index.ts': [1, 'link_click_counts stays on UTC days in phase 1 (aggregate rollups); phase 2'],
 };
 
 function* files(dir) {
@@ -64,6 +63,7 @@ test('simple daily rollups and assistant windows use the site day', () => {
     'pixel-tracking/index.ts': /p_date: dayInZone\(new Date\(\), await siteTimeZone\(supabase, siteId\)\)/,
     'import-server-logs/index.ts': /p_date: dayInZone\(logEntry\.timestamp, siteTz\)/,
     'ai-assistant/index.ts': /windowInZone\(input\.since, input\.until, tz\)/,
+    'link-click-counter/index.ts': /const day = dayInZone\(new Date\(\), await siteTimeZone\(supabase, site!\.id\)\)/,
   };
   for (const [file, re] of Object.entries(uses)) {
     assert.match(readFileSync(join(ROOT, file), 'utf8'), re, file);

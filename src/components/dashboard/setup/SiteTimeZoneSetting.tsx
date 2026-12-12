@@ -39,7 +39,8 @@ export function SiteTimeZoneSetting({ site, onSiteUpdated }: Props) {
         Days in reports start and end at midnight in this time zone, like a GA4 property time zone.
         Reports built from individual events follow a change for past days too. Daily counters
         (heatmap grid, navigation clicks, imported server logs) keep the day they were counted
-        under. Consent-free aggregate counts and link click counts are still counted per UTC day.
+        under. Consent-free aggregate counts and link click counts use this zone from the moment it is
+        saved; changing it starts today's aggregate visitor count afresh.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <select
