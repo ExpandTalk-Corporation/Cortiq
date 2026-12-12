@@ -290,7 +290,7 @@ export const GLOSSARY: ContentPageData = {
             {
               id: 'aggregate-visitor',
               term: 'Visitor (aggregate)',
-              definition: 'A distinct visitor within one UTC day, recognised by a hash of the IP address and browser with a salt that is deleted when the day ends. Someone who returns the next day counts again.',
+              definition: 'A distinct visitor within one day in the site\'s report time zone, recognised by a hash of the IP address and browser with a salt that is deleted when the day ends. Someone who returns the next day counts again.',
               ga4: 'Closest to daily active users, without a persistent identifier.',
             },
             {

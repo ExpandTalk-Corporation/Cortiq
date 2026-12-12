@@ -18,7 +18,7 @@ function db({ site, policy = null, logError = null }) {
       rpcCalls.push({ name, args });
       if (name === 'get_site_jurisdiction') return { data: policy, error: null };
       if (name === 'log_jurisdiction_decision') return { data: null, error: logError };
-      if (name === 'aggregate_daily_salt') return { data: 'f'.repeat(64), error: null };
+      if (name === 'aggregate_site_salt') return { data: { salt: 'f'.repeat(64), day: '2026-12-11', at: '2026-12-11T10:00:00.000Z' }, error: null };
       return { data: true, error: null };
     },
   );
@@ -52,7 +52,7 @@ test('aggregate-hit enforce: unapproved rule = skipped jurisdiction, nothing ing
   const { body, rpcCalls } = await agg({ env: { JURISDICTION_ENFORCE: 'aggregate-hit' }, headers: await geoHeader('SE') });
   assert.deepEqual(body, { skipped: 'jurisdiction' });
   assert.equal(named(rpcCalls, 'ingest_aggregate_hit').length, 0);
-  assert.equal(named(rpcCalls, 'aggregate_daily_salt').length, 0);
+  assert.equal(named(rpcCalls, 'aggregate_site_salt').length, 0);
   assert.equal(logs(rpcCalls)[0].p_enforced, true);
 });
 
@@ -100,7 +100,7 @@ test('shadow mode: the handler answers before a slow decision log finishes', asy
     async (name, args) => {
       rpcCalls.push({ name, args });
       if (name === 'log_jurisdiction_decision') { await slow; logDone = true; return { data: null, error: null }; }
-      if (name === 'aggregate_daily_salt') return { data: 'f'.repeat(64), error: null };
+      if (name === 'aggregate_site_salt') return { data: { salt: 'f'.repeat(64), day: '2026-12-11', at: '2026-12-11T10:00:00.000Z' }, error: null };
       return { data: true, error: null };
     },
   );

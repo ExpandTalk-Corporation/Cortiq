@@ -20,7 +20,7 @@ export function useAggregateStats(siteId: string, from: string, to: string, enab
 }
 
 /**
- * Latest UTC day with any aggregate page view for the site ('YYYY-MM-DD'), or null if it has never
+ * Latest day (the site's report day; UTC before 20261231200014) with any aggregate page view for the site ('YYYY-MM-DD'), or null if it has never
  * counted one. Separates "never worked" (snippet without the beacon) from "stopped" or "quiet period".
  */
 export function useLastAggregateDay(siteId: string, enabled: boolean) {

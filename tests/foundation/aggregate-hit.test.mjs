@@ -15,7 +15,7 @@ const GOALS = [
 ];
 
 function setup({ site = { id: SITE, user_id: OWNER, is_active: true, domain: 'https://www.shop.test/', aggregate_measurement: true, conversion_goals: GOALS },
-                 company = null, domainSiteId = null, rate = { data: true, error: null }, salt = { data: 'f'.repeat(64), error: null },
+                 company = null, domainSiteId = null, rate = { data: true, error: null }, salt = { data: { salt: 'f'.repeat(64), day: '2026-12-11', at: '2026-12-11T10:00:00.000Z' }, error: null },
                  ingest = { data: true, error: null } } = {}) {
   const rpcCalls = [];
   const db = mockDatabase(
@@ -32,7 +32,7 @@ function setup({ site = { id: SITE, user_id: OWNER, is_active: true, domain: 'ht
     async (name, args) => {
       rpcCalls.push({ name, args });
       if (name === 'check_rate_limit') return rate;
-      if (name === 'aggregate_daily_salt') return salt;
+      if (name === 'aggregate_site_salt') return salt;
       if (name === 'resolve_site_by_domain') return { data: domainSiteId, error: null };
       if (name === 'ingest_aggregate_hit') return ingest;
       return { data: true, error: null };
@@ -161,4 +161,24 @@ test('WordPress account key resolves the site by domain, incl. www (Review Focus
   const foreign = setup({ company: { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', is_active: true }, domainSiteId: SITE });
   const denied = await foreign.handler(post({ siteId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'pageview', url: 'https://shop.test/' }, { key: ACCOUNT_KEY }));
   assert.equal(denied.status, 401);
+});
+
+test('site timezone: salt per site, and every ingest is keyed on the instant the salt was read at', async () => {
+  const at = '2026-12-11T22:59:59.999Z';
+  const { handler, rpcCalls } = setup({ salt: { data: { salt: 'e'.repeat(64), day: '2026-12-11', at }, error: null } });
+  const res = await handler(post({ siteId: SITE, kind: 'pageview', url: 'https://www.shop.test/tack' }));
+  assert.equal(res.status, 200);
+  const saltCalls = rpcCalls.filter((c) => c.name === 'aggregate_site_salt');
+  assert.deepEqual(saltCalls.map((c) => c.args), [{ p_site_id: SITE }]);
+  assert.equal(rpcCalls.some((c) => c.name === 'aggregate_daily_salt'), false);
+  const keyed = rpcCalls.filter((c) => /^ingest_aggregate_(hit|country|goal_country)$/.test(c.name));
+  assert.deepEqual([...new Set(keyed.map((c) => c.name))].sort(), ['ingest_aggregate_country', 'ingest_aggregate_goal_country', 'ingest_aggregate_hit']);
+  for (const c of keyed) assert.equal(c.args.p_now, at, c.name);
+});
+
+test('site timezone: a salt row without its instant is unavailable, never an unkeyed ingest', async () => {
+  const { handler, rpcCalls } = setup({ salt: { data: { salt: 'e'.repeat(64), day: '2026-12-11' }, error: null } });
+  const res = await handler(post({ siteId: SITE, kind: 'pageview', url: 'https://www.shop.test/' }));
+  assert.deepEqual(await res.json(), { skipped: 'unavailable' });
+  assert.equal(ingests(rpcCalls).length, 0);
 });

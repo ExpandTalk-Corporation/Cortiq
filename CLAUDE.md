@@ -166,7 +166,12 @@ Spec: `docs/superpowers/specs/2026-10-29-aggregate-measurement-and-pixel-readine
 - **Engagement (GA4 definitions):** the beacon sends `{kind:'engagement', ms}` (foreground time) at 10 s, on hide/pagehide
   and before SPA views. Engaged visit = ≥10 s, ≥2 page views or a conversion → `aggregate_sources_daily.engaged_visits`
   and `engagement_ms`. Rate = engaged/visits, per visitor = engaged/visitors, avg time = engagement_ms/visitors.
-  Salts and `aggregate_visitors` are deleted when the UTC day ends (`aggregate_retention`, hourly cron).
+  Day key = salt day = visitor-hash day = the site's local day (`site_day`, `20261231200014`): one salt per site and
+  day in `aggregate_site_salts` (`aggregate_site_salt()`; a UTC site reuses the legacy `aggregate_salts` value). Salts
+  and `aggregate_visitors` are deleted once that local day has ended (`aggregate_retention`, cron every 15 min); a
+  timezone change deletes the site's salts and visitor rows at once; rows hashed with a legacy UTC salt
+  (`aggregate_visitors.utc_salt`) go when the UTC day ends. Copy says "when the day ends", never a local
+  midnight claim.
 - **Reads:** `get_aggregate_summary(site, from, to)` (RLS, SECURITY INVOKER). Overview shows it when enabled.
 - **Pixel readiness:** `src/lib/pixelReadiness.ts` + `PixelReadinessCard` (Ads → Attribution, Conversion Goals).
   Effective conversions = aggregate (consent-free) conversions × banner acceptance; conversions counted from
@@ -413,8 +418,9 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
   reused by `src/lib/siteTime.ts` and the dashboard filters (`timeZone`, `bounds` in the filters context). Never cut
   `toISOString()` to a day in `supabase/functions` for a report day — `site-day-static.test.mjs` has an allow-list
   (vendor API dates, UTC-by-design rollups).
-- Still UTC days by design: aggregate rollups, salts and `aggregate_visitors` (deleted when the UTC day ends),
-  `link_click_counts`, Cloudflare, GA4/GSC/Ads imports. Moving aggregate to local days is phase 2 in the spec.
+- Aggregate rollups, salts, `aggregate_visitors` and `link_click_counts` use local days since `20261231200014`
+  (phase 2); rows written before it are UTC days and are not shifted. Still UTC days by design: Cloudflare,
+  GA4/GSC/Ads imports.
 - MCP tool windows (`_shared/mcp/tools/common.ts` `windowOf`) and the dashboard files listed in the spec take site days;
   `site-day-frontend.test.mjs` fails on a browser `dateRange` instant or a UTC day cut there. Vendor days
   (GA4/GSC/Bing/Ads, Cloudflare) are labelled with `VendorDaysNote` wherever they are shown.
