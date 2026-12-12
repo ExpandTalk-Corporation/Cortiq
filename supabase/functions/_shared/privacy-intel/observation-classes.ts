@@ -81,6 +81,12 @@ export function riskPageFrom(page: PageObservation): RiskPage | null {
   };
 }
 
+/** I-1: a sensitive_transfer candidate for one state+host, kept so the merged observation is order-independent. */
+interface SensitiveBest {
+  role: RecipientRole | null; hasIdentifier: boolean; vendorId: string | null; endpoint: string | null;
+  identifier: string | null; pageParams: Set<string>; referrer: boolean; level: RiskLevel;
+}
+
 export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
   const base = bare(ctx.siteHost).replace(/^www\./, '');
   const sensitivity = pageSensitivity(page, ctx.preset);
@@ -88,6 +94,10 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
   const observations: RiskObservation[] = [];
   const undetermined: PageRisk['undetermined'] = [];
   const seen = new Set<string>();
+  // I-1: one entry per state+host, holding whichever candidate request yields the highest level, with
+  // evidence (pageParams, referrer) merged across all qualifying requests to that host in that state —
+  // so the result never depends on request order (uncertainty never lowers a level, spec §2.3).
+  const sensitiveBest = new Map<string, SensitiveBest>();
 
   const add = (cls: ObservationClass, state: ConsentState, role: RecipientRole | null, hasIdentifier: boolean,
     ev: Partial<RiskEvidence> & { host: string }) => {
@@ -135,18 +145,39 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
         const known = privacy?.pageParams?.names ?? null;
         const leaked = known ? names.filter((n) => known.includes(n)) : [];
         if (leaked.length || fullReferrer) {
-          add('sensitive_transfer', s.state, role, hasIdentifier,
-            { ...ev, pageParams: leaked, referrer: fullReferrer, term: sensitivity.term, category: sensitivity.category });
+          const level = assessRisk({ cls: 'sensitive_transfer', sensitivity: sensitivity.level, role, hasIdentifier, consentState: s.state }).level;
+          const key = `${s.state}|${u.hostname}`;
+          const existing = sensitiveBest.get(key);
+          if (!existing) {
+            sensitiveBest.set(key, { role, hasIdentifier, vendorId: vendor?.id ?? null, endpoint: u.pathname,
+              identifier, pageParams: new Set(leaked), referrer: fullReferrer, level });
+          } else {
+            leaked.forEach((p) => existing.pageParams.add(p));
+            existing.referrer = existing.referrer || fullReferrer;
+            if (level > existing.level) {
+              existing.role = role; existing.hasIdentifier = hasIdentifier; existing.vendorId = vendor?.id ?? null;
+              existing.endpoint = u.pathname; existing.identifier = identifier; existing.level = level;
+            }
+          }
         } else if (!known && !undetermined.some((x) => x.state === s.state && x.host === u.hostname)) {
           undetermined.push({ state: s.state, host: u.hostname, vendorId: vendor?.id ?? null });
         }
       }
     }
   }
+  // Flush the merged sensitive_transfer candidates (I-1): one per state+host, at its highest level.
+  for (const [key, best] of sensitiveBest) {
+    const [state, host] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)] as [ConsentState, string];
+    add('sensitive_transfer', state, best.role, best.hasIdentifier,
+      { host, endpoint: best.endpoint, vendorId: best.vendorId, identifier: best.identifier, pageParams: [...best.pageParams],
+        referrer: best.referrer, term: sensitivity.term, category: sensitivity.category });
+  }
+  // M-1: a host already covered by a sensitive_transfer in a state is not also listed as undetermined there.
+  const finalUndetermined = undetermined.filter((u) => !sensitiveBest.has(`${u.state}|${u.host}`));
   // A host that was tracked in a state is not also listed as a plain request in that state.
   const tracked = new Set(observations.filter((o) => o.cls === 'tracking_before_consent').map((o) => `${o.state}|${o.evidence.host}`));
   const kept = observations.filter((o) => o.cls !== 'request_before_consent' || !tracked.has(`${o.state}|${o.evidence.host}`));
-  return { path: page.path, sensitivity, observations: kept, undetermined };
+  return { path: page.path, sensitivity, observations: kept, undetermined: finalUndetermined };
 }
 
 export function maxLevel(obs: RiskObservation[]): RiskLevel | null {

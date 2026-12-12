@@ -147,6 +147,43 @@ test('public view: levels 1–4 only, no sensitivity, term or category', () => {
   }
 });
 
+test('I-1: sensitive_transfer level on one host is order-independent (max wins)', () => {
+  // cdn.jsdelivr.net serves two scripts: a known processor (cortiq.js, no identifier) and an
+  // unrecognised one (unknown-widget/w.js, role unknown -> own_purposes). unsafe-url referrer makes
+  // both qualify via fullReferrer. The dedup key is state+host only, so whichever is seen first used
+  // to "win" and lock in its level; the merged result must always be the max achievable (5), either order.
+  const CORTIQ_JS = 'https://cdn.jsdelivr.net/npm/cortiq-widget@1/cortiq.js';
+  const WIDGET_JS = 'https://cdn.jsdelivr.net/npm/unknown-widget@1/w.js';
+  const forward = assessPage(page('/ivf/', [state('accept', [CORTIQ_JS, WIDGET_JS])], { referrerPolicy: 'unsafe-url' }), clinic);
+  const reverse = assessPage(page('/ivf/', [state('accept', [WIDGET_JS, CORTIQ_JS])], { referrerPolicy: 'unsafe-url' }), clinic);
+  assert.equal(find(forward, 'sensitive_transfer', 'cdn.jsdelivr.net').length, 1);
+  assert.equal(find(reverse, 'sensitive_transfer', 'cdn.jsdelivr.net').length, 1);
+  assert.equal(find(forward, 'sensitive_transfer', 'cdn.jsdelivr.net')[0].assessment.level, 5);
+  assert.equal(find(reverse, 'sensitive_transfer', 'cdn.jsdelivr.net')[0].assessment.level, 5);
+});
+
+test('I-1: a processor host gets the highest level from any of its requests (identifier merges up)', () => {
+  // Two processor (CortIQ) requests to the same host in the same state: only the second carries an
+  // identifying query parameter. The merged observation must be level 4 (processor + identifier), not
+  // 3, in either request order.
+  const NO_ID = 'https://abc.supabase.co/functions/v1/track-event?x=1';
+  const WITH_ID = 'https://abc.supabase.co/functions/v1/track-navigation?cid=abc123';
+  const forward = assessPage(page('/ivf/', [state('accept', [NO_ID, WITH_ID])], { referrerPolicy: 'unsafe-url' }), clinic);
+  const reverse = assessPage(page('/ivf/', [state('accept', [WITH_ID, NO_ID])], { referrerPolicy: 'unsafe-url' }), clinic);
+  assert.equal(find(forward, 'sensitive_transfer', 'abc.supabase.co').length, 1);
+  assert.equal(find(forward, 'sensitive_transfer', 'abc.supabase.co')[0].assessment.level, 4);
+  assert.equal(find(reverse, 'sensitive_transfer', 'abc.supabase.co')[0].assessment.level, 4);
+});
+
+test('M-1: a host with both a sensitive transfer and an undetermined request in the same state is not double-listed', () => {
+  // www.facebook.com serves an embed (facebook-embed: preferences, no pageParams -> "cannot determine")
+  // and the Meta pixel (dl/rl leak -> sensitive_transfer) on the same sensitive page and state.
+  const EMBED = 'https://www.facebook.com/plugins/like.php?href=x';
+  const r = assessPage(page('/ivf/', [state('none', [EMBED, META_TR])]), clinic);
+  assert.equal(find(r, 'sensitive_transfer', 'www.facebook.com').length, 1);
+  assert.deepEqual(r.undetermined.filter((u) => u.host === 'www.facebook.com' && u.state === 'none'), []);
+});
+
 test('riskPageFrom: no browser result or failed states give nothing', () => {
   assert.equal(riskPageFrom({ path: '/', legacy: false, fetch: null, browser: null, failed: 'timeout' }), null);
   const p = riskPageFrom({ path: '/ivf/', legacy: false, fetch: null, failed: null, browser: { url: 'https://www.clinic.example/ivf/', cmp: null, forms: [],

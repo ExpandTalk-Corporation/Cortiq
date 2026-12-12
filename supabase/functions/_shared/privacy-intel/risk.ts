@@ -46,8 +46,8 @@ export const levelText = (a: RiskAssessment): string =>
 export const CLASS_TEXT: Record<ObservationClass, string> = {
   preexisting_cookie: 'A cookie from another domain was already in the browser before this visit set anything. Listed for information.',
   unknown_identifier: 'A long-lived key whose value looks like an identifier was stored, and CortIQ does not recognise it. Check what it is used for.',
-  request_before_consent: "The page contacted another company's server before the visitor made a choice. Check what the request is for and on what basis it is sent.",
-  tracking_before_consent: 'A statistics or marketing tool was contacted before the visitor made a choice, with an identifier or at its measurement endpoint.',
+  request_before_consent: "The page contacted another company's server before the visitor agreed (no choice made yet, or after refusing). Check what the request is for and on what basis it is sent.",
+  tracking_before_consent: 'A statistics or marketing tool was contacted before the visitor agreed (no choice made yet, or after refusing), with an identifier or at its measurement endpoint.',
   sensitive_transfer: 'The address or title of a page that may concern a special category of personal data was sent to another company. Together with other data, a visit to such a page can reveal something about the visitor.',
 };
 

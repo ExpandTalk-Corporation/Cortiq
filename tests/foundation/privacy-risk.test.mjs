@@ -74,6 +74,14 @@ test('copy never states a legal conclusion (spec copy rule)', () => {
   for (const cls of OBSERVATION_CLASSES) assert.ok(CLASS_TEXT[cls].length > 0, cls);
 });
 
+test('I-2: before-consent copy is true in both the no-choice and refused states (BEFORE_CONSENT = none, reject)', () => {
+  for (const cls of ['request_before_consent', 'tracking_before_consent']) {
+    const text = CLASS_TEXT[cls];
+    assert.doesNotMatch(text, /before the visitor made a choice/i, cls);
+    assert.match(text, /refus|reject/i, cls);
+  }
+});
+
 test('public classes are levels 1–4 only', () => {
   assert.deepEqual([...PUBLIC_CLASSES].sort(), Object.keys(BASE).sort());
 });
