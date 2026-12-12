@@ -26,8 +26,12 @@ async function newRun(db, user, status = 'running') {
     VALUES ($1, 'policy', 'https://t.example', $2, 'sealed', now() + interval '1 hour') RETURNING id`, [user, status]);
   return rows[0].id;
 }
+// Each task gets its own created_at: PGlite's clock can give two quick inserts the same timestamp,
+// which makes the claim order a tie.
+let taskSeq = 0;
 async function newTask(db, runId, kind = 'fetch', path = '/') {
-  const { rows } = await db.query(`INSERT INTO tracking_check_tasks (run_id, site_role, path, kind) VALUES ($1, 'target', $2, $3) RETURNING id`, [runId, path, kind]);
+  const { rows } = await db.query(`INSERT INTO tracking_check_tasks (run_id, site_role, path, kind, created_at)
+    VALUES ($1, 'target', $2, $3, now() + make_interval(secs => $4)) RETURNING id`, [runId, path, kind, ++taskSeq]);
   return rows[0].id;
 }
 
