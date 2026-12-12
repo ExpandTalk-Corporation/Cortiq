@@ -21,19 +21,20 @@ export interface ServerLogAnalytics {
   updated_at: string;
 }
 
+/** `from`/`to` are report days (YYYY-MM-DD, inclusive); rows are keyed by the site's zone. */
 export function useServerLogAnalytics(
   siteId: string,
-  dateRange: { from: Date; to: Date }
+  range: { from: string; to: string }
 ) {
   return useQuery({
-    queryKey: ['server-log-analytics', siteId, dateRange],
+    queryKey: ['server-log-analytics', siteId, range.from, range.to],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('server_log_analytics')
         .select('*')
         .eq('site_id', siteId)
-        .gte('date', dateRange.from.toISOString().split('T')[0])
-        .lte('date', dateRange.to.toISOString().split('T')[0])
+        .gte('date', range.from)
+        .lte('date', range.to)
         .order('date', { ascending: false });
 
       if (error) throw error;

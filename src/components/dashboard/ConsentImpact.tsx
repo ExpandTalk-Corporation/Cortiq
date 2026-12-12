@@ -8,6 +8,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { fetchAnalyticsAcceptance } from '@/lib/consentAcceptance';
 import type { Site } from '@/types/dashboard';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 // The coverage-gap story in three layers:
 //   Edge (Cloudflare)  — ALL traffic, incl. AI crawlers & non-JS requests
@@ -119,6 +120,7 @@ export function ConsentImpact({ selectedSite }: { selectedSite: Site }) {
               <>
                 <div className="text-2xl font-bold">{fmt(edge.requests)}</div>
                 <p className="text-xs text-muted-foreground">requests · {fmt(edge.uniques)} daily uniques (sum) · all traffic</p>
+                <VendorDaysNote source="cloudflare" className="mt-1" />
               </>
             ) : (
               <>

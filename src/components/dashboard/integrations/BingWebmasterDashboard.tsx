@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Loader2, Search, MousePointer, Eye, AlertTriangle, CheckCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Site } from '@/types/dashboard';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 // Only values Bing returns; null means Bing did not report it.
 interface BingWebmasterData {
@@ -97,6 +98,7 @@ export function BingWebmasterDashboard({ selectedSite, onDisconnect }: BingWebma
   return (
     <div className="space-y-6">
       {header}
+      <VendorDaysNote source="bing" />
 
       <Card>
         <CardHeader>

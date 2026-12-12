@@ -9,6 +9,7 @@ import {
   type PrimaryGoalStatus, type ReadinessResult, type ReadinessSource,
 } from '@/lib/pixelReadiness';
 import type { Site } from '@/types/dashboard';
+import { addDays, normalizeTimeZone, todayInZone } from '@/lib/siteTime';
 
 type ReadinessSite = Site & {
   aggregate_measurement?: boolean;
@@ -39,7 +40,7 @@ export function usePixelReadiness(selectedSite: Site) {
   const source = readinessSource(primary?.type, aggregate);
 
   const query = useQuery({
-    queryKey: ['pixel-readiness', site.id, primary?.id ?? null, source, primaryStatus],
+    queryKey: ['pixel-readiness', site.id, site.timezone ?? null, primary?.id ?? null, source, primaryStatus],
     enabled: !!site.id && !health.isLoading,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<PixelReadiness> => {
@@ -50,9 +51,11 @@ export function usePixelReadiness(selectedSite: Site) {
       let conversions = 0;
       let daysOfData = Math.min(30, Math.floor((now - new Date(site.created_at).getTime()) / DAY));
       if (primary && source === 'aggregate') {
-        // Last 30 days inclusive of today (UTC dates, as the aggregate tables are keyed).
+        // Last 30 report days through today in the site's zone (the aggregate rollups follow the
+        // site zone from timezone phase 2; for UTC sites the days are the same as before).
+        const today = todayInZone(normalizeTimeZone(site.timezone), new Date(now));
         const { data, error } = await rpc.call(supabase, 'get_aggregate_summary', {
-          p_site_id: site.id, p_from: new Date(now - 29 * DAY).toISOString().slice(0, 10), p_to: new Date(now).toISOString().slice(0, 10),
+          p_site_id: site.id, p_from: addDays(today, -29), p_to: today,
         });
         if (error) throw new Error(error.message);
         const summary = toAggregateSummary(data);

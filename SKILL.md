@@ -66,12 +66,12 @@ CortIQ is the **only** platform with dedicated AI agent tracking. Always include
 
 ## 1. Time Windows
 
-All dates UTC. `until` is exclusive (use tomorrow for "through today").
+Dates are days in the site's report time zone (UTC unless the owner changed it in Setup → Site settings): `since=2026-05-28` starts at local midnight. `until` is exclusive (use tomorrow for "through today"). Every result echoes its `window` as UTC instants; `cortiq_daily_visitors` also returns `time_zone`.
 
 ### Daily report
 ```
 Today      = 2026-05-29
-Current    = since=2026-05-28  until=2026-05-29   (yesterday, full UTC day)
+Current    = since=2026-05-28  until=2026-05-29   (yesterday, full local day)
 Previous   = since=2026-05-27  until=2026-05-28   (day before yesterday)
 ```
 Never compare "today so far" to "yesterday full day" — that's comparing partial to complete.
@@ -297,7 +297,7 @@ run the generator and commit the result.
 ### Traffic Baseline
 
 - `cortiq_sessions_summary` — Headline stats: total sessions, unique visitors, average session duration (seconds), total pageviews, overall bounce rate. The first tool to call for any period comparison. (1 unit, `analytics:read`)
-- `cortiq_daily_visitors` — Unique visitor count per UTC day over the window. Use for trend lines and day-over-day comparison. (1 unit, `analytics:read`)
+- `cortiq_daily_visitors` — Session count per day in the site report time zone (returned as time_zone) over the window. Use for trend lines and day-over-day comparison. (1 unit, `analytics:read`)
 - `cortiq_bounce_rate` — Site-wide bounce rate: total_sessions, bounces (single-page sessions), bounce_rate_pct. THE most-watched operator metric. Always include when comparing two periods. (1 unit, `analytics:read`)
 - `cortiq_top_pages` — Most viewed URLs with pageview count and unique session count. Sorted by views descending. Use url_prefix to scope to a section. (1 unit, `analytics:read`)
 - `cortiq_top_sources` — Top traffic referrers — where visitors come from. Includes direct, search, social, and AI platforms. Returns source with pageview and unique visitor counts. (1 unit, `analytics:read`)

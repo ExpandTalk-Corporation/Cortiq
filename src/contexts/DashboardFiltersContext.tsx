@@ -40,3 +40,8 @@ export function useDashboardFilters(): Ctx {
   if (!ctx) throw new Error('useDashboardFilters must be used inside DashboardFiltersProvider');
   return ctx;
 }
+
+/** Same as useDashboardFilters, but null outside the dashboard (shared widgets that also render elsewhere). */
+export function useOptionalDashboardFilters(): Ctx | null {
+  return useContext(DashboardFiltersContext);
+}

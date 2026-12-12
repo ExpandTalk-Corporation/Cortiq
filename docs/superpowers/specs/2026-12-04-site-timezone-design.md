@@ -41,7 +41,7 @@ in that zone, as a GA4 property time zone does. Until now every day was a UTC da
 | Dashboard filters (`src/lib/dashboard/filters.ts`, `DashboardFiltersContext`) | "Today", presets, the future-date clamp and `rangeBounds()` use the site zone. The context exposes `timeZone` and `bounds`. |
 | Hooks `useAIAgentJourney`, `useAISearchTraffic`, `useZeroClickRisk`; tabs AIBot, AI, ZeroClickRiskIndex, Ecommerce | Timestamp bounds come from `rangeBounds(from, to, tz)`; tz is part of the query key. |
 | `ai-assistant` | A bare `since`/`until` date means local midnight; the default window is the last 7 local days; `cortiq_daily_visitors` buckets by local day. |
-| `mcp-server` | Follow-up: the MCP rewrite on main (`_shared/mcp/`) replaced the phase 1 change, so its own `since`/`until` windows are still UTC days. Tools that call the RPCs above get local days. |
+| `mcp-server` (`_shared/mcp/`, phase 2) | Same semantics as ai-assistant. The pipeline reads `siteTimeZone()` for tools that take `since`/`until` and passes `ctx.timeZone`; `windowOf()` turns a bare date into local midnight, defaults to the last 7 local days through today, and returns the day labels for date-keyed tables (`link_click_counts.day`, `funnel_analytics.date`). `cortiq_daily_visitors` buckets by local day and also returns `time_zone`. Field names are unchanged; `window.since`/`until` are UTC instants of local midnights. |
 
 ### (b) Write-time daily rollups
 
@@ -68,9 +68,9 @@ Phase 2:
 |---|---|
 | `aggregate_*_daily` (sources, pages, countries, conversions, goal countries, filtered) via `ingest_aggregate_hit` | **Built** (`20261231200014`): day key, salt day and visitor-hash day are all `site_day(site, at)`; see (c). Before: tied to the daily salt and `aggregate_visitors` (see (c)). The day key, the salt day and the visitor-hash day must stay the same day, or a visitor straddling midnight is counted twice or the burst filter mismatches. |
 | `link_click_counts` (`link-click-counter`) | **Built** (`20261231200014`): `dayInZone(now, siteTimeZone(site))`. Rows from before are UTC days and are not shifted. |
-| `analytics_summary` (`analytics-content`, `generate-dashboard-insights`) | Legacy company-level table without a site; it needs a site key first. |
-| `cloudflare_analytics.day` | The Cloudflare GraphQL API returns UTC days. Leave it as is and label it. |
-| GA4, Search Console, Bing, Google Ads imports | Days come from the vendor (property or account zone). Not CortIQ's to shift. |
+| `analytics_summary` | Dead (checked 2026-12-11). No reader: `generate-dashboard-insights` calls the `get_analytics_summary` RPC (site zone since phase 1), not the table, and nothing in `src` or other functions selects it. The only writer, `aggregate_tracking_events()`, has no caller or cron, and `analytics-content` was deleted (db7ac712). Nothing to convert; drop the table and function in a later cleanup migration. |
+| `cloudflare_analytics.day` | The Cloudflare GraphQL API returns UTC days. Left as is; ConsentImpact labels it "Days in UTC (Cloudflare)" (`VendorDaysNote`). |
+| GA4, Search Console, Bing, Google Ads imports | Days come from the vendor (property or account zone). Not CortIQ's to shift. Labelled with `VendorDaysNote` where shown: GA4 (TrafficSourcesAnalysis, AITab GA4 fallback, SegmentsTab GA path, GoogleAnalyticsIntegration), Search Console (GSCVisibilitySection, HighImpressionLowCTR, GSCAIPerformanceSection), Bing (BingWebmasterDashboard), Google Ads (ClickFraudTab when connected). |
 | `jurisdiction_decisions_daily`, `gtm_audit_stats_daily`, `csp_reports` | Operational and privacy logs, not site reports. Stay UTC. |
 | `ai-bot-tracker`, `server-hit`, `cloudflare-ingest` | They store raw timestamps (`ai_bot_traffic`), and the reads already use local days through `get_ai_bot_tracking`. No change needed; they were left alone because another branch edits their dedup. |
 
@@ -124,15 +124,32 @@ A sum of daily distinct visitors over a range overcounts: someone who returns on
 - `tests/foundation/site-day-static.test.mjs`: fails on a new `toISOString()` cut to a day
   (`split('T')[0]`, `slice(0,10)`, `substring(0,10)`) in `supabase/functions` outside an allow-list with
   reasons. It also checks that the converted rollups use the helpers.
+- `tests/foundation/site-day-frontend.test.mjs` (phase 2): the converted dashboard files take site days, and
+  DashboardTabs passes no browser `dateRange` to them. MCP windows are covered by `mcp-handler-logic` and
+  `mcp-pipeline` (local midnight, default window, `time_zone` on daily visitors).
 
-## Follow-ups (frontend, phase 2)
+## Frontend follow-ups (phase 2, done)
 
-Some components still build instants from browser-local `dateRange` Dates (`dateRange.from.toISOString()`)
-or cut UTC days from `new Date()`: AnalyticsTab, AgentOpsTab, UserLTVTab, ContentTrackingAdvanced, ExportButton,
-ExportExample, TopPagesData, TrafficSourcesAnalysis, `useAITraffic`, `useNavigationAnalytics`,
-`useServerLogAnalytics`, `useCoverageByCountry`, `usePixelReadiness`. They should switch to `bounds` from
-the filters context. GA4 hooks (`useGA4SearchTerms`, GoogleAnalyticsIntegration) pass GA4 dates and stay as
-they are.
+Components that built instants from browser-local `dateRange` Dates or cut UTC days from `new Date()` now take
+their days from the site zone:
+
+| Where | Change |
+|---|---|
+| AnalyticsTab, TrafficSourcesAnalysis, TopPagesData | Day strings from `useDashboardFilters().filters` (the RPCs count them in the site zone); tz in query keys/effect deps. GA4 gets the same day labels and reads them in the property zone. |
+| AgentOpsTab (`useAgentTelemetry`) | `bounds.start`/`bounds.end` (end exclusive, `.lt`); the cost trend buckets by `dayInZone(hour, tz)`. Company-level data, cut by the selected site's zone. |
+| ContentTrackingAdvanced | `bounds` with `.lt(end)`; element and form day labels via `dayInZone`/`todayInZone`. |
+| ServerLogAnalytics (`useServerLogAnalytics`) | Report days from `filters` (import-server-logs keys rows by the site zone). |
+| UserLTVTab | Its own picker's calendar days → `rangeBounds(from, to, tz)`. `user-lifetime-value` validates but ignores the dates today. |
+| ExportButton | Filename date = today in the site zone (`useOptionalDashboardFilters`, viewer zone outside the dashboard). |
+| `useNavigationAnalytics` (Navigation page, outside the filters provider) | Takes `sites.timezone`; last N days through today in that zone. |
+| `useCoverageByCountry`, `usePixelReadiness` | Consent answers and aggregate goal/summary days through today in the site zone; `coverage_by_country` (jurisdiction log) keeps UTC days. |
+| `useAITraffic` (GA4) | Numeric "last N days" counts back from the viewer's today, not a UTC day. |
+
+`tests/foundation/site-day-frontend.test.mjs` fails on `dateRange.from.toISOString()`, a `toISOString()` day cut or a
+stored timestamp cut to 10 characters in these files, and checks that each takes the site's days. ExportExample no
+longer exists. Dead components (not imported anywhere, not converted): `AITrafficSummaryWidget`,
+`GoogleSearchConsoleWidget`, `SearchTermsAnalytics`, and the hook `useGoogleAdsData`. GA4 hooks (`useGA4SearchTerms`,
+`useGASegmentAnalytics`, GoogleAnalyticsIntegration) pass GA4 dates and stay as they are.
 
 ## Deploy order
 
@@ -141,6 +158,7 @@ they are.
    before `20261231200013` and redefines one of these RPCs must be folded into it (the test fails otherwise).
 2. `supabase db push --remote` for `20261231200012` and `20261231200013`.
 3. Functions: ai-assistant, content-tracking, pixel-tracking, import-server-logs (funnel-analyzer,
-   track-navigation and ab-test-calculator were deleted by fix/security-debt; mcp-server has no code change and
-   reads its days through the RPCs above).
+   track-navigation and ab-test-calculator were deleted by fix/security-debt).
 4. dist FTP (settings UI, filters, labels).
+5. Phase 2 clients (no migration): mcp-server (shared `_shared/mcp/` windows), then dist FTP for the converted
+   dashboard files and the vendor-day labels.

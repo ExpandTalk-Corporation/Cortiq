@@ -24,7 +24,6 @@ import {
 import { Link } from 'react-router-dom';
 import { useCookiefreeAnalytics } from '@/hooks/useCookiefreeAnalytics';
 import { bannerEmptyState, MIN_BANNER_ANSWERS_FOR_INSIGHT, type BannerEmptyState } from '@/lib/cookiefreeSummary';
-import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 import { ServerLogImporter } from '@/components/dashboard/ServerLogImporter';
 import { ServerLogAnalytics } from '@/components/dashboard/ServerLogAnalytics';
 import type { Site } from '@/types/dashboard';
@@ -60,7 +59,6 @@ function BannerEmptyNotice({ state, onNavigate }: { state: BannerEmptyState; onN
 export function CookiefreeAnalyticsTab({ selectedSite, onNavigate }: CookiefreeAnalyticsTabProps) {
   const site = selectedSite as BannerSite;
   // Date range: the dashboard filters (URL from/to), read inside the hook.
-  const { dateRange: filterRange } = useDashboardFilters();
   const { data: analytics, isLoading, error } = useCookiefreeAnalytics(selectedSite?.id);
 
   if (isLoading) {
@@ -461,10 +459,7 @@ export function CookiefreeAnalyticsTab({ selectedSite, onNavigate }: CookiefreeA
           <ServerLogImporter siteId={selectedSite.id} />
 
           {/* Server Log Analytics */}
-          <ServerLogAnalytics 
-            siteId={selectedSite.id} 
-            dateRange={filterRange}
-          />
+          <ServerLogAnalytics siteId={selectedSite.id} />
         </TabsContent>
 
         {/* GDPR Impact Tab */}

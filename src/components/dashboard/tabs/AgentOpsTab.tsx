@@ -16,12 +16,12 @@ import {
   useRecentTraces, useAgentTrace,
   type AgentOverviewRow, type RecentTrace,
 } from '@/hooks/useAgentTelemetry';
-import type { DateRange } from 'react-day-picker';
 import { supabase } from '@/integrations/supabase/client';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { dayInZone } from '@/lib/siteTime';
 
 interface AgentOpsTabProps {
   companyId: string | null;
-  dateRange?: DateRange;
 }
 
 // ── KPI card ─────────────────────────────────────────────────────────────────
@@ -247,13 +247,14 @@ function TraceList({ companyId, agentName }: { companyId: string; agentName?: st
 }
 
 // ── Cost / token trend ────────────────────────────────────────────────────────
-function CostTrendChart({ companyId, dateRange }: { companyId: string; dateRange?: DateRange }) {
-  const { data: hourly, isLoading } = useAgentHourlyTrend(companyId, dateRange?.from, dateRange?.to);
+function CostTrendChart({ companyId }: { companyId: string }) {
+  const { bounds, timeZone } = useDashboardFilters();
+  const { data: hourly, isLoading } = useAgentHourlyTrend(companyId, bounds.start, bounds.end);
   if (isLoading) return <Skeleton className="h-40 w-full" />;
   if (!hourly || hourly.length === 0) return null;
 
   const byDay = hourly.reduce<Record<string, { cost: number; tokens: number }>>((acc, r) => {
-    const day = r.hour.slice(0, 10);
+    const day = dayInZone(r.hour, timeZone);
     const e = acc[day] ?? { cost: 0, tokens: 0 };
     e.cost   += Number(r.estimated_cost_usd ?? 0);
     e.tokens += (r.input_tokens ?? 0) + (r.output_tokens ?? 0);
@@ -281,8 +282,9 @@ function CostTrendChart({ companyId, dateRange }: { companyId: string; dateRange
 }
 
 // ── Conversion attribution panel ──────────────────────────────────────────────
-function ConversionPanel({ companyId, dateRange }: { companyId: string; dateRange?: DateRange }) {
-  const { data: rows, isLoading } = useAgentConversions(companyId, dateRange?.from, dateRange?.to);
+function ConversionPanel({ companyId }: { companyId: string }) {
+  const { bounds } = useDashboardFilters();
+  const { data: rows, isLoading } = useAgentConversions(companyId, bounds.start, bounds.end);
 
   if (isLoading) return <Skeleton className="h-32 w-full" />;
 
@@ -363,9 +365,11 @@ await tracker.flush();`
 }
 
 // ── Main tab component ────────────────────────────────────────────────────────
-export function AgentOpsTab({ companyId, dateRange }: AgentOpsTabProps) {
+export function AgentOpsTab({ companyId }: AgentOpsTabProps) {
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
-  const { data: agents, isLoading } = useAgentOverview(companyId, dateRange?.from, dateRange?.to);
+  // The global range as UTC instants: local midnights in the selected site's zone.
+  const { bounds } = useDashboardFilters();
+  const { data: agents, isLoading } = useAgentOverview(companyId, bounds.start, bounds.end);
 
   // The account key is stored only as a hash, so the setup guide shows a placeholder.
   const apiKey = 'your_account_key';
@@ -490,7 +494,7 @@ export function AgentOpsTab({ companyId, dateRange }: AgentOpsTabProps) {
                 <CardTitle className="text-sm">Tool call success by MCP server</CardTitle>
               </CardHeader>
               <CardContent>
-                <MCPToolChart companyId={companyId} dateRange={dateRange} />
+                <MCPToolChart companyId={companyId} />
               </CardContent>
             </Card>
           )}
@@ -522,7 +526,7 @@ export function AgentOpsTab({ companyId, dateRange }: AgentOpsTabProps) {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {companyId && <ConversionPanel companyId={companyId} dateRange={dateRange} />}
+              {companyId && <ConversionPanel companyId={companyId} />}
             </CardContent>
           </Card>
         </TabsContent>
@@ -534,7 +538,7 @@ export function AgentOpsTab({ companyId, dateRange }: AgentOpsTabProps) {
               <CardTitle className="text-sm">Daily cost (USD)</CardTitle>
             </CardHeader>
             <CardContent>
-              {companyId && <CostTrendChart companyId={companyId} dateRange={dateRange} />}
+              {companyId && <CostTrendChart companyId={companyId} />}
             </CardContent>
           </Card>
           <Card>
@@ -568,9 +572,10 @@ export function AgentOpsTab({ companyId, dateRange }: AgentOpsTabProps) {
 }
 
 // ── MCP server tool chart ─────────────────────────────────────────────────────
-function MCPToolChart({ companyId, dateRange }: { companyId: string; dateRange?: DateRange }) {
-  const fromTs = dateRange?.from?.toISOString() ?? new Date(Date.now() - 30 * 86400000).toISOString();
-  const toTs   = dateRange?.to?.toISOString()   ?? new Date().toISOString();
+function MCPToolChart({ companyId }: { companyId: string }) {
+  const { bounds } = useDashboardFilters();
+  const fromTs = bounds.start;
+  const toTs   = bounds.end;
 
   const { data, isLoading } = useQuery({
     queryKey: ['mcp-tool-stats', companyId, fromTs, toTs],
@@ -584,7 +589,7 @@ function MCPToolChart({ companyId, dateRange }: { companyId: string; dateRange?:
         .eq('gen_ai_operation_name', 'tool_call')
         .not('mcp_server', 'is', null)
         .gte('start_time', fromTs)
-        .lte('start_time', toTs);
+        .lt('start_time', toTs);
       if (error) throw error;
       return data ?? [];
     },

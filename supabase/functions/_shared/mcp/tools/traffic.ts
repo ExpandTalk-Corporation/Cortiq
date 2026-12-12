@@ -1,10 +1,10 @@
 import { readAll } from '../../read-all.ts';
 import { likePrefix, urlPath } from '../privacy.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
+import { addDays, avg, dayInZone, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
 
 export const cortiq_sessions_summary: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const [sessRes, pvRes] = await Promise.all([
     readAll(() => ctx.db.select('tracking_sessions', 'session_id, duration_seconds, page_views').gte('started_at', since).lt('started_at', until), MAX_ROWS),
     ctx.db.select('page_views', 'id', { count: 'exact', head: true }).gte('viewed_at', since).lt('viewed_at', until),
@@ -26,38 +26,35 @@ export const cortiq_sessions_summary: ToolHandler = async (ctx, input) => {
   };
 };
 
-const DAY_MS = 86_400_000;
 const MAX_FILLED_DAYS = 400;
 
-// Every UTC day in [since, until), so a day without sessions shows as 0 instead of missing. Only the last
-// MAX_FILLED_DAYS of a longer window are filled (days with data always show), which keeps the answer small.
-function dayRange(since: string, until: string, byDay: Map<string, number>): string[] {
-  const start = Date.parse(`${since.substring(0, 10)}T00:00:00Z`);
-  const end = Date.parse(until.length === 10 ? `${until}T00:00:00Z` : until);
+// Every local day in [sinceDay, untilDay), so a day without sessions shows as 0 instead of missing. Only the
+// last MAX_FILLED_DAYS of a longer window are filled (days with data always show), which keeps the answer small.
+function dayRange(sinceDay: string, untilDay: string, byDay: Map<string, number>): string[] {
   const days = new Set(byDay.keys());
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return [...days].sort();
-  const from = Math.max(start, end - MAX_FILLED_DAYS * DAY_MS);
-  for (let t = from; t < end; t += DAY_MS) days.add(new Date(t).toISOString().substring(0, 10));
+  const first = sinceDay > addDays(untilDay, -MAX_FILLED_DAYS) ? sinceDay : addDays(untilDay, -MAX_FILLED_DAYS);
+  for (let d = first; d < untilDay; d = addDays(d, 1)) days.add(d);
   return [...days].sort();
 }
 
 export const cortiq_daily_visitors: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until, sinceDay, untilDay, timeZone } = windowOf(input, ctx);
   const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'session_id, started_at').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('tracking_sessions read failed');
   const byDay = new Map<string, number>();
   for (const s of data ?? []) {
-    const day = String(s.started_at).substring(0, 10);
+    const day = dayInZone(String(s.started_at), timeZone);   // the site's local day
     byDay.set(day, (byDay.get(day) ?? 0) + 1);
   }
   return {
-    daily_visitors: dayRange(since, until, byDay).map((date) => ({ date, sessions: byDay.get(date) ?? 0 })),
+    daily_visitors: dayRange(sinceDay, untilDay, byDay).map((date) => ({ date, sessions: byDay.get(date) ?? 0 })),
+    time_zone: timeZone,
     window: { since, until },
   };
 };
 
 export const cortiq_bounce_rate: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'page_views').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('tracking_sessions read failed');
   const sessions = data ?? [];
@@ -67,7 +64,7 @@ export const cortiq_bounce_rate: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_top_pages: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => {
     const query = ctx.db.select('page_views', 'url, session_id').gte('viewed_at', since).lt('viewed_at', until);
@@ -92,7 +89,7 @@ export const cortiq_top_pages: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_top_sources: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('page_views', 'referrer, session_id').gte('viewed_at', since).lt('viewed_at', until), MAX_ROWS);
   if (error) throw new Error('page_views read failed');
@@ -115,7 +112,7 @@ export const cortiq_top_sources: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_top_entry_pages: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   // Keyed by id: that's tracking_sessions' uuid primary key, which page_views.session_id (below)
   // actually references. tracking_sessions.session_id is a separate client-generated TEXT value and
@@ -153,7 +150,7 @@ export const cortiq_top_entry_pages: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_top_exit_pages: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
   const { data, error } = await readAll(() => ctx.db.select('page_views', 'url').eq('exit_page', true).gte('viewed_at', since).lt('viewed_at', until), MAX_ROWS);
   if (error) throw new Error('page_views read failed');
@@ -172,7 +169,7 @@ export const cortiq_top_exit_pages: ToolHandler = async (ctx, input) => {
 };
 
 export const cortiq_pageviews_by_device: ToolHandler = async (ctx, input) => {
-  const { since, until } = windowOf(input);
+  const { since, until } = windowOf(input, ctx);
   const { data, error } = await readAll(() => ctx.db.select('tracking_sessions', 'device_type, session_id').gte('started_at', since).lt('started_at', until), MAX_ROWS);
   if (error) throw new Error('tracking_sessions read failed');
   const devMap = new Map<string, { sessions: number; visitors: Set<string> }>();

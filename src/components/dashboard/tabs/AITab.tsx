@@ -13,6 +13,7 @@ import { isAggregateOnly } from '../setup/acquisitionSteps';
 import { AggregateOnlyNotice } from '../setup/AggregateOnlyNotice';
 import { useAiAggregateReferrals } from '@/hooks/useAiAggregateReferrals';
 import { AggregateAIReferrals } from '../ai/AggregateAIReferrals';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface AITabProps {
   selectedSite: Site;
@@ -139,6 +140,7 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
               GA4 integration
             </Badge>
           )}
+          {!useNative && <VendorDaysNote source="ga4" />}
         </div>
       </div>
 

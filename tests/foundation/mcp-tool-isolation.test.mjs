@@ -8,7 +8,8 @@ import { HANDLERS } from '../../supabase/functions/_shared/mcp/registry.ts';
 const DIR = new URL('../../supabase/functions/_shared/mcp/tools/', import.meta.url);
 const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'));
 const src = Object.fromEntries(files.map((f) => [f, readFileSync(new URL(f, DIR), 'utf8')]));
-const ALLOWED_IMPORTS = new Set(['../types.ts', '../privacy.ts', '../errors.ts', '../../read-all.ts', './common.ts', '../catalog.ts']);
+// site-time.ts: pure day helpers for site-zone windows; its siteTimeZone() needs a client, which tools never get.
+const ALLOWED_IMPORTS = new Set(['../types.ts', '../privacy.ts', '../errors.ts', '../../read-all.ts', './common.ts', '../catalog.ts', '../../site-time.ts']);
 
 test('catalog and handlers match one to one', () => {
   assert.deepEqual(Object.keys(HANDLERS).sort(), CATALOG.map((m) => m.name).sort());

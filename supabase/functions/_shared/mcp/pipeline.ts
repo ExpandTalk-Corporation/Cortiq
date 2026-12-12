@@ -9,6 +9,7 @@ import { getTool } from './registry.ts';
 import { scopedDb } from './scoped-db.ts';
 import { ERRORS } from './privacy.ts';
 import { ToolError } from './errors.ts';
+import { DEFAULT_TIME_ZONE, siteTimeZone } from '../site-time.ts';
 import type { AuditDetail, DbClient, ErrorCode, Principal, ToolServices } from './types.ts';
 
 type Deps = { client: DbClient; principal: Principal; now?: Date; timeoutMs?: number;
@@ -50,8 +51,10 @@ export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Pro
   if (!checked.ok) { await audit('invalid_input'); return { ok: false, code: 'invalid_input', message: checked.message }; }
 
   try {
+    // Only window tools need the zone; one cached read per site (60 s), UTC when it fails.
+    const timeZone = 'since' in meta.inputSchema.properties ? await siteTimeZone(client, siteId) : DEFAULT_TIME_ZONE;
     const ctx = {
-      db: scopedDb(client, siteId, meta.tables), siteId, now: deps.now ?? new Date(),
+      db: scopedDb(client, siteId, meta.tables), siteId, now: deps.now ?? new Date(), timeZone,
       principal: Object.freeze({ keyId: principal.keyId, permissions: principal.permissions }),
       services: (deps.services ?? (() => ({})))(siteId),
       annotate: (d: AuditDetail) => { detail = { ...detail, ...d }; },

@@ -9,6 +9,7 @@ import {
   ResponsiveContainer, Legend,
 } from 'recharts';
 import { useGSCData, useGSCMonthly } from '@/hooks/useGSCData';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface GSCVisibilitySectionProps {
   siteId: string;
@@ -133,6 +134,7 @@ export function GSCVisibilitySection({ siteId, onNavigateToIntegrations }: GSCVi
 
   return (
     <div className="space-y-4">
+      <VendorDaysNote source="gsc" />
       {/* Summary row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Card><CardContent className="p-3">
