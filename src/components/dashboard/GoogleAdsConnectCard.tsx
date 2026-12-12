@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertTriangle, CheckCircle, Copy, Loader2, RefreshCw, Unplug } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatCustomerId, googleAdsOAuth, useGoogleAdsConnection } from '@/hooks/useGoogleAdsConnection';
+import { usePlatformAdmin } from '@/hooks/usePlatformAdmin';
 
 interface GoogleAdsConnectCardProps {
   siteId: string;
@@ -276,6 +277,59 @@ export function GoogleAdsConnectCard({ siteId }: GoogleAdsConnectCardProps) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * One line for the "Data sources" row of a tab that can add Google Ads data. Only states the
+ * customer can fix get a button: a missing developer token is an instance setting, so customers
+ * see "not available yet" and only platform admins see what to set.
+ */
+export function GoogleAdsSourceStatus({ connected, code, onConnect, onNavigate }: {
+  connected: boolean;
+  /** google-ads-import / click-fraud-analysis code: not_configured | not_connected | no_customer | token. */
+  code: string | null;
+  /** Shows the connect card for not_connected / no_customer. */
+  onConnect?: () => void;
+  onNavigate?: (tab: string) => void;
+}) {
+  const isAdmin = usePlatformAdmin();
+  if (connected) {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <CheckCircle className="h-3.5 w-3.5 text-green-600" /> Google Ads
+      </span>
+    );
+  }
+  if (code === 'not_configured') {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 text-muted-foreground">
+        <span aria-hidden>–</span> Google Ads: not available yet
+        {isAdmin && (
+          <span className="text-xs">
+            (admin: set the GOOGLE_ADS_DEVELOPER_TOKEN secret on the Edge Functions)
+          </span>
+        )}
+      </span>
+    );
+  }
+  if (code === 'token') {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <AlertTriangle className="h-3.5 w-3.5 text-yellow-600" /> Google Ads: needs to be reconnected
+        {onNavigate && (
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onNavigate('integrations')}>Reconnect</Button>
+        )}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-muted-foreground">
+      <span aria-hidden>–</span> Google Ads: not connected
+      {onConnect && (
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={onConnect}>Connect</Button>
+      )}
+    </span>
   );
 }
 

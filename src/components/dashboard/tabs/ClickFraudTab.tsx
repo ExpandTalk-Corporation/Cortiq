@@ -5,12 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ShieldAlert, ShieldCheck, AlertTriangle, DollarSign, ExternalLink, Info, FileText } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { ShieldAlert, ShieldCheck, AlertTriangle, DollarSign, ExternalLink, Info, FileText, CheckCircle, ChevronDown } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
 } from 'recharts';
 import { supabase } from '@/integrations/supabase/client';
-import { FinalUrlSuffixHint, GoogleAdsConnectHint, GoogleAdsInlineSetup } from '@/components/dashboard/GoogleAdsConnectCard';
+import { FinalUrlSuffixHint, GoogleAdsInlineSetup, GoogleAdsSourceStatus } from '@/components/dashboard/GoogleAdsConnectCard';
 import { useAcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { SetupChecklist } from '../setup/SetupChecklist';
 import { googleAdsApiStep, paidMediumStep, trackingStep } from '../setup/acquisitionSteps';
@@ -256,20 +258,43 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
   const { summary, ads } = data;
   const tzLabel = data.timezone || 'UTC';
   const adsClicks = ads.totals?.clicks ?? 0;
-  // Not connected or no account picked: the connect card itself. Instance or credential problems: a hint.
-  const adsHint = !ads.connected && (ads.code === 'not_configured' || ads.code === 'token' ? (
-    <GoogleAdsConnectHint onNavigate={onNavigate}>
-      {ads.code === 'not_configured'
-        ? 'Google Ads is not set up on this CortIQ instance yet (developer token missing). Scores below use CortIQ sessions only.'
-        : 'Google Ads credentials need attention. Reconnect under Settings → Integrations → Google Ads.'}
-    </GoogleAdsConnectHint>
-  ) : (
-    <GoogleAdsInlineSetup siteId={selectedSite} />
-  ));
+  // The customer can connect an account (not_connected / no_customer); a missing developer token
+  // (not_configured) is an instance setting and a token problem is fixed under Integrations.
+  const canConnectAds = !ads.connected && ads.code !== 'not_configured' && ads.code !== 'token';
+  const showConnect = () => document.getElementById('connect-google-ads')?.scrollIntoView({ behavior: 'smooth' });
+
+  const header = (
+    <div className="space-y-2">
+      <div>
+        <h2 className="text-2xl font-bold">Click fraud</h2>
+        <p className="text-muted-foreground">
+          Scores visits from ads by how they behave and shows what you can block or report to Google.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span className="text-muted-foreground">Data sources:</span>
+        <span className="inline-flex items-center gap-1.5">
+          <CheckCircle className="h-3.5 w-3.5 text-green-600" /> CortIQ visits ({num(summary.total_paid_sessions)} from ads)
+        </span>
+        <GoogleAdsSourceStatus
+          connected={ads.connected}
+          code={ads.code}
+          onConnect={canConnectAds ? showConnect : undefined}
+          onNavigate={onNavigate}
+        />
+      </div>
+    </div>
+  );
+  const connectCard = canConnectAds && (
+    <div id="connect-google-ads" className="scroll-mt-4">
+      <GoogleAdsInlineSetup siteId={selectedSite} />
+    </div>
+  );
 
   if (summary.total_paid_sessions === 0 && adsClicks === 0) {
     return (
       <div className="space-y-6">
+        {header}
         <Alert>
           <ShieldCheck className="h-4 w-4" />
           <AlertDescription>
@@ -284,7 +309,7 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
             onNavigate={onNavigate}
           />
         )}
-        {adsHint}
+        {connectCard}
       </div>
     );
   }
@@ -304,9 +329,29 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
   const activeSignals = data.signals.filter((s) => s.points > 0 || s.key === 'google_invalid');
   const hasAdsColumns = data.campaigns.some((c) => c.ads);
 
+  // What to do, most useful first. Each item points at the section with the details.
+  const placementCount = ads.exclusion_candidates.length + data.placements.filter((p) => p.level !== 'low').length;
+  const todo: { text: string; target?: string }[] = [];
+  if (data.refund_guidance.recommended) {
+    todo.push({ text: 'Report invalid clicks to Google for a refund. The evidence is ready to paste.', target: 'refund' });
+  }
+  if (placementCount > 0) {
+    todo.push({ text: `Exclude ${placementCount} suspicious placement${placementCount === 1 ? '' : 's'} in Google Ads.`, target: 'placements' });
+  }
+  if (ads.unmatched_campaigns.length > 0) {
+    todo.push({
+      text: `${ads.unmatched_campaigns.length} Google Ads campaign${ads.unmatched_campaigns.length === 1 ? ' has' : 's have'} clicks but no matching visit: add utm_campaign to the final URL suffix.`,
+      target: 'unmatched',
+    });
+  }
+  for (const s of data.signals) {
+    if (s.points > 0 && s.action) todo.push({ text: `${s.label}: ${s.action}`, target: 'details' });
+  }
+  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+
   return (
     <div className="space-y-6">
-      {adsHint}
+      {header}
       {ads.connected && ads.errors.length > 0 && (
         <Alert>
           <AlertTriangle className="h-4 w-4" />
@@ -368,6 +413,40 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
         </Card>
       </div>
 
+      {/* To do */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">What to do</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {todo.length === 0 ? (
+            <p className="text-sm text-muted-foreground flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-green-600" /> Nothing to act on in this period.
+            </p>
+          ) : (
+            <ol className="list-decimal pl-5 space-y-1.5 text-sm">
+              {todo.slice(0, 5).map((t, i) => (
+                <li key={i}>
+                  {t.text}{' '}
+                  {t.target && (
+                    <Button variant="link" size="sm" className="h-auto p-0" onClick={() => scrollTo(t.target!)}>Details</Button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Details: why, per day, per campaign, per hour */}
+      <Tabs defaultValue="why" id="details" className="scroll-mt-4">
+        <TabsList>
+          <TabsTrigger value="why">Why this score</TabsTrigger>
+          {data.days.length > 0 && <TabsTrigger value="days">Per day</TabsTrigger>}
+          {data.campaigns.length > 0 && <TabsTrigger value="campaigns">Per campaign</TabsTrigger>}
+          {data.time_distribution.length > 0 && <TabsTrigger value="hours">Per hour</TabsTrigger>}
+        </TabsList>
+      <TabsContent value="why">
       {/* Signals */}
       <Card>
         <CardHeader>
@@ -394,7 +473,10 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
         </CardContent>
       </Card>
 
+      </TabsContent>
+
       {/* Per day */}
+      <TabsContent value="days">
       {data.days.length > 0 && (
         <Card>
           <CardHeader>
@@ -443,7 +525,10 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
         </Card>
       )}
 
+      </TabsContent>
+
       {/* Per campaign */}
+      <TabsContent value="campaigns">
       {data.campaigns.length > 0 && (
         <Card>
           <CardHeader>
@@ -504,9 +589,35 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
         </Card>
       )}
 
+      </TabsContent>
+
+      <TabsContent value="hours">
+      {/* Hours */}
+      {data.time_distribution.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Paid sessions per hour ({tzLabel})</CardTitle>
+            <CardDescription>Sharp peaks at night local time often come from scheduled bots.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={data.time_distribution} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip labelFormatter={(h) => `${h}:00 ${tzLabel}`} formatter={(v) => [v, 'Sessions']} />
+                <Bar dataKey="count" radius={[3, 3, 0, 0]} fill="hsl(var(--primary))" />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
+      </TabsContent>
+      </Tabs>
+
       {/* Ads campaigns without utm_campaign */}
       {ads.unmatched_campaigns.length > 0 && (
-        <Alert>
+        <Alert id="unmatched" className="scroll-mt-4">
           <Info className="h-4 w-4" />
           <AlertDescription className="text-sm space-y-1">
             <p>
@@ -523,7 +634,7 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
 
       {/* Placements */}
       {(ads.exclusion_candidates.length > 0 || data.placements.length > 0) && (
-        <Card>
+        <Card id="placements" className="scroll-mt-4">
           <CardHeader>
             <CardTitle className="text-base">Suspicious placements</CardTitle>
             <CardDescription>
@@ -593,7 +704,7 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
       )}
 
       {/* Refund guidance */}
-      <Card className={data.refund_guidance.recommended ? 'border-destructive/40' : undefined}>
+      <Card id="refund" className={`scroll-mt-4 ${data.refund_guidance.recommended ? 'border-destructive/40' : ''}`}>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <FileText className="h-4 w-4" />
@@ -630,39 +741,23 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
         </CardContent>
       </Card>
 
-      {/* Hours */}
-      {data.time_distribution.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Paid sessions per hour ({tzLabel})</CardTitle>
-            <CardDescription>Sharp peaks at night local time often come from scheduled bots.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={data.time_distribution} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip labelFormatter={(h) => `${h}:00 ${tzLabel}`} formatter={(v) => [v, 'Sessions']} />
-                <Bar dataKey="count" radius={[3, 3, 0, 0]} fill="hsl(var(--primary))" />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      )}
-
       {/* ROI calculator */}
+      <Collapsible>
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <DollarSign className="h-4 w-4 text-primary" />
-            Wasted budget estimate
-          </CardTitle>
+          <CollapsibleTrigger className="group flex w-full items-center justify-between text-left">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <DollarSign className="h-4 w-4 text-primary" />
+              Wasted budget estimate
+            </CardTitle>
+            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          </CollapsibleTrigger>
           <CardDescription>
             Uses the share of paid sessions with a hard signal (automation or a reused click id): {pct(hardShare)}.
             Zero-engagement visits are not counted as waste.
           </CardDescription>
         </CardHeader>
+        <CollapsibleContent>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div className="space-y-1.5">
@@ -695,19 +790,30 @@ export function ClickFraudTab({ selectedSite, startDate, endDate, onNavigate }: 
             </div>
           )}
         </CardContent>
+        </CollapsibleContent>
       </Card>
+      </Collapsible>
 
       {/* Caveats */}
+      <Collapsible>
       <Card className="border-dashed">
         <CardHeader>
-          <CardTitle className="text-base">How to read this</CardTitle>
+          <CollapsibleTrigger className="group flex w-full items-center justify-between text-left">
+            <CardTitle className="text-base">How to read this</CardTitle>
+            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          </CollapsibleTrigger>
         </CardHeader>
+        <CollapsibleContent>
         <CardContent className="text-sm text-muted-foreground">
           <ul className="list-disc pl-5 space-y-1">
             {data.caveats.map((c, i) => <li key={i}>{c}</li>)}
           </ul>
         </CardContent>
+        </CollapsibleContent>
       </Card>
+      </Collapsible>
+
+      {connectCard}
     </div>
   );
 }
