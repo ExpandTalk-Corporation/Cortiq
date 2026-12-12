@@ -1,0 +1,162 @@
+// supabase/functions/_shared/privacy-intel/observation-classes.ts
+// Spec 2026-12-12 §2.1, §4.2: one Tracking Check page, per consent state, → classed observations with evidence and
+// CortIQ's technical risk level. Evidence holds host, sanitised endpoint path, parameter names, cookie/storage names,
+// matched term and category — never a cookie, storage or query value (PI spec §11.3). Inputs the probe does not
+// record yet (title, h1, lang, referrer policy, cookies present before the visit, identifier verdicts) are optional:
+// absent = not measured, and the class they feed is not derived. First party = the site host without "www." and its
+// subdomains (no public-suffix list; a site on a sibling subdomain is treated as third party). Erasable TS only.
+import type { ConsentState, ObservedRequest, PageObservation } from '../tracking-check/types.ts';
+import { vendorForUrl, vendorPrivacy } from '../tracking-vendors.ts';
+import type { RecipientRole } from '../tracking-vendors.ts';
+import { cookieEntry } from '../cookie-registry.ts';
+import { pageSensitivity } from './sensitivity-terms.ts';
+import type { Art9Category, Sensitivity } from './sensitivity-terms.ts';
+import { assessRisk, PUBLIC_CLASSES } from './risk.ts';
+import type { ObservationClass, RiskAssessment, RiskLevel } from './risk.ts';
+
+/** Verdict the probe computes in the browser worker; the value itself never leaves it (spec §2.1). */
+export interface IdentifierVerdict { name: string; domain: string | null; kind: 'cookie' | 'local_storage'; longLived: boolean; highEntropy: boolean }
+export interface RiskState {
+  state: ConsentState;
+  requests: ObservedRequest[];
+  cookies: { name: string; domain: string }[];
+  /** Cookies present before the first page load (phase 2 probe). */
+  preexistingCookies?: { name: string; domain: string }[];
+  identifiers?: IdentifierVerdict[];
+}
+export interface RiskPage {
+  path: string; title?: string | null; h1?: string | null; lang?: string | null;
+  /** Referrer-Policy in force on the page (header or <meta name="referrer">); absent = browser default. */
+  referrerPolicy?: string | null;
+  states: RiskState[];
+}
+export interface RiskContext { siteHost: string; preset: Art9Category | null }
+export interface RiskEvidence {
+  host: string; endpoint: string | null; vendorId: string | null;
+  /** Names of the vendor's page parameters the request carried. */
+  pageParams: string[];
+  /** The page's referrer policy sends the full page address. */
+  referrer: boolean;
+  /** 'param:<name>' or 'cookie:<name>'. */
+  identifier: string | null;
+  /** Cookie or storage key name. */
+  name: string | null;
+  term: string | null; category: Art9Category | null;
+}
+export interface RiskObservation {
+  cls: ObservationClass; path: string; state: ConsentState; role: RecipientRole | null; hasIdentifier: boolean;
+  evidence: RiskEvidence; assessment: RiskAssessment;
+}
+export interface PageRisk {
+  path: string; sensitivity: Sensitivity; observations: RiskObservation[];
+  /** Third parties on a sensitive page for which CortIQ cannot determine whether the page address is sent. */
+  undetermined: { state: ConsentState; host: string; vendorId: string | null }[];
+}
+export interface PublicRiskObservation {
+  cls: ObservationClass; path: string; state: ConsentState; level: RiskLevel; ruleId: string; version: string;
+  host: string; endpoint: string | null; vendorId: string | null; identifier: string | null; name: string | null;
+}
+
+const BEFORE_CONSENT: readonly ConsentState[] = ['none', 'reject'];
+const FULL_URL_POLICIES = new Set(['unsafe-url', 'no-referrer-when-downgrade']);
+/** Query parameter names that carry a visitor or browser identifier in vendor requests. */
+const IDENTIFIER_PARAMS = new Set(['cid', 'uid', 'user_id', 'fbp', '_fbp', 'fbc', '_fbc', 'ttp', '_ttp']);
+/** Known measurement endpoints (spec §2.1): a hit here is tracking even without an identifier parameter. */
+const MEASUREMENT_ENDPOINTS: Record<string, RegExp> = { ga4: /\/(g|j)\/collect$/, meta: /^\/tr\/?$/, 'tiktok-pixel': /^\/api\/v2\/pixel/ };
+
+const bare = (host: string) => host.toLowerCase().replace(/^\./, '');
+const firstParty = (host: string, base: string) => { const h = bare(host); return h === base || h.endsWith('.' + base); };
+
+function httpUrl(raw: string): URL | null {
+  try { const u = new URL(raw); return u.protocol === 'https:' || u.protocol === 'http:' ? u : null; } catch { return null; }
+}
+
+/** Phase 2 entry point: a probe page → risk input. Failed and challenged states are left out. */
+export function riskPageFrom(page: PageObservation): RiskPage | null {
+  if (!page.browser) return null;
+  return {
+    path: page.path,
+    states: page.browser.states.filter((s) => !s.error && !s.challenge)
+      .map((s) => ({ state: s.state, requests: s.requests, cookies: s.cookies })),
+  };
+}
+
+export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
+  const base = bare(ctx.siteHost).replace(/^www\./, '');
+  const sensitivity = pageSensitivity(page, ctx.preset);
+  const fullReferrer = FULL_URL_POLICIES.has((page.referrerPolicy ?? '').trim().toLowerCase());
+  const observations: RiskObservation[] = [];
+  const undetermined: PageRisk['undetermined'] = [];
+  const seen = new Set<string>();
+
+  const add = (cls: ObservationClass, state: ConsentState, role: RecipientRole | null, hasIdentifier: boolean,
+    ev: Partial<RiskEvidence> & { host: string }) => {
+    const evidence: RiskEvidence = { endpoint: null, vendorId: null, pageParams: [], referrer: false, identifier: null, name: null, term: null, category: null, ...ev };
+    const key = `${cls}|${state}|${evidence.host}|${evidence.name ?? ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    observations.push({ cls, path: page.path, state, role, hasIdentifier, evidence,
+      assessment: assessRisk({ cls, sensitivity: sensitivity.level, role, hasIdentifier, consentState: state }) });
+  };
+
+  for (const s of page.states) {
+    for (const c of s.preexistingCookies ?? []) {
+      if (!firstParty(c.domain, base)) add('preexisting_cookie', s.state, null, true, { host: bare(c.domain), name: c.name });
+    }
+    for (const k of s.identifiers ?? []) {
+      if (k.longLived && k.highEntropy && !cookieEntry(k.name)) {
+        add('unknown_identifier', s.state, null, true, { host: bare(k.domain ?? ctx.siteHost), name: k.name });
+      }
+    }
+    const vendorCookie = new Map<string, string>();
+    for (const c of s.cookies) {
+      const id = cookieEntry(c.name)?.vendorId;
+      if (id && !vendorCookie.has(id)) vendorCookie.set(id, c.name);
+    }
+    for (const r of s.requests) {
+      const u = httpUrl(r.url);
+      if (!u || firstParty(u.hostname, base)) continue;
+      const vendor = vendorForUrl(r.url);
+      const privacy = vendor ? vendorPrivacy(vendor.id) : null;
+      const role = privacy?.recipientRole?.value ?? null;
+      const names = [...new Set(u.searchParams.keys())];
+      const idParam = names.find((n) => IDENTIFIER_PARAMS.has(n));
+      const idCookie = vendor ? vendorCookie.get(vendor.id) : undefined;
+      const identifier = idParam ? `param:${idParam}` : idCookie ? `cookie:${idCookie}` : null;
+      const hasIdentifier = identifier !== null;
+      const ev = { host: u.hostname, endpoint: u.pathname, vendorId: vendor?.id ?? null, identifier };
+
+      if (BEFORE_CONSENT.includes(s.state) && vendor?.kind !== 'cmp') {
+        const measured = !!vendor && (vendor.category === 'analytics' || vendor.category === 'marketing')
+          && (hasIdentifier || !!MEASUREMENT_ENDPOINTS[vendor.id]?.test(u.pathname));
+        add(measured ? 'tracking_before_consent' : 'request_before_consent', s.state, role, hasIdentifier, ev);
+      }
+      if (sensitivity.level !== 'none') {
+        const known = privacy?.pageParams?.names ?? null;
+        const leaked = known ? names.filter((n) => known.includes(n)) : [];
+        if (leaked.length || fullReferrer) {
+          add('sensitive_transfer', s.state, role, hasIdentifier,
+            { ...ev, pageParams: leaked, referrer: fullReferrer, term: sensitivity.term, category: sensitivity.category });
+        } else if (!known && !undetermined.some((x) => x.state === s.state && x.host === u.hostname)) {
+          undetermined.push({ state: s.state, host: u.hostname, vendorId: vendor?.id ?? null });
+        }
+      }
+    }
+  }
+  // A host that was tracked in a state is not also listed as a plain request in that state.
+  const tracked = new Set(observations.filter((o) => o.cls === 'tracking_before_consent').map((o) => `${o.state}|${o.evidence.host}`));
+  const kept = observations.filter((o) => o.cls !== 'request_before_consent' || !tracked.has(`${o.state}|${o.evidence.host}`));
+  return { path: page.path, sensitivity, observations: kept, undetermined };
+}
+
+export function maxLevel(obs: RiskObservation[]): RiskLevel | null {
+  return obs.reduce<RiskLevel | null>((m, o) => (m === null || o.assessment.level > m ? o.assessment.level : m), null);
+}
+
+/** Spec §5: what the public Tracking Check may show — levels 1–4, no sensitivity, term, category or undetermined. */
+export function publicView(r: PageRisk): PublicRiskObservation[] {
+  return r.observations.filter((o) => PUBLIC_CLASSES.includes(o.cls)).map((o) => ({
+    cls: o.cls, path: o.path, state: o.state, level: o.assessment.level, ruleId: o.assessment.ruleId, version: o.assessment.version,
+    host: o.evidence.host, endpoint: o.evidence.endpoint, vendorId: o.evidence.vendorId, identifier: o.evidence.identifier, name: o.evidence.name,
+  }));
+}

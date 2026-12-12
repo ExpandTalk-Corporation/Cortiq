@@ -358,6 +358,25 @@ Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-desi
 
 ---
 
+## Context privacy risk (added 2026-12-12)
+
+Spec: `docs/superpowers/specs/2026-12-12-context-privacy-risk-design.md`. Phase 1 = pure code, not shown anywhere yet.
+
+- Two axes: observation class (`preexisting_cookie` 1, `unknown_identifier` 2, `request_before_consent` 3,
+  `tracking_before_consent` 4, `sensitive_transfer`) × context (page sensitivity, `VendorPrivacy.recipientRole`,
+  identifier). `privacy-intel/risk.ts` `assessRisk()` is the only level function; `RISK_RULES_VERSION` travels with
+  every assessment. Unknown role = own purposes; consent never lowers `sensitive_transfer` (art. 6 ≠ art. 9(2)(a)).
+- `privacy-intel/sensitivity-terms.ts`: literal sv+en art. 9 terms on path/title/h1; strong = suggestion (customer
+  confirms), weak or other language = check manually; `sites.sensitive_industry` preset (phase 3) confirms all pages.
+  No party or religious community names.
+- `privacy-intel/observation-classes.ts` `assessPage()`: page leak = the vendor's sourced `pageParams` in the request,
+  or a full-URL referrer policy; no `pageParams` = "cannot determine", never "not sent". Evidence never holds values.
+- Public Tracking Check: `publicView()` only (levels 1–4). Sensitivity, level 5 and suggestions are site-owner only.
+- Copy: "CortIQ's technical risk assessment"; never "unlawful", "violates GDPR", "processes special-category data".
+  Jurist-agent review + lawyer questions L14/L15 before any customer sees it.
+
+---
+
 ## Measurement health & conversion alerts (added 2026-11-19)
 
 Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.

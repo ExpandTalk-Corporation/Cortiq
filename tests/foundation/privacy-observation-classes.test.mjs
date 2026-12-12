@@ -1,0 +1,160 @@
+// Spec 2026-12-12 §2.1, §4.2, §5: synthetic runs → classes, evidence, levels; public view never shows sensitivity.
+// Fixtures are invented (clinic.example, shop.example), never a customer site.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { assessPage, riskPageFrom, maxLevel, publicView } from '../../supabase/functions/_shared/privacy-intel/observation-classes.ts';
+
+const req = (url) => ({ url, type: 'xhr' });
+const META_TR = 'https://www.facebook.com/tr/?id=1&ev=PageView&dl=~&rl=~&fbp=~';
+const GA4_HIT = 'https://region1.google-analytics.com/g/collect?v=2&tid=G-TEST123456&cid=~&dl=~&dt=~';
+const UNKNOWN = 'https://cdn.unknown-widget.example/w.js';
+const CMP = 'https://consent.cookiebot.com/uc.js';
+const CORTIQ = 'https://abc.supabase.co/functions/v1/track-event';
+const clinic = { siteHost: 'www.clinic.example', preset: null };
+const page = (path, states, extra = {}) => ({ path, states, ...extra });
+const state = (s, urls, more = {}) => ({ state: s, requests: urls.map(req), cookies: [], ...more });
+const find = (r, cls, host) => r.observations.filter((o) => o.cls === cls && (!host || o.evidence.host === host));
+
+test('clinic page: Meta pixel with dl before consent is tracking (4) and a sensitive transfer (5, unconfirmed)', () => {
+  const r = assessPage(page('/fertilitet/ivf/', [state('none', [META_TR])]), clinic);
+  assert.equal(r.sensitivity.level, 'suggested');
+  const [t] = find(r, 'tracking_before_consent');
+  assert.equal(t.assessment.level, 4);
+  assert.equal(t.evidence.identifier, 'param:fbp');
+  const [s] = find(r, 'sensitive_transfer');
+  assert.equal(s.assessment.level, 5);
+  assert.equal(s.assessment.confirmed, false);
+  assert.deepEqual(s.evidence.pageParams, ['dl', 'rl']);
+  assert.equal(s.evidence.category, 'health');
+  assert.equal(s.role, 'own_purposes');
+  assert.equal(maxLevel(r.observations), 5);
+});
+
+test('after accept the sensitive transfer stays at level 5; no before-consent classes', () => {
+  const r = assessPage(page('/fertilitet/ivf/', [state('accept', [META_TR, GA4_HIT])]), clinic);
+  assert.deepEqual(r.observations.map((o) => [o.cls, o.assessment.level]).sort(),
+    [['sensitive_transfer', 5], ['sensitive_transfer', 5]]);
+});
+
+test('GA4 hit: unknown role counts as own purposes; identifier from cid', () => {
+  const r = assessPage(page('/ivf/', [state('reject', [GA4_HIT])]), clinic);
+  assert.equal(find(r, 'sensitive_transfer')[0].role, null);
+  assert.equal(find(r, 'sensitive_transfer')[0].assessment.level, 5);
+  assert.equal(find(r, 'tracking_before_consent')[0].evidence.identifier, 'param:cid');
+});
+
+test('industry preset confirms the level', () => {
+  const r = assessPage(page('/kontakt/', [state('none', [META_TR])]), { ...clinic, preset: 'health' });
+  assert.equal(find(r, 'sensitive_transfer')[0].assessment.confirmed, true);
+});
+
+test('unknown vendor: request before consent (3) and cannot determine on a sensitive page', () => {
+  const r = assessPage(page('/ivf/', [state('none', [UNKNOWN])]), clinic);
+  assert.equal(find(r, 'request_before_consent')[0].assessment.level, 3);
+  assert.equal(find(r, 'sensitive_transfer').length, 0);
+  assert.deepEqual(r.undetermined, [{ state: 'none', host: 'cdn.unknown-widget.example', vendorId: null }]);
+});
+
+test('a vendor with known pageParams but none in the request is neither leaked nor undetermined', () => {
+  const r = assessPage(page('/ivf/', [state('accept', ['https://www.facebook.com/tr/?id=1&ev=PageView'])]), clinic);
+  assert.equal(find(r, 'sensitive_transfer').length, 0);
+  assert.deepEqual(r.undetermined, []);
+});
+
+test('full-URL referrer policy: processor without identifier gives level 3', () => {
+  const r = assessPage(page('/ivf/', [state('accept', [CORTIQ])], { referrerPolicy: 'unsafe-url' }), clinic);
+  const [s] = find(r, 'sensitive_transfer');
+  assert.equal(s.evidence.referrer, true);
+  assert.equal(s.role, 'processor');
+  assert.equal(s.assessment.level, 3);
+  assert.equal(assessPage(page('/ivf/', [state('accept', [CORTIQ])], { referrerPolicy: 'strict-origin-when-cross-origin' }), clinic)
+    .observations.length, 0);
+});
+
+test('processor with a vendor cookie in the same state gives level 4', () => {
+  const r = assessPage(page('/ivf/', [state('accept', [CORTIQ], { cookies: [{ name: 'cortiq_session', domain: 'www.clinic.example' }] })],
+    { referrerPolicy: 'no-referrer-when-downgrade' }), clinic);
+  assert.equal(find(r, 'sensitive_transfer')[0].evidence.identifier, 'cookie:cortiq_session');
+  assert.equal(find(r, 'sensitive_transfer')[0].assessment.level, 4);
+});
+
+test('non-sensitive shop page: no sensitive class, no undetermined', () => {
+  const r = assessPage(page('/soffor/', [state('none', [META_TR, UNKNOWN])]), { siteHost: 'shop.example', preset: null });
+  assert.equal(find(r, 'sensitive_transfer').length, 0);
+  assert.deepEqual(r.undetermined, []);
+  assert.equal(maxLevel(r.observations), 4);
+});
+
+test('CMP requests and first-party hosts (www, apex, subdomain) are not observations', () => {
+  const r = assessPage(page('/', [state('none', [CMP, 'https://clinic.example/a.js', 'https://cdn.clinic.example/b.js', 'https://www.clinic.example/c'])]),
+    clinic);
+  assert.deepEqual(r.observations, []);
+});
+
+test('unparseable and non-http URLs are skipped', () => {
+  const r = assessPage(page('/ivf/', [state('none', ['', '/relative.js', 'data:text/plain,x', 'blob:https://x/1', 'not a url'])]), clinic);
+  assert.deepEqual([r.observations, r.undetermined], [[], []]);
+});
+
+test('one observation per class and host per state; tracking replaces request on the same host', () => {
+  // /plugins/ on www.facebook.com is facebook-embed (preferences) → plain request; /tr on the same host is tracking.
+  const r = assessPage(page('/', [state('none', [
+    'https://www.facebook.com/plugins/like.php', META_TR, META_TR, UNKNOWN, UNKNOWN])]), clinic);
+  assert.equal(find(r, 'tracking_before_consent', 'www.facebook.com').length, 1);
+  assert.equal(find(r, 'request_before_consent', 'www.facebook.com').length, 0);
+  assert.equal(find(r, 'request_before_consent', 'cdn.unknown-widget.example').length, 1);
+});
+
+test('measurement endpoint without identifier is tracking; a script load is a request', () => {
+  const r = assessPage(page('/', [state('none', [
+    'https://region1.google-analytics.com/g/collect?v=2&tid=G-TEST123456',
+    'https://www.googletagmanager.com/gtag/js?id=G-TEST123456'])]), clinic);
+  assert.equal(find(r, 'tracking_before_consent', 'region1.google-analytics.com')[0].hasIdentifier, false);
+  assert.equal(find(r, 'request_before_consent', 'www.googletagmanager.com').length, 1);
+});
+
+test('preexisting third-party cookies and unknown identifiers (probe verdicts)', () => {
+  const r = assessPage(page('/', [state('none', [], {
+    preexistingCookies: [{ name: 'abc', domain: '.tracker.example' }, { name: 'own', domain: '.clinic.example' }],
+    identifiers: [
+      { name: 'xid', domain: null, kind: 'local_storage', longLived: true, highEntropy: true },
+      { name: '_ga', domain: '.clinic.example', kind: 'cookie', longLived: true, highEntropy: true },
+      { name: 'theme', domain: null, kind: 'local_storage', longLived: true, highEntropy: false },
+    ],
+  })]), clinic);
+  assert.deepEqual(r.observations.map((o) => [o.cls, o.evidence.name, o.evidence.host, o.assessment.level]), [
+    ['preexisting_cookie', 'abc', 'tracker.example', 1],
+    ['unknown_identifier', 'xid', 'www.clinic.example', 2],
+  ]);
+});
+
+test('evidence never carries query values', () => {
+  const r = assessPage(page('/ivf/', [state('none', ['https://www.facebook.com/tr/?id=1&dl=https%3A%2F%2Fwww.clinic.example%2Fivf%2F'])]), clinic);
+  assert.doesNotMatch(JSON.stringify(r.observations), /clinic\.example%2F|https%3A/);
+  assert.equal(find(r, 'sensitive_transfer')[0].evidence.endpoint, '/tr/');
+});
+
+test('public view: levels 1–4 only, no sensitivity, term or category', () => {
+  // Neutral path + preset: the sensitive axis comes from the preset, so any leak must come from a sensitivity field.
+  const r = assessPage(page('/', [state('none', [META_TR, UNKNOWN])]), { ...clinic, preset: 'health' });
+  assert.ok(r.observations.some((o) => o.cls === 'sensitive_transfer'));
+  const pub = publicView(r);
+  assert.ok(pub.length > 0);
+  assert.ok(pub.every((o) => o.level <= 4));
+  const text = JSON.stringify(pub);
+  for (const banned of ['sensitive', 'category', 'term', 'health', 'fertilitet', 'ivf', 'undetermined']) {
+    assert.ok(!text.includes(banned), banned);
+  }
+});
+
+test('riskPageFrom: no browser result or failed states give nothing', () => {
+  assert.equal(riskPageFrom({ path: '/', legacy: false, fetch: null, browser: null, failed: 'timeout' }), null);
+  const p = riskPageFrom({ path: '/ivf/', legacy: false, fetch: null, failed: null, browser: { url: 'https://www.clinic.example/ivf/', cmp: null, forms: [],
+    states: [
+      { state: 'none', requests: [req(META_TR)], cookies: [], error: null, challenge: false },
+      { state: 'reject', requests: [req(META_TR)], cookies: [], error: 'timeout', challenge: false },
+      { state: 'accept', requests: [req(META_TR)], cookies: [], error: null, challenge: true },
+    ] } });
+  assert.deepEqual(p.states.map((s) => s.state), ['none']);
+  assert.deepEqual(assessPage({ path: '/', states: [] }, clinic).observations, []);
+});
