@@ -62,12 +62,12 @@ counters keyed per day will have one day around the change that mixes UTC and lo
 copy says so: event-based reports follow the change for past days, while daily counters keep their day.
 Nothing is backfilled.
 
-Phase 2 (not built):
+Phase 2:
 
-| Rollup | Why it waits |
+| Rollup | Status |
 |---|---|
-| `aggregate_*_daily` (sources, pages, countries, conversions, goal countries, filtered) via `ingest_aggregate_hit` | Tied to the daily salt and `aggregate_visitors` (see (c)). The day key, the salt day and the visitor-hash day must stay the same day, or a visitor straddling midnight is counted twice or the burst filter mismatches. |
-| `link_click_counts` (`link-click-counter`) | Shown next to the aggregate figures and documented as UTC days. Move it together with the aggregate rollups. |
+| `aggregate_*_daily` (sources, pages, countries, conversions, goal countries, filtered) via `ingest_aggregate_hit` | **Built** (`20261231200014`): day key, salt day and visitor-hash day are all `site_day(site, at)`; see (c). Before: tied to the daily salt and `aggregate_visitors` (see (c)). The day key, the salt day and the visitor-hash day must stay the same day, or a visitor straddling midnight is counted twice or the burst filter mismatches. |
+| `link_click_counts` (`link-click-counter`) | **Built** (`20261231200014`): `dayInZone(now, siteTimeZone(site))`. Rows from before are UTC days and are not shifted. |
 | `analytics_summary` (`analytics-content`, `generate-dashboard-insights`) | Legacy company-level table without a site; it needs a site key first. |
 | `cloudflare_analytics.day` | The Cloudflare GraphQL API returns UTC days. Leave it as is and label it. |
 | GA4, Search Console, Bing, Google Ads imports | Days come from the vendor (property or account zone). Not CortIQ's to shift. |
@@ -79,8 +79,20 @@ Phase 2 (not built):
 - `aggregate-hit` hashes `salt|site|IP|UA` with a salt for the UTC day. `aggregate_retention()` (hourly)
   deletes `aggregate_salts` and `aggregate_visitors` for every day before the current UTC day.
 - **Property that must hold:** a salt and its visitor hashes are deleted when the day they belong to ends,
-  so no hash can be linked across days. Phase 1 does not touch this: the salt stays on UTC days.
-- **Phase 2 option:** a salt per site and local day, deleted by a retention run that compares against each
+  so no hash can be linked across days. Phase 1 did not touch this: the salt stayed on UTC days.
+- **Built in phase 2** (`20261231200014`), as the option below: `aggregate_site_salts(site_id, day, tz, salt)` from
+  `aggregate_site_salt(site, now)` (service role only), which returns the salt, its local day and the instant `at`;
+  `aggregate-hit` hashes with that salt and passes `p_now = at` to the ingest RPCs, so the row day is the salt day.
+  A UTC site's first site salt of a day is the legacy UTC salt, so its hashes do not change at the cut-over.
+  Ingest calls without `p_now` (the previous function version) keep the UTC day and the legacy salt day.
+  `aggregate_retention()` runs every 15 minutes and deletes legacy salts before the UTC day, site salts before
+  the site's local day (or made for another zone), `aggregate_visitors` before the site's local day and any visitor
+  row whose day has no salt left; visitor rows hashed with a legacy UTC salt (`aggregate_visitors.utc_salt`: rows
+  from before the migration and from the old function during the deploy window) go when the UTC day ends, so on a
+  site west of UTC no hash outlives its salt. A timezone change deletes that site's salts and visitor rows at once.
+  `tests/foundation/site-timezone-aggregate.test.mjs` covers midnight, DST, retention, UTC sites and readers.
+  Follow-up: drop `aggregate_daily_salt()` and the legacy `aggregate_salts` rows once no caller is left.
+- **Phase 2 option (as designed):** a salt per site and local day, deleted by a retention run that compares against each
   site's local date (`site_day(site, now())`). The deletion delay stays under one hour, which is the same as
   today. The longest any salt lives is still about 25 hours (on a DST day). Per-site salts multiply salt rows
   by the number of aggregate sites, which is fine at current scale. A jurist check is needed if the copy says

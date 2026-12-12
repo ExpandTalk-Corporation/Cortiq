@@ -921,6 +921,36 @@ export type Database = {
         }
         Relationships: []
       }
+      aggregate_site_salts: {
+        Row: {
+          day: string
+          salt: string
+          site_id: string
+          tz: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          salt: string
+          site_id: string
+          tz: string
+        }
+        Update: {
+          day?: string
+          salt?: string
+          site_id?: string
+          tz?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregate_site_salts_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aggregate_sources_daily: {
         Row: {
           day: string
@@ -984,6 +1014,7 @@ export type Database = {
           utm_campaign: string
           utm_medium: string
           utm_source: string
+          utc_salt: boolean
           visit_engaged: boolean
           visit_engagement_ms: number
           visit_pageviews: number
@@ -1002,6 +1033,7 @@ export type Database = {
           utm_campaign?: string
           utm_medium?: string
           utm_source?: string
+          utc_salt?: boolean
           visit_engaged?: boolean
           visit_engagement_ms?: number
           visit_pageviews?: number
@@ -1019,6 +1051,7 @@ export type Database = {
           utm_campaign?: string
           utm_medium?: string
           utm_source?: string
+          utc_salt?: boolean
           visit_engaged?: boolean
           visit_engagement_ms?: number
           visit_pageviews?: number
@@ -11005,6 +11038,10 @@ export type Database = {
         Returns: number
       }
       aggregate_retention: { Args: { p_now?: string }; Returns: undefined }
+      aggregate_site_salt: {
+        Args: { p_now?: string; p_site_id: string }
+        Returns: Json
+      }
       aggregate_tracking_events: {
         Args: Record<PropertyKey, never>
         Returns: undefined

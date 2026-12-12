@@ -15,7 +15,7 @@ const KEY_COLUMN = /^(visitor_id|session_id|session_ids|visitor_hash|hashed_emai
 
 // Tables/columns with a key column that erase_visitor deliberately does not touch.
 const EXEMPT = {
-  aggregate_visitors: 'visitor_hash is salted per UTC day and the salt plus the rows are deleted when the day ends (aggregate_retention); no session id links to it',
+  aggregate_visitors: 'visitor_hash is salted per site and site-local day and the salt plus the rows are deleted when that day ends (aggregate_retention); no session id links to it',
   'unified_visitors.visitor_fingerprint': 'the row is deleted through its id and first_session_id; the fingerprint is a server-side hash the owner cannot be given',
 };
 

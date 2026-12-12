@@ -5,6 +5,7 @@ import { resolveSite } from "../_shared/resolve-site.ts";
 import { skipTrackingCheck } from '../_shared/tracking-check-ua.ts';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { jurisdictionGate, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -73,7 +74,8 @@ Deno.serve(async (req) => {
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    const day = new Date().toISOString().slice(0, 10); // UTC date
+    // The site's local day (sites.timezone, UTC when unset), like every other report day.
+    const day = dayInZone(new Date(), await siteTimeZone(supabase, site!.id));
     // Atomic upsert-increment. Requires the unique index from Task 1.
     const { error } = await supabase.rpc('increment_link_click', {
       p_site_id: site!.id,
