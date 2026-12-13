@@ -2,14 +2,17 @@
 -- Owner-only sensitivity data. Until lawyer questions L14/L15 are answered, everything here is readable only for sites
 -- an admin has put in privacy_risk_test_sites; the worker writes only for those sites.
 
+-- Re-runnable (scripts/mcp-test/apply-fixtures.sh re-applies it on the test stack).
+
 -- Gate: admin-flagged test sites (same shape as jurisdiction_test_sites).
-CREATE TABLE public.privacy_risk_test_sites (
+CREATE TABLE IF NOT EXISTS public.privacy_risk_test_sites (
   site_id uuid PRIMARY KEY REFERENCES public.sites(id) ON DELETE CASCADE,
   flagged_by uuid DEFAULT auth.uid(),
   flagged_at timestamptz NOT NULL DEFAULT now(),
   note text CHECK (note IS NULL OR length(note) <= 200)
 );
 ALTER TABLE public.privacy_risk_test_sites ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS privacy_risk_test_sites_admin ON public.privacy_risk_test_sites;
 CREATE POLICY privacy_risk_test_sites_admin ON public.privacy_risk_test_sites FOR ALL TO authenticated
   USING (public.has_role(auth.uid(), 'admin')) WITH CHECK (public.has_role(auth.uid(), 'admin'));
 REVOKE ALL ON public.privacy_risk_test_sites FROM anon;
@@ -32,7 +35,7 @@ ALTER TABLE public.sites ADD COLUMN IF NOT EXISTS sensitive_industry text
     'trade_union', 'genetic_data', 'biometric_data', 'health', 'sex_life_orientation'));
 
 -- §3.3 the customer's decisions and CortIQ's suggestions per path pattern.
-CREATE TABLE public.site_sensitive_paths (
+CREATE TABLE IF NOT EXISTS public.site_sensitive_paths (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES public.sites(id) ON DELETE CASCADE,
   path_pattern text NOT NULL CHECK (path_pattern ~ '^/' AND length(path_pattern) <= 200 AND path_pattern !~ '\s'),
@@ -46,8 +49,9 @@ CREATE TABLE public.site_sensitive_paths (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (site_id, path_pattern, category)
 );
-CREATE INDEX site_sensitive_paths_site_idx ON public.site_sensitive_paths (site_id);
+CREATE INDEX IF NOT EXISTS site_sensitive_paths_site_idx ON public.site_sensitive_paths (site_id);
 ALTER TABLE public.site_sensitive_paths ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS site_sensitive_paths_owner ON public.site_sensitive_paths;
 CREATE POLICY site_sensitive_paths_owner ON public.site_sensitive_paths FOR ALL TO authenticated
   USING (site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid()) AND public.privacy_risk_enabled(site_id))
   WITH CHECK (site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid()) AND public.privacy_risk_enabled(site_id));
@@ -73,12 +77,13 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS site_sensitive_paths_guard ON public.site_sensitive_paths;
 CREATE TRIGGER site_sensitive_paths_guard BEFORE INSERT OR UPDATE ON public.site_sensitive_paths
   FOR EACH ROW EXECUTE FUNCTION public.site_sensitive_paths_guard();
 
 -- §5 owner-only risk section per run. Written by the worker (service role); never part of tracking_check_runs.summary,
 -- so the shared report cannot reach it. Deleted with its run.
-CREATE TABLE public.tracking_check_owner_risk (
+CREATE TABLE IF NOT EXISTS public.tracking_check_owner_risk (
   run_id uuid PRIMARY KEY REFERENCES public.tracking_check_runs(id) ON DELETE CASCADE,
   site_id uuid NOT NULL REFERENCES public.sites(id) ON DELETE CASCADE,
   version text NOT NULL,
@@ -86,6 +91,7 @@ CREATE TABLE public.tracking_check_owner_risk (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.tracking_check_owner_risk ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tracking_check_owner_risk_owner ON public.tracking_check_owner_risk;
 CREATE POLICY tracking_check_owner_risk_owner ON public.tracking_check_owner_risk FOR SELECT TO authenticated
   USING (
     run_id IN (SELECT id FROM public.tracking_check_runs WHERE user_id = auth.uid())
