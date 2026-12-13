@@ -2,6 +2,8 @@
 // a matched term or a category. Fixtures are invented (new.example), never a customer site.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { riskSection, RISK_SECTION_MAX } from '../../supabase/functions/_shared/tracking-check/risk-section.ts';
 import { assessPage, riskPageFrom } from '../../supabase/functions/_shared/privacy-intel/observation-classes.ts';
 import { PUBLIC_CLASSES, RISK_HEADING, RISK_RULES_VERSION } from '../../supabase/functions/_shared/privacy-intel/risk.ts';
@@ -70,4 +72,28 @@ test('observations are capped and the cap is reported', () => {
   const section = riskSection(site('target', many));
   assert.equal(section.observations.length, RISK_SECTION_MAX);
   assert.equal(section.truncated, true);
+});
+
+const read = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8');
+
+const PUBLIC_FILES = ['src/components/tracking-check/RiskSectionView.tsx', 'supabase/functions/_shared/tracking-check/risk-section.ts'];
+
+test('public boundary (spec §5): the section code never names sensitivity, terms, categories or level 5', () => {
+  for (const f of PUBLIC_FILES) {
+    const src = read(f).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');   // comments may explain the rule
+    assert.doesNotMatch(src, /sensitiv|\bterm\b|category|Very high|LEVEL_LABEL\[5\]|undetermined|sensitivity-terms/i, f);
+  }
+  assert.match(read('src/components/tracking-check/RiskSectionView.tsx'), /DISCLAIMER/);
+  assert.match(read('src/components/tracking-check/RiskSectionView.tsx'), /pages tested/);
+});
+
+test('copy (spec §7): no legal verdicts in the risk copy or the public section', () => {
+  const FORBIDDEN = /unlawful|illegal|violat|breach|non-compliant|compliance score|special-category data|GDPR-compliant/i;
+  for (const f of [...PUBLIC_FILES, 'supabase/functions/_shared/privacy-intel/risk.ts']) {
+    assert.doesNotMatch(read(f), FORBIDDEN, f);
+  }
+});
+
+test('ReportView renders the section only when the summary has one (older runs unchanged)', () => {
+  assert.match(read('src/components/tracking-check/ReportView.tsx'), /summary\.risk && <RiskSectionView section=\{summary\.risk\} \/>/);
 });

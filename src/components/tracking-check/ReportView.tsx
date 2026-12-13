@@ -10,6 +10,7 @@ import { MATRIX_MANUAL_NOTE, MATRIX_NOTE, ORIGIN_SHORT, OWNER_LABEL, SCRIPTS_NOT
 import type { DiffItem, RunDiff } from '../../../supabase/functions/_shared/tracking-check/diff.ts';
 import type { FindingRow } from '@/hooks/useTrackingCheck';
 import { ConsentJourney } from './ConsentJourney';
+import { RiskSectionView } from './RiskSectionView';
 import { CATEGORY_STYLE, STATUS } from './status';
 
 const anchor = (checkKey: string) => `finding-${checkKey.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -84,6 +85,8 @@ export function ReportView({ summary, findings, mode, baselineUrl, targetUrl, fi
       {summary.scripts && summary.scripts.length > 0 && (
         <ScriptTable rows={summary.scripts} findingKeys={new Set(findings.map((f) => f.checkKey))} onShow={showFix} />
       )}
+
+      {summary.risk && <RiskSectionView section={summary.risk} />}
 
       <Collapsible open={listOpen} onOpenChange={setListOpen}>
         <CollapsibleTrigger asChild>
