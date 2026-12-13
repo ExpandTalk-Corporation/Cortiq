@@ -203,3 +203,60 @@ test('the finished summary carries the public risk section (levels 1–4)', asyn
   assert.equal(risk.pagesTested, 1);
   assert.deepEqual(risk.observations.map((o) => [o.cls, o.level, o.host]), [['tracking_before_consent', 4, 'www.facebook.com']]);
 });
+
+const GA4_HIT = 'https://region1.google-analytics.com/g/collect?v=2&tid=G-ABC1234&cid=~&en=page_view&dl=~';
+const probesWithGa4Hit = () => ({
+  fetchProbe: async () => fetchOk('/'),
+  browserProbe: async (url, states) => ({ url, cmp: 'cookieyes', forms: [], pageMeta: { title: 'IVF', h1: null, lang: 'sv', referrerPolicy: null },
+    states: states.map((s) => st(s, { requests: [{ url: GA4_HIT }], cookies: [] })) }),
+  openAuth: async () => null,
+});
+
+test('owner risk: flagged site → saved separately, suggestions written, summary has no owner data', async () => {
+  const run = policyRun({ id: 'ro1', user_id: 'u1' });
+  const store = fakeStore(run, [{ site_role: 'target', path: '/ivf', kind: 'browser' }]);
+  const saved = {};
+  store.ownerRiskContext = async (r) => { assert.equal(r.user_id, 'u1'); return { siteId: 's1', preset: null, decisions: [] }; };
+  store.saveOwnerRisk = async (runId, siteId, data) => { saved.owner = { runId, siteId, data }; };
+  store.saveSensitiveSuggestions = async (siteId, rows) => { saved.suggestions = { siteId, rows }; };
+  await drain(store, probesWithGa4Hit());
+  assert.equal(saved.owner.runId, 'ro1');
+  assert.equal(saved.owner.siteId, 's1');
+  assert.ok(saved.owner.data.pages.some((p) => p.observations.some((o) => o.cls === 'sensitive_transfer')));
+  assert.deepEqual(saved.suggestions.rows.map((r) => r.path_pattern), ['/ivf']);
+  const summaryJson = JSON.stringify(store.results.summary);
+  assert.ok(!summaryJson.includes('sensitive_transfer'));
+  assert.ok(!summaryJson.includes('"suggestions"'));
+});
+
+test('owner risk: no context (unflagged or no site) → nothing written', async () => {
+  const store = fakeStore(policyRun({ id: 'ro2', user_id: 'u1' }), [{ site_role: 'target', path: '/ivf', kind: 'browser' }]);
+  let wrote = false;
+  store.ownerRiskContext = async () => null;
+  store.saveOwnerRisk = async () => { wrote = true; };
+  store.saveSensitiveSuggestions = async () => { wrote = true; };
+  await drain(store, probesWithGa4Hit());
+  assert.equal(wrote, false);
+  assert.equal(store.run.status, 'done');
+});
+
+test('owner risk: a failing owner-risk store never fails the run', async () => {
+  const store = fakeStore(policyRun({ id: 'ro3', user_id: 'u1' }), [{ site_role: 'target', path: '/ivf', kind: 'browser' }]);
+  store.ownerRiskContext = async () => { throw new Error('db down for https://x.example/?token=abc'); };
+  store.saveOwnerRisk = async () => {};
+  await drain(store, probesWithGa4Hit());
+  assert.equal(store.run.status, 'done');
+  assert.equal(store.failed, null);
+});
+
+test('store: getRun returns user_id', async () => {
+  let selected = '';
+  const db = { from() {
+    const q = { select(cols) { selected = cols; return q; }, eq() { return q; },
+      single() { return Promise.resolve({ data: { id: 'r1', mode: 'policy', target_url: 'https://a.example', user_id: 'u7' }, error: null }); } };
+    return q;
+  } };
+  const run = await createStore(db).getRun('r1');
+  assert.ok(selected.includes('user_id'));
+  assert.equal(run.user_id, 'u7');
+});
