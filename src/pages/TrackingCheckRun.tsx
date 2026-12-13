@@ -2,6 +2,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Download, FileSpreadsheet, Link2, Loader2, RotateCcw, Unlink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { OwnerRiskSection } from '@/components/tracking-check/OwnerRiskSection';
 import { ReportView } from '@/components/tracking-check/ReportView';
 import { RunProgress } from '@/components/tracking-check/RunProgress';
 import { ScheduleControl } from '@/components/tracking-check/ScheduleControl';
@@ -84,22 +85,25 @@ function TrackingCheckRunBody() {
         </div>
       )}
       {r.status === 'done' && r.summary && findings.data && (
-        <ReportView
-          summary={r.summary} findings={findings.data} mode={r.mode} baselineUrl={r.baseline_url} targetUrl={r.target_url} finishedAt={r.finished_at}
-          onVerify={(f, verified) => f.id && verify.mutate({ id: f.id, verified, email: user?.email ?? null })}
-          actions={<>
-            <Button variant="outline" onClick={downloadCsv}><Download className="mr-2 h-4 w-4" aria-hidden />Export CSV</Button>
-            <Button variant="outline" onClick={downloadXlsx}><FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />Export Excel</Button>
-            <Button variant="outline" onClick={copyShare} disabled={share.isPending}><Link2 className="mr-2 h-4 w-4" aria-hidden />{shareActive ? 'Replace share link' : 'Create share link'}</Button>
-            {shareActive && (
-              <>
-                <span className="self-center text-sm text-muted-foreground">Share link active until {new Date(r.share_expires_at!).toLocaleDateString()}</span>
-                <Button variant="ghost" onClick={() => revoke.mutate()}><Unlink className="mr-2 h-4 w-4" aria-hidden />Revoke link</Button>
-              </>
-            )}
-            <Button variant="ghost" onClick={() => navigate('/tracking-check/new', { state: { prefill: r } })}><RotateCcw className="mr-2 h-4 w-4" aria-hidden />Run again</Button>
-          </>}
-        />
+        <>
+          <ReportView
+            summary={r.summary} findings={findings.data} mode={r.mode} baselineUrl={r.baseline_url} targetUrl={r.target_url} finishedAt={r.finished_at}
+            onVerify={(f, verified) => f.id && verify.mutate({ id: f.id, verified, email: user?.email ?? null })}
+            actions={<>
+              <Button variant="outline" onClick={downloadCsv}><Download className="mr-2 h-4 w-4" aria-hidden />Export CSV</Button>
+              <Button variant="outline" onClick={downloadXlsx}><FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />Export Excel</Button>
+              <Button variant="outline" onClick={copyShare} disabled={share.isPending}><Link2 className="mr-2 h-4 w-4" aria-hidden />{shareActive ? 'Replace share link' : 'Create share link'}</Button>
+              {shareActive && (
+                <>
+                  <span className="self-center text-sm text-muted-foreground">Share link active until {new Date(r.share_expires_at!).toLocaleDateString()}</span>
+                  <Button variant="ghost" onClick={() => revoke.mutate()}><Unlink className="mr-2 h-4 w-4" aria-hidden />Revoke link</Button>
+                </>
+              )}
+              <Button variant="ghost" onClick={() => navigate('/tracking-check/new', { state: { prefill: r } })}><RotateCcw className="mr-2 h-4 w-4" aria-hidden />Run again</Button>
+            </>}
+          />
+          <OwnerRiskSection runId={runId} />
+        </>
       )}
       {r.status === 'done' && <ScheduleControl run={r} />}
     </main>
