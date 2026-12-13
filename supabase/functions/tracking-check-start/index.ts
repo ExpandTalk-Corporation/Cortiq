@@ -83,7 +83,10 @@ Deno.serve(async (req) => {
 
 async function siteOrigin(raw: unknown): Promise<string> {
   if (typeof raw !== 'string' || !raw.trim()) throw new InputError('Site URL is required');
-  try { return (await assertSafeUrl(raw.trim())).origin; } catch (e) { throw new InputError(e instanceof Error ? e.message : 'Invalid URL'); }
+  // A bare domain ("example.com") means https; assertSafeUrl still rejects anything that is not http(s).
+  const value = raw.trim();
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+  try { return (await assertSafeUrl(url)).origin; } catch (e) { throw new InputError(e instanceof Error ? e.message : 'Invalid URL'); }
 }
 
 function cleanPaths(list: unknown, max: number, label: string, allowQuery = false): string[] {
