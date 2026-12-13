@@ -67,5 +67,10 @@ export const CLASS_TITLE: Record<ObservationClass, string> = {
  * this name; the generic `DISCLAIMER` (jurisdiction) is unrelated and unchanged. Rendered after "Rules version {v}." */
 export const RISK_DISCLAIMER = "This is CortIQ's technical risk assessment of what an automated test browser observed. It is not legal advice and does not say whether the site complies with the law. The test cannot see the site's legal basis, its agreements with vendors or how its own banner categorises each tool. Anyone can run this check on any site; the site owner may not have reviewed this report.";
 
+/** Row note for a request_before_consent row whose vendor the registry lists as infrastructure. Says what the
+ * registry says and what to check, never that consent is or is not needed. */
+export const infrastructureNote = (vendorName: string): string =>
+  `CortIQ's vendor registry lists ${vendorName} as infrastructure (content delivery, fonts, hosting or bot protection). Such services can be strictly necessary for the site to work; that depends on how the vendor uses the data. Document the purpose.`;
+
 /** Spec §5: the public Tracking Check shows these classes only; sensitivity and level 5 are for the site owner. */
 export const PUBLIC_CLASSES: readonly ObservationClass[] = ['preexisting_cookie', 'unknown_identifier', 'request_before_consent', 'tracking_before_consent'];

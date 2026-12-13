@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { CLASS_TEXT, CLASS_TITLE, LEVEL_LABEL, PUBLIC_CLASSES, RISK_DISCLAIMER } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
+import { CLASS_TEXT, CLASS_TITLE, LEVEL_LABEL, PUBLIC_CLASSES, RISK_DISCLAIMER, infrastructureNote } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
 import { STATE_LABEL } from '../../../supabase/functions/_shared/tracking-check/report.ts';
 import type { RiskSection } from '../../../supabase/functions/_shared/tracking-check/risk-section.ts';
 import type { ConsentState } from '../../../supabase/functions/_shared/tracking-check/types.ts';
+import { infrastructureVendorName } from '../../../supabase/functions/_shared/tracking-vendors.ts';
 
 const ROWS_SHOWN = 15;
 // m-5: a single tested page was never a "visit" (there is only one), so the plural wording's "each as separate
@@ -22,6 +23,12 @@ const WHEN_LABEL: Partial<Record<ConsentState, string>> = {
   marketing_only: 'After accepting marketing only',
 };
 const whenText = (s: ConsentState) => WHEN_LABEL[s] ?? STATE_LABEL[s];
+// A CDN or bot-protection request before consent is a level-3 row by design; the note says what the registry knows.
+const rowNote = (r: RiskSection['observations'][number]): string | null => {
+  if (r.cls !== 'request_before_consent') return null;
+  const name = infrastructureVendorName(r.vendorId);
+  return name ? infrastructureNote(name) : null;
+};
 
 export function RiskSectionView({ section }: { section: RiskSection }) {
   const [all, setAll] = useState(false);
@@ -67,6 +74,7 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
                         {r.identifier ? `Identifier: ${r.identifier.replace(/^(param|cookie):/, '')}` : ''}
                       </div>
                     )}
+                    {rowNote(r) && <div className="mt-1 text-xs text-muted-foreground">{rowNote(r)}</div>}
                   </td>
                 </tr>
               ))}
