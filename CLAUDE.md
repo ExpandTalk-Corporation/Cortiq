@@ -360,7 +360,8 @@ Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-desi
 
 ## Context privacy risk (added 2026-12-12)
 
-Spec: `docs/superpowers/specs/2026-12-12-context-privacy-risk-design.md`. Phase 1 = pure code, not shown anywhere yet.
+Spec: `docs/superpowers/specs/2026-12-12-context-privacy-risk-design.md`. Phase 2 (probe fields + public report
+section) built; logged-in view is phase 3.
 
 - Two axes: observation class (`preexisting_cookie` 1, `unknown_identifier` 2, `request_before_consent` 3,
   `tracking_before_consent` 4, `sensitive_transfer`) × context (page sensitivity, `VendorPrivacy.recipientRole`,
@@ -371,9 +372,15 @@ Spec: `docs/superpowers/specs/2026-12-12-context-privacy-risk-design.md`. Phase 
   No party or religious community names.
 - `privacy-intel/observation-classes.ts` `assessPage()`: page leak = the vendor's sourced `pageParams` in the request,
   or a full-URL referrer policy; no `pageParams` = "cannot determine", never "not sent". Evidence never holds values.
-- Public Tracking Check: `publicView()` only (levels 1–4). Sensitivity, level 5 and suggestions are site-owner only.
-- Copy: "CortIQ's technical risk assessment"; never "unlawful", "violates GDPR", "processes special-category data".
-  Jurist-agent review + lawyer questions L14/L15 before any customer sees it.
+- The probe records `pageMeta` (title/h1 ≤200 chars, masked; lang; effective referrer policy) and per-state
+  `identifiers` (`{longLived, highEntropy}` only — values never leave the probe). Both sanitisers call
+  `makeSanitiser().sanitisePageMeta`; the parity test keeps them equal.
+- Public Tracking Check: `summary.risk` (`tracking-check/risk-section.ts`, `RiskSectionView`) shows levels 1–4 only.
+  Sensitivity, level 5, terms and categories never reach it (`tracking-check-risk-section.test.mjs`).
+- Partial consent states count the category not accepted as "without consent"; a first-party `/g/collect?tid=G-…`
+  is GA4 (server-side tagging).
+- Copy: "CortIQ's technical risk assessment" + `RISK_DISCLAIMER`; never a legal verdict. Logged-in level 5 (phase 3)
+  needs the jurist review + lawyer L14/L15/L16 first.
 
 ---
 

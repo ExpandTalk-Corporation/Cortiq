@@ -3,7 +3,8 @@
 // (what was seen) and its context (page sensitivity, recipient role, identifier). Pure and table-driven. Uncertainty
 // never lowers a level (unknown role = own_purposes) and the consent state never lowers a sensitive transfer: consent
 // under art. 6 is not the explicit consent of art. 9(2)(a). The consent state is shown next to the level, never used
-// to change it. Every assessment carries RISK_RULES_VERSION. Copy is a draft until the jurist-agent review (spec §8).
+// to change it. Every assessment carries RISK_RULES_VERSION. Copy: jurist-agent reviewed 2026-12-13 (reviewed_agent,
+// not lawyer approval — spec §8); L16 (LEK vs GDPR art. 6, foreign-market reputational risk) is still open for a lawyer.
 // Erasable TS only.
 import type { ConsentState } from '../tracking-check/types.ts';
 import type { RecipientRole } from '../tracking-vendors.ts';
@@ -38,16 +39,18 @@ export function assessRisk(input: RiskInput): RiskAssessment {
 
 export const RISK_HEADING = "CortIQ's technical risk assessment";
 export const LEVEL_LABEL: Record<RiskLevel, string> = {
-  1: 'Information point', 2: 'Needs investigation', 3: 'Needs purpose analysis', 4: 'High', 5: 'Very high',
+  1: 'Information point', 2: 'Needs investigation', 3: 'Needs purpose analysis', 4: 'High – check first', 5: 'Very high – check first',
 };
 export const levelText = (a: RiskAssessment): string =>
   (a.confirmed ? LEVEL_LABEL[a.level] : `${LEVEL_LABEL[a.level]} (unconfirmed — review)`);
 
+// Jurist-agent review 2026-12-13 (reviewed_agent): titles and texts describe what the test browser observed, never
+// a conclusion about the site's lawfulness. See jurist-review.md in the phase 2 sdd folder.
 export const CLASS_TEXT: Record<ObservationClass, string> = {
-  preexisting_cookie: 'A cookie from another domain was already in the browser before this visit set anything. Listed for information.',
-  unknown_identifier: 'A long-lived key whose value looks like an identifier was stored, and CortIQ does not recognise it. Check what it is used for.',
-  request_before_consent: "The page contacted another company's server before the visitor agreed (no choice made yet, after refusing, or for a category the visitor did not accept). Check what the request is for and on what basis it is sent.",
-  tracking_before_consent: 'A statistics or marketing tool was contacted before the visitor agreed (no choice made yet, after refusing, or for a category the visitor did not accept), with an identifier or at its measurement endpoint.',
+  preexisting_cookie: 'A cookie from another domain was already in the test browser before this page visit set anything. This page visit did not set it. Listed for information.',
+  unknown_identifier: "A long-lived value that looks like an identifier was stored, and its name is not in CortIQ's registry. An unknown name is not a problem in itself. Check what it is used for.",
+  request_before_consent: 'In this test, the page contacted a server on another domain while the test browser had given no consent for it: no choice made yet, after "Reject all", or for a tool CortIQ classes in a category the test did not accept. Many such requests – fonts, content delivery networks, payment or security services – need no consent. The test cannot see what the request is used for or the site\'s legal basis. Check both.',
+  tracking_before_consent: 'In this test, a tool CortIQ classes as statistics or marketing was contacted while the test browser had given no consent for that category: no choice made yet, after "Reject all", or a category the test did not accept. The request carried an identifier or went to the tool\'s measurement endpoint. It can be a cookieless ping that the site sends by design. The site\'s banner may place the tool in another category. Whether consent is needed depends on what is stored on or read from the device and on the site\'s legal basis, which the test cannot see.',
   sensitive_transfer: 'The address or title of a page that may concern a special category of personal data was sent to another company. Together with other data, a visit to such a page can reveal something about the visitor.',
 };
 
@@ -55,10 +58,14 @@ export const CLASS_TEXT: Record<ObservationClass, string> = {
 export const CLASS_TITLE: Record<ObservationClass, string> = {
   preexisting_cookie: 'Cookie from another domain before the visit',
   unknown_identifier: 'Unknown long-lived identifier',
-  request_before_consent: 'Request without consent',
-  tracking_before_consent: 'Tracking without consent',
+  request_before_consent: 'Third-party request with no matching consent in the test',
+  tracking_before_consent: 'Measurement request with no matching consent in the test',
   sensitive_transfer: 'Page address sent from a possibly sensitive page',
 };
+
+/** Spec §5 footer, own constant so the boundary test's `DISCLAIMER` search still matches RiskSectionView.tsx via
+ * this name; the generic `DISCLAIMER` (jurisdiction) is unrelated and unchanged. Rendered after "Rules version {v}." */
+export const RISK_DISCLAIMER = "This is CortIQ's technical risk assessment of what an automated test browser observed. It is not legal advice and does not say whether the site complies with the law. The test cannot see the site's legal basis, its agreements with vendors or how its own banner categorises each tool. Anyone can run this check on any site; the site owner may not have reviewed this report.";
 
 /** Spec §5: the public Tracking Check shows these classes only; sensitivity and level 5 are for the site owner. */
 export const PUBLIC_CLASSES: readonly ObservationClass[] = ['preexisting_cookie', 'unknown_identifier', 'request_before_consent', 'tracking_before_consent'];

@@ -50,7 +50,7 @@ export function ReportView({ summary, findings, mode, baselineUrl, targetUrl, fi
           {summary.commitments && (
             <p className="text-sm text-muted-foreground">
               {summary.commitments.length
-                ? <>Checked against: {summary.commitments.join('; ')}. A problem breaks one of these commitments, or a consent rule that always applies, such as nothing stored on the device before the visitor chooses.</>
+                ? <>Checked against: {summary.commitments.join('; ')}. A problem breaks one of these commitments, or a consent rule CortIQ checks on every site, such as nothing stored on the device before the visitor chooses unless it is strictly necessary.</>
                 : 'No commitments were ticked: findings show what the site does, not whether it meets a policy.'}
             </p>
           )}

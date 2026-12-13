@@ -4,13 +4,20 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { DISCLAIMER } from '@/lib/jurisdiction';
-import { CLASS_TEXT, CLASS_TITLE, LEVEL_LABEL, PUBLIC_CLASSES } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
+import { CLASS_TEXT, CLASS_TITLE, LEVEL_LABEL, PUBLIC_CLASSES, RISK_DISCLAIMER } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
 import { STATE_LABEL } from '../../../supabase/functions/_shared/tracking-check/report.ts';
 import type { RiskSection } from '../../../supabase/functions/_shared/tracking-check/risk-section.ts';
+import type { ConsentState } from '../../../supabase/functions/_shared/tracking-check/types.ts';
 
 const ROWS_SHOWN = 15;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+// Q4c: this view's own "When" wording for the two partial-consent states (STATE_LABEL in report.ts is shared
+// with the by-tool matrix and stays unchanged); every other state falls back to STATE_LABEL.
+const WHEN_LABEL: Partial<Record<ConsentState, string>> = {
+  analytics_only: 'After accepting statistics only',
+  marketing_only: 'After accepting marketing only',
+};
+const whenText = (s: ConsentState) => WHEN_LABEL[s] ?? STATE_LABEL[s];
 
 export function RiskSectionView({ section }: { section: RiskSection }) {
   const [all, setAll] = useState(false);
@@ -22,8 +29,10 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
       <CardHeader>
         <CardTitle className="text-lg">{section.heading}</CardTitle>
         <p className="text-sm text-muted-foreground">
-          {plural(section.pagesTested, 'page tested', 'pages tested')}. Pages not tested are not included.
-          {rows.length === 0 && ' None of the observations below were seen on the tested pages.'}
+          {plural(section.pagesTested, 'page tested', 'pages tested')}, each as separate visits in a fresh test
+          browser. Pages and situations not tested – logged-in pages, forms, other browsers, later changes – are not
+          included.
+          {rows.length === 0 && ' CortIQ saw none of the observation types below on the tested pages in this test. That is not a finding that the site has no privacy risks.'}
           {section.truncated && ` Showing the first ${rows.length} observations.`}
         </p>
       </CardHeader>
@@ -43,11 +52,11 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
               {shown.map((r) => (
                 <tr key={`${r.cls}|${r.path}|${r.state}|${r.host}|${r.name ?? ''}`} className="border-b align-top last:border-0">
                   <td className="py-2 pr-3">
-                    <Badge variant={r.level >= 4 ? 'destructive' : 'secondary'}>{r.level} · {LEVEL_LABEL[r.level]}</Badge>
+                    <Badge variant="secondary">{r.level} · {LEVEL_LABEL[r.level]}</Badge>
                   </td>
                   <td className="py-2 pr-3">{CLASS_TITLE[r.cls]}</td>
                   <td className="max-w-[220px] break-all py-2 pr-3 text-muted-foreground">{r.path}</td>
-                  <td className="py-2 pr-3">{STATE_LABEL[r.state]}</td>
+                  <td className="py-2 pr-3">{whenText(r.state)}</td>
                   <td className="max-w-[320px] py-2">
                     <div className="break-all font-medium">{r.host}{r.endpoint ?? ''}</div>
                     {(r.name || r.identifier) && (
@@ -75,7 +84,7 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
             </div>
           ))}
         </dl>
-        <p className="text-xs text-muted-foreground">Rules version {section.version}. {DISCLAIMER}</p>
+        <p className="text-xs text-muted-foreground">Rules version {section.version}. {RISK_DISCLAIMER}</p>
       </CardContent>
     </Card>
   );
