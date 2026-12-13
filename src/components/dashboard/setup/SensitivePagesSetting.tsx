@@ -103,7 +103,7 @@ export function SensitivePagesSetting({ site, onSiteUpdated }: Props) {
           <Button size="sm" onClick={() => addPath('confirmed')} disabled={!path || add.isPending}>Mark sensitive</Button>
           <Button size="sm" variant="ghost" onClick={() => addPath('rejected')} disabled={!path || add.isPending}>Mark not sensitive</Button>
         </div>
-        <p className="text-xs text-muted-foreground">A path ending in "/" covers everything under it; "*" stands for one path segment.</p>
+        <p className="text-xs text-muted-foreground">A path ending in "/" covers everything under it ("/" alone is the home page only); "*" stands for one path segment.</p>
       </div>
     </div>
   );

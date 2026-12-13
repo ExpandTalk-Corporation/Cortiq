@@ -5,7 +5,7 @@
 // language, is "check manually". Party and religious community names are deliberately absent: the industry preset
 // covers those sites. The list is a draft until the jurist-agent review (spec §8). Erasable TS only.
 import { normalise, wordRe } from './policy-terms.ts';
-import { decisionsFor } from './sensitive-paths.ts';
+import { effectiveDecisions } from './sensitive-paths.ts';
 import type { SensitivePathDecision } from './sensitive-paths.ts';
 
 export const SENSITIVITY_TERMS_VERSION = '2026.12.12-1';
@@ -89,7 +89,7 @@ export function pageSensitivity(page: PageText, preset: Art9Category | null,
     ...(page.h1 ? findSensitiveTerms(page.h1, 'h1') : []),
   ];
   if (preset) return { level: 'confirmed', category: preset, source: 'preset', term: null, where: null, checkManually: false, hits };
-  const own = decisionsFor(page.path, decisions);
+  const own = effectiveDecisions(page.path, decisions);
   const confirmed = own.find((d) => d.status === 'confirmed');
   if (confirmed) {
     return { level: 'confirmed', category: confirmed.category, source: 'customer', term: null, where: null, checkManually: false, hits };

@@ -78,3 +78,23 @@ test('owner copy avoids forbidden wording', () => {
     assert.doesNotMatch(readFileSync(f, 'utf8'), FORBIDDEN, f);
   }
 });
+
+test('final review I-1: suggestions are exact paths; a trailing slash never turns into a subtree rule', () => {
+  const s = ownerRiskSection(site([browserPage('/vard/', GA4, { title: 'IVF' }), browserPage('/', GA4, { title: 'IVF' })]), { preset: null, decisions: [] });
+  assert.deepEqual(s.suggestions.map((x) => x.path_pattern).sort(), ['/', '/vard']);
+});
+
+test('final review I-3: applyDecisions lets a specific reject carve out of a broader confirm', () => {
+  const s = ownerRiskSection(site([browserPage('/clinic/blog/ivf', GA4)]), { preset: null, decisions: [] });
+  const a = applyDecisions(s, [
+    { pattern: '/clinic/', category: 'health', status: 'confirmed' },
+    { pattern: '/clinic/blog/', category: 'health', status: 'rejected' },
+  ]);
+  assert.notEqual(a.pages[0].sensitivity.level, 'confirmed');
+  assert.ok(!a.pages[0].observations.some((o) => o.cls === 'sensitive_transfer' && o.confirmed));
+});
+
+test('final review I-2: event note makes no storage claim', async () => {
+  const { EVENT_NOTE } = await import('../../supabase/functions/_shared/privacy-intel/owner-copy.ts');
+  assert.doesNotMatch(EVENT_NOTE, /not store/i);
+});

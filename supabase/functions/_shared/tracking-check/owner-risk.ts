@@ -8,7 +8,7 @@ import { RISK_RULES_VERSION } from '../privacy-intel/risk.ts';
 import type { ObservationClass, RiskLevel } from '../privacy-intel/risk.ts';
 import { SENSITIVITY_TERMS_VERSION } from '../privacy-intel/sensitivity-terms.ts';
 import type { Art9Category, MatchedIn, Sensitivity, SensitivityLevel } from '../privacy-intel/sensitivity-terms.ts';
-import { decisionsFor, normalisePathPattern } from '../privacy-intel/sensitive-paths.ts';
+import { decisionsFor, effectiveDecisions, exactPattern } from '../privacy-intel/sensitive-paths.ts';
 import type { SensitivePathDecision } from '../privacy-intel/sensitive-paths.ts';
 import type { ConsentState, SiteObservation } from './types.ts';
 
@@ -57,7 +57,7 @@ export function ownerRiskSection(target: SiteObservation,
     const r = assessPage(p, { siteHost, preset: ctx.preset, decisions: ctx.decisions });
     const s = r.sensitivity;
     if (s.level === 'suggested' && s.source === 'term' && s.category && s.term) {
-      const pattern = normalisePathPattern(p.path);
+      const pattern = exactPattern(p.path);
       const key = `${pattern}|${s.category}`;
       const decided = pattern && decisionsFor(p.path, ctx.decisions).some((d) => d.category === s.category);
       if (pattern && !decided && !seenSuggestion.has(key) && suggestions.length < OWNER_SUGGESTIONS_MAX) {
@@ -83,16 +83,17 @@ export function ownerRiskSection(target: SiteObservation,
 /** UI overlay for decisions made after the run (the preset is applied at run time only). */
 export function applyDecisions(section: OwnerRiskSection, decisions: readonly SensitivePathDecision[]): OwnerRiskSection {
   const pages = section.pages.map((p) => {
-    const own = decisionsFor(p.path, decisions);
+    const own = effectiveDecisions(p.path, decisions);
     if (p.sensitivity.source === 'preset' || own.length === 0) return p;
     const confirmed = own.find((d) => d.status === 'confirmed');
     if (confirmed) {
-      const observations = p.observations.map((o) => (o.cls === 'sensitive_transfer' ? { ...o, confirmed: true } : o));
+      const observations = p.observations.map((o) =>
+        (o.cls === 'sensitive_transfer' && (!o.category || o.category === confirmed.category) ? { ...o, confirmed: true } : o));
       return { ...p, sensitivity: { ...p.sensitivity, level: 'confirmed' as const, source: 'customer' as const, category: confirmed.category }, observations };
     }
     const rejected = new Set(own.filter((d) => d.status === 'rejected').map((d) => d.category));
     const observations = p.observations.filter((o) => !(o.cls === 'sensitive_transfer' && o.category && rejected.has(o.category)));
-    const sensitivity = p.sensitivity.category && rejected.has(p.sensitivity.category) && p.sensitivity.level === 'suggested'
+    const sensitivity = p.sensitivity.category && rejected.has(p.sensitivity.category) && p.sensitivity.level !== 'none'
       ? { ...p.sensitivity, level: 'none' as const, category: null, source: null, term: null, where: null, checkManually: true }
       : p.sensitivity;
     return { ...p, sensitivity, observations, maxLevel: topLevel(observations) };

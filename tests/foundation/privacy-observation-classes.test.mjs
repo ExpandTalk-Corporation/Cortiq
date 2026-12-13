@@ -277,7 +277,7 @@ test('assessPage: a sensitive GA4 event on a plain page → sensitive_transfer, 
 
 test('assessPage: event hit + rejected category for the path → no sensitive_transfer', () => {
   const r = assessPage(pageWith('/checkout', GA4_EVENT('ivf_booking')),
-    { ...plain, decisions: [{ pattern: '/', category: 'health', status: 'rejected' }] });
+    { ...plain, decisions: [{ pattern: '/checkout', category: 'health', status: 'rejected' }] });
   assert.ok(!r.observations.some((o) => o.cls === 'sensitive_transfer'));
 });
 

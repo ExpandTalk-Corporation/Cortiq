@@ -12,7 +12,7 @@ import type { RecipientRole } from '../tracking-vendors.ts';
 import { cookieEntry } from '../cookie-registry.ts';
 import { eventSensitivity, pageSensitivity } from './sensitivity-terms.ts';
 import type { Art9Category, Sensitivity, SensitivityLevel } from './sensitivity-terms.ts';
-import { decisionsFor } from './sensitive-paths.ts';
+import { effectiveDecisions } from './sensitive-paths.ts';
 import type { SensitivePathDecision } from './sensitive-paths.ts';
 import { assessRisk, PUBLIC_CLASSES } from './risk.ts';
 import type { ObservationClass, RiskAssessment, RiskLevel } from './risk.ts';
@@ -104,7 +104,7 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
   const base = bare(ctx.siteHost).replace(/^www\./, '');
   const decisions = ctx.decisions ?? [];
   const sensitivity = pageSensitivity(page, ctx.preset, decisions);
-  const rejectedHere = new Set(decisionsFor(page.path, decisions).filter((d) => d.status === 'rejected').map((d) => d.category));
+  const rejectedHere = new Set(effectiveDecisions(page.path, decisions).filter((d) => d.status === 'rejected').map((d) => d.category));
   const fullReferrer = FULL_URL_POLICIES.has((page.referrerPolicy ?? '').trim().toLowerCase());
   const observations: RiskObservation[] = [];
   const undetermined: PageRisk['undetermined'] = [];

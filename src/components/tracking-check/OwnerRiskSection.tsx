@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom';
 import { useOwnerRisk, useSensitivePaths } from '@/hooks/usePrivacyRisk';
 import { applyDecisions } from '../../../supabase/functions/_shared/tracking-check/owner-risk.ts';
 import type { OwnerRiskObservation } from '../../../supabase/functions/_shared/tracking-check/owner-risk.ts';
-import { CLASS_TITLE, LEVEL_LABEL, RISK_DISCLAIMER } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
+import { CLASS_TITLE, LEVEL_LABEL } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
 import { STATE_LABEL } from '../../../supabase/functions/_shared/tracking-check/report.ts';
 import {
-  ACCEPT_STATE_NOTE, ART9_LABEL, DECISIONS_NOTE, EVENT_NOTE, OWNER_RISK_HEADING, PREVIEW_NOTE, UNCONFIRMED_NOTE, UNDETERMINED_NOTE, scopeLine,
+  ACCEPT_STATE_NOTE, ART9_LABEL, OWNER_RISK_DISCLAIMER, DECISIONS_NOTE, EVENT_NOTE, OWNER_RISK_HEADING, PREVIEW_NOTE, UNCONFIRMED_NOTE, UNDETERMINED_NOTE, scopeLine,
 } from '../../../supabase/functions/_shared/privacy-intel/owner-copy.ts';
 
 const levelClass = (l: number) => (l >= 5 ? 'text-destructive font-semibold' : l === 4 ? 'font-semibold' : '');
@@ -58,7 +58,7 @@ export function OwnerRiskSection({ runId }: { runId: string }) {
         <div key={p.path} className="space-y-1">
           <h3 className="font-medium"><code className="break-all">{p.path}</code>
             {p.sensitivity.category && <span className="ml-2 text-sm font-normal">{ART9_LABEL[p.sensitivity.category]}
-              {p.sensitivity.level === 'suggested' ? ' (suggested)' : p.sensitivity.source === 'preset' ? ' (industry preset)' : ' (confirmed)'}</span>}
+              {p.sensitivity.level === 'suggested' ? ' (suggested)' : p.sensitivity.source === 'preset' ? ' (industry preset)' : ' (confirmed by you)'}</span>}
             {p.sensitivity.checkManually && p.sensitivity.level === 'none' && <span className="ml-2 text-xs text-muted-foreground">Check manually</span>}
           </h3>
           <ul>{p.observations.map((o, i) => <Row key={`${o.cls}-${o.state}-${o.host}-${i}`} o={o} />)}</ul>
@@ -68,7 +68,7 @@ export function OwnerRiskSection({ runId }: { runId: string }) {
         </div>
       ))}
       {section.truncated && <p className="text-xs text-muted-foreground">Only the first observations are shown.</p>}
-      <p className="text-xs text-muted-foreground">{RISK_DISCLAIMER}</p>
+      <p className="text-xs text-muted-foreground">{OWNER_RISK_DISCLAIMER}</p>
     </section>
   );
 }

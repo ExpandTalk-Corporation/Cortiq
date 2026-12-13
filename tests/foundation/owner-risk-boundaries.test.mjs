@@ -34,8 +34,14 @@ test('the run page mounts the owner section outside ReportView, and the section 
   const page = read('src/pages/TrackingCheckRun.tsx');
   assert.match(page, /<OwnerRiskSection runId=\{runId\} \/>/);
   const view = read('src/components/tracking-check/OwnerRiskSection.tsx');
-  for (const name of ['scopeLine', 'PREVIEW_NOTE', 'UNCONFIRMED_NOTE', 'ACCEPT_STATE_NOTE', 'EVENT_NOTE', 'UNDETERMINED_NOTE', 'DECISIONS_NOTE', 'RISK_DISCLAIMER']) {
+  for (const name of ['scopeLine', 'PREVIEW_NOTE', 'UNCONFIRMED_NOTE', 'ACCEPT_STATE_NOTE', 'EVENT_NOTE', 'UNDETERMINED_NOTE', 'DECISIONS_NOTE', 'OWNER_RISK_DISCLAIMER']) {
     assert.match(view, new RegExp(name), name);
   }
   assert.doesNotMatch(view, /no sensitive transfers/i);
+});
+
+test('final review: owner view says who confirmed, and uses the owner disclaimer (jurist suggestions 1 and 5)', () => {
+  const view = read('src/components/tracking-check/OwnerRiskSection.tsx');
+  assert.match(view, /\(confirmed by you\)/);
+  assert.doesNotMatch(view, /\{RISK_DISCLAIMER\}/);
 });

@@ -28,11 +28,11 @@ test('matchesPathPattern: trailing slash = prefix, * = one or more characters wi
 
 test('decisionsFor: most specific pattern first', () => {
   const d = [
-    { pattern: '/', category: 'health', status: 'rejected' },
+    { pattern: '/behandling/*', category: 'health', status: 'rejected' },
     { pattern: '/behandling/ivf', category: 'health', status: 'confirmed' },
     { pattern: '/behandling/', category: 'health', status: 'suggested' },
   ];
-  assert.deepEqual(decisionsFor('/behandling/ivf', d).map((x) => x.pattern), ['/behandling/ivf', '/behandling/', '/']);
+  assert.deepEqual(decisionsFor('/behandling/ivf', d).map((x) => x.pattern), ['/behandling/ivf', '/behandling/*', '/behandling/']);
 });
 
 test('pageSensitivity: a confirmed decision confirms the page as customer-sourced', () => {
@@ -65,4 +65,30 @@ test('pageSensitivity: the preset wins over a rejection', () => {
 test('pageSensitivity: suggested-status decisions change nothing', () => {
   const s = pageSensitivity({ path: '/om-oss' }, null, [{ pattern: '/om-oss', category: 'health', status: 'suggested' }]);
   assert.equal(s.level, 'none');
+});
+
+test('final review I-1: "/" is the home page only, never the whole site', () => {
+  assert.ok(matchesPathPattern('/', '/'));
+  assert.ok(!matchesPathPattern('/', '/ivf-behandling'));
+  const s = pageSensitivity({ path: '/ivf-behandling', title: 'IVF' }, null, [{ pattern: '/', category: 'health', status: 'rejected' }]);
+  assert.equal(s.level, 'suggested', 'rejecting the home page leaves other pages alone');
+});
+
+test('final review I-3: the most specific decision per category wins, a carve-out beats a broader confirm', () => {
+  const d = [
+    { pattern: '/clinic/', category: 'health', status: 'confirmed' },
+    { pattern: '/clinic/blog/', category: 'health', status: 'rejected' },
+  ];
+  assert.notEqual(pageSensitivity({ path: '/clinic/blog/x' }, null, d).level, 'confirmed');
+  assert.equal(pageSensitivity({ path: '/clinic/ivf' }, null, d).level, 'confirmed');
+  const narrowConfirm = [
+    { pattern: '/clinic/', category: 'health', status: 'rejected' },
+    { pattern: '/clinic/ivf', category: 'health', status: 'confirmed' },
+  ];
+  assert.equal(pageSensitivity({ path: '/clinic/ivf' }, null, narrowConfirm).level, 'confirmed');
+  const suggestedOnly = [
+    { pattern: '/clinic/', category: 'health', status: 'confirmed' },
+    { pattern: '/clinic/ivf', category: 'health', status: 'suggested' },
+  ];
+  assert.equal(pageSensitivity({ path: '/clinic/ivf' }, null, suggestedOnly).level, 'confirmed', 'a suggestion is not a decision');
 });
