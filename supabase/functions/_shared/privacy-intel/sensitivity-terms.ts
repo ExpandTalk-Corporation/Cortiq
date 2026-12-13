@@ -48,7 +48,7 @@ export const SENSITIVITY_TERMS: readonly SensitivityTerm[] = [
 ];
 
 export type SensitivityLevel = 'none' | 'suggested' | 'confirmed';
-export type MatchedIn = 'path' | 'title' | 'h1';
+export type MatchedIn = 'path' | 'title' | 'h1' | 'event';
 export interface SensitivityHit { category: Art9Category; term: string; where: MatchedIn; weak: boolean }
 /** The site's own page text. title/h1/lang are recorded by the probe from phase 2; absent = not measured. */
 export interface PageText { path: string; title?: string | null; h1?: string | null; lang?: string | null }
@@ -101,4 +101,16 @@ export function pageSensitivity(page: PageText, preset: Art9Category | null,
     return { level: 'suggested', category: strong.category, source: 'term', term: strong.term, where: strong.where, checkManually: false, hits };
   }
   return { level: 'none', category: null, source: null, term: null, where: null, checkManually: otherLang || hits.length > 0, hits };
+}
+
+/** Spec §4.2: the event-name parameter per vendor. Only parameters the sanitiser keeps (url-sanitise.js KEEP) can be
+ * read; Meta's `ev` is masked there, so it is not listed (phase 3 ruling). */
+export const EVENT_NAME_PARAM: Readonly<Record<string, string>> = { ga4: 'en' };
+
+/** The first strong term in the vendor's event name, or null. The caller stores only the category — never the name. */
+export function eventSensitivity(vendorId: string | null, params: URLSearchParams): SensitivityHit | null {
+  const param = vendorId ? EVENT_NAME_PARAM[vendorId] : undefined;
+  const value = param ? params.get(param) : null;
+  if (!value || value.startsWith('~')) return null;
+  return findSensitiveTerms(value.replace(/[_-]+/g, ' '), 'event').find((h) => !h.weak) ?? null;
 }

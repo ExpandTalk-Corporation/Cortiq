@@ -10,8 +10,10 @@ import type { ConsentState, IdentifierVerdict, ObservedRequest, PageObservation 
 import { vendorForUrl, vendorById, vendorPrivacy } from '../tracking-vendors.ts';
 import type { RecipientRole } from '../tracking-vendors.ts';
 import { cookieEntry } from '../cookie-registry.ts';
-import { pageSensitivity } from './sensitivity-terms.ts';
-import type { Art9Category, Sensitivity } from './sensitivity-terms.ts';
+import { eventSensitivity, pageSensitivity } from './sensitivity-terms.ts';
+import type { Art9Category, Sensitivity, SensitivityLevel } from './sensitivity-terms.ts';
+import { decisionsFor } from './sensitive-paths.ts';
+import type { SensitivePathDecision } from './sensitive-paths.ts';
 import { assessRisk, PUBLIC_CLASSES } from './risk.ts';
 import type { ObservationClass, RiskAssessment, RiskLevel } from './risk.ts';
 
@@ -31,7 +33,7 @@ export interface RiskPage {
   referrerPolicy?: string | null;
   states: RiskState[];
 }
-export interface RiskContext { siteHost: string; preset: Art9Category | null }
+export interface RiskContext { siteHost: string; preset: Art9Category | null; decisions?: readonly SensitivePathDecision[] }
 export interface RiskEvidence {
   host: string; endpoint: string | null; vendorId: string | null;
   /** Names of the vendor's page parameters the request carried. */
@@ -43,6 +45,8 @@ export interface RiskEvidence {
   /** Cookie or storage key name. */
   name: string | null;
   term: string | null; category: Art9Category | null;
+  /** The vendor's event name matched a strong term (the name itself is never kept). */
+  eventName: boolean;
 }
 export interface RiskObservation {
   cls: ObservationClass; path: string; state: ConsentState; role: RecipientRole | null; hasIdentifier: boolean;
@@ -93,11 +97,14 @@ export function riskPageFrom(page: PageObservation): RiskPage | null {
 interface SensitiveBest {
   role: RecipientRole | null; hasIdentifier: boolean; vendorId: string | null; endpoint: string | null;
   identifier: string | null; pageParams: Set<string>; referrer: boolean; level: RiskLevel;
+  eventName: boolean; eventCategory: Art9Category | null;
 }
 
 export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
   const base = bare(ctx.siteHost).replace(/^www\./, '');
-  const sensitivity = pageSensitivity(page, ctx.preset);
+  const decisions = ctx.decisions ?? [];
+  const sensitivity = pageSensitivity(page, ctx.preset, decisions);
+  const rejectedHere = new Set(decisionsFor(page.path, decisions).filter((d) => d.status === 'rejected').map((d) => d.category));
   const fullReferrer = FULL_URL_POLICIES.has((page.referrerPolicy ?? '').trim().toLowerCase());
   const observations: RiskObservation[] = [];
   const undetermined: PageRisk['undetermined'] = [];
@@ -108,13 +115,13 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
   const sensitiveBest = new Map<string, SensitiveBest>();
 
   const add = (cls: ObservationClass, state: ConsentState, role: RecipientRole | null, hasIdentifier: boolean,
-    ev: Partial<RiskEvidence> & { host: string }) => {
-    const evidence: RiskEvidence = { endpoint: null, vendorId: null, pageParams: [], referrer: false, identifier: null, name: null, term: null, category: null, ...ev };
+    ev: Partial<RiskEvidence> & { host: string }, level: SensitivityLevel = sensitivity.level) => {
+    const evidence: RiskEvidence = { endpoint: null, vendorId: null, pageParams: [], referrer: false, identifier: null, name: null, term: null, category: null, eventName: false, ...ev };
     const key = `${cls}|${state}|${evidence.host}|${evidence.name ?? ''}`;
     if (seen.has(key)) return;
     seen.add(key);
     observations.push({ cls, path: page.path, state, role, hasIdentifier, evidence,
-      assessment: assessRisk({ cls, sensitivity: sensitivity.level, role, hasIdentifier, consentState: state }) });
+      assessment: assessRisk({ cls, sensitivity: level, role, hasIdentifier, consentState: state }) });
   };
 
   for (const s of page.states) {
@@ -154,25 +161,32 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
           && (hasIdentifier || !!MEASUREMENT_ENDPOINTS[vendor.id]?.test(u.pathname));
         add(measured ? 'tracking_before_consent' : 'request_before_consent', s.state, role, hasIdentifier, ev);
       }
-      if (sensitivity.level !== 'none') {
+      const rawEvent = eventSensitivity(vendor?.id ?? null, u.searchParams);
+      const evHit = rawEvent && !rejectedHere.has(rawEvent.category) ? rawEvent : null;
+      const pageSensitive = sensitivity.level !== 'none';
+      if (pageSensitive || evHit) {
         const known = privacy?.pageParams?.names ?? null;
-        const leaked = known ? names.filter((n) => known.includes(n)) : [];
-        if (leaked.length || fullReferrer) {
-          const level = assessRisk({ cls: 'sensitive_transfer', sensitivity: sensitivity.level, role, hasIdentifier, consentState: s.state }).level;
+        const leaked = pageSensitive && known ? names.filter((n) => known.includes(n)) : [];
+        const pageLeak = pageSensitive && (leaked.length > 0 || fullReferrer);
+        if (pageLeak || evHit) {
+          const levelIn = pageSensitive ? sensitivity.level : 'suggested';
+          const level = assessRisk({ cls: 'sensitive_transfer', sensitivity: levelIn, role, hasIdentifier, consentState: s.state }).level;
           const key = `${s.state}|${u.hostname}`;
           const existing = sensitiveBest.get(key);
           if (!existing) {
-            sensitiveBest.set(key, { role, hasIdentifier, vendorId: vendor?.id ?? null, endpoint: u.pathname,
-              identifier, pageParams: new Set(leaked), referrer: fullReferrer, level });
+            sensitiveBest.set(key, { role, hasIdentifier, vendorId: vendor?.id ?? null, endpoint: u.pathname, identifier,
+              pageParams: new Set(leaked), referrer: pageSensitive && fullReferrer, level,
+              eventName: !!evHit, eventCategory: evHit?.category ?? null });
           } else {
             leaked.forEach((p) => existing.pageParams.add(p));
-            existing.referrer = existing.referrer || fullReferrer;
+            existing.referrer = existing.referrer || (pageSensitive && fullReferrer);
+            if (evHit && !existing.eventName) { existing.eventName = true; existing.eventCategory = evHit.category; }
             if (level > existing.level) {
               existing.role = role; existing.hasIdentifier = hasIdentifier; existing.vendorId = vendor?.id ?? null;
               existing.endpoint = u.pathname; existing.identifier = identifier; existing.level = level;
             }
           }
-        } else if (!known && !undetermined.some((x) => x.state === s.state && x.host === u.hostname)) {
+        } else if (pageSensitive && !known && !undetermined.some((x) => x.state === s.state && x.host === u.hostname)) {
           undetermined.push({ state: s.state, host: u.hostname, vendorId: vendor?.id ?? null });
         }
       }
@@ -181,9 +195,13 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
   // Flush the merged sensitive_transfer candidates (I-1): one per state+host, at its highest level.
   for (const [key, best] of sensitiveBest) {
     const [state, host] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)] as [ConsentState, string];
+    const pageSensitive = sensitivity.level !== 'none';
     add('sensitive_transfer', state, best.role, best.hasIdentifier,
       { host, endpoint: best.endpoint, vendorId: best.vendorId, identifier: best.identifier, pageParams: [...best.pageParams],
-        referrer: best.referrer, term: sensitivity.term, category: sensitivity.category });
+        referrer: best.referrer, eventName: best.eventName,
+        term: pageSensitive ? sensitivity.term : null,
+        category: pageSensitive ? sensitivity.category : best.eventCategory },
+      pageSensitive ? sensitivity.level : 'suggested');
   }
   // M-1: a host already covered by a sensitive_transfer in a state is not also listed as undetermined there.
   const finalUndetermined = undetermined.filter((u) => !sensitiveBest.has(`${u.state}|${u.host}`));
