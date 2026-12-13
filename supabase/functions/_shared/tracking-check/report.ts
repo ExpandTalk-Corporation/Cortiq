@@ -2,6 +2,7 @@
 import type { RunDiff } from './diff.ts';
 import type { ConsentCategory, ConsentState, Finding, FindingStatus, Mode, Owner, PolicyTemplate, ScriptOrigin } from './types.ts';
 import type { RiskSection } from './risk-section.ts';
+import { collapseNames } from './stored-name.ts';
 
 export interface SummaryLine { status: FindingStatus; text: string; checkKey: string }
 export interface ReportSummary {
@@ -141,7 +142,7 @@ export const STATE_LABEL: Record<ConsentState, string> = {
   none: 'Before choice', reject: 'After "Reject all"', accept: 'After "Accept all"', analytics_only: 'Statistics only', marketing_only: 'Marketing only',
 };
 export const ORIGIN_SHORT: Record<ScriptOrigin, string> = { page: 'Page source', gtm: 'GTM', cmp: 'Cookie banner', other: 'Another script' };
-export const MATRIX_NOTE = 'Each column is a separate visit in a fresh browser that accepts third-party cookies, like most visitors\' browsers. "Stores" lists cookies the tool set or wrote again in that state, so after "Accept all" a cookie set before the click and not touched again is not listed. "Keeps" lists cookies from before the choice that were still there after "Reject all". Pages are named only when the tool did not behave the same on every tested page.';
+export const MATRIX_NOTE = 'Each column is a separate visit in a fresh browser that accepts third-party cookies, like most visitors\' browsers. "Stores" lists cookies the tool set or wrote again in that state, so after "Accept all" a cookie set before the click and not touched again is not listed. "Keeps" lists cookies from before the choice that were still there after "Reject all". Pages are named only when the tool did not behave the same on every tested page. A * in a name stands for a generated id, so names that differ only in that id are listed once.';
 /** Why a manual check in a private window can miss what the report lists. */
 export const MATRIX_MANUAL_NOTE = 'Checking by hand: Chrome\'s incognito window and Safari block third-party cookies, so cookies another domain sets, such as LinkedIn\'s bcookie or YouTube\'s VISITOR_INFO1_LIVE, may not show up there. That does not mean they are not set for visitors. To see them, use a new browser profile in a normal window, or allow third-party cookies in the incognito window (the eye icon in the address bar). Cookies on the site\'s own domain, such as HubSpot\'s __hstc or Google\'s _ga, show up in both.';
 
@@ -177,7 +178,7 @@ export function consentJourney(rows: VendorRow[], findings: { checkKey: string; 
       const cell = r.states[state];
       if (!cell?.pages.length) continue;
       const key = r.findings.find((k) => findingStates(k, r.category).includes(state) && statusOf.get(k) !== 'pass') ?? null;
-      tools.push({ id: r.id, name: r.name, category: r.category, stored: cell.stored, status: key ? statusOf.get(key) ?? null : null, findingKey: key });
+      tools.push({ id: r.id, name: r.name, category: r.category, stored: collapseNames(cell.stored), status: key ? statusOf.get(key) ?? null : null, findingKey: key });
       byCategory[r.category] = (byCategory[r.category] ?? 0) + 1;
     }
     return { state, tools, byCategory };
@@ -188,11 +189,12 @@ export function consentJourney(rows: VendorRow[], findings: { checkKey: string; 
 export function cellText(cell: VendorCell | undefined, maxPages = 5): string {
   if (!cell || !cell.of) return 'Not tested';
   if (!cell.pages.length) return 'Nothing seen';
-  const kept = cell.kept ?? [];
+  const stored = collapseNames(cell.stored);
+  const kept = collapseNames(cell.kept ?? []).filter((n) => !stored.includes(n));
   const parts = [
-    cell.stored.length ? `stores ${cell.stored.join(', ')}` : '',
+    stored.length ? `stores ${stored.join(', ')}` : '',
     kept.length ? `keeps ${kept.join(', ')} from before the choice` : '',
-    cell.sends && !cell.stored.length ? 'sends requests' : '',
+    cell.sends && !stored.length ? 'sends requests' : '',
   ].filter(Boolean);
   const text = parts.length ? parts.join('; ') : 'sends requests';
   const what = text.charAt(0).toUpperCase() + text.slice(1);
