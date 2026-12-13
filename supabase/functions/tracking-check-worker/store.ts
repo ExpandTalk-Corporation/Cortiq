@@ -1,5 +1,9 @@
 // TrackingCheckStore backed by supabase-js with the service role.
 import type { TaskRow, TrackingCheckStore } from '../_shared/tracking-check/worker-core.ts';
+import { matchSite } from '../_shared/tracking-check/site-match.ts';
+import { ART9_CATEGORIES } from '../_shared/privacy-intel/sensitivity-terms.ts';
+import type { Art9Category } from '../_shared/privacy-intel/sensitivity-terms.ts';
+import type { DecisionStatus } from '../_shared/privacy-intel/sensitive-paths.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -11,12 +15,38 @@ export function createStore(db: Db): TrackingCheckStore {
     async recoverStale(seconds) { check(await db.rpc('tracking_check_recover_stale', { p_seconds: seconds })); },
     async claimTasks(kind, limit) { return (check(await db.rpc('tracking_check_claim_tasks', { p_kind: kind, p_limit: limit })) ?? []) as TaskRow[]; },
     async getRun(runId) {
-      const run = check(await db.from('tracking_check_runs').select('id, mode, baseline_url, target_url, policy, auth_ciphertext, auth_expires_at, schedule_id, trigger').eq('id', runId).single());
+      const run = check(await db.from('tracking_check_runs').select('id, mode, baseline_url, target_url, policy, auth_ciphertext, auth_expires_at, schedule_id, trigger, user_id').eq('id', runId).single());
       const expired = run.auth_expires_at && Date.parse(run.auth_expires_at) < Date.now();
       return {
         id: run.id, mode: run.mode, baseline_url: run.baseline_url, target_url: run.target_url, policy: run.policy, auth_ciphertext: expired ? null : run.auth_ciphertext,
         schedule_id: run.schedule_id ?? null, trigger: run.trigger === 'scheduled' ? 'scheduled' : 'manual',
+        user_id: run.user_id ?? null,
       };
+    },
+    async ownerRiskContext(run) {
+      if (!run.user_id) return null;
+      const sites: { id: string; domain: string; sensitive_industry: string | null }[] =
+        check(await db.from('sites').select('id, domain, sensitive_industry').eq('user_id', run.user_id)) ?? [];
+      const site = matchSite(sites, run.target_url);
+      if (!site) return null;
+      const flagged = check(await db.from('privacy_risk_test_sites').select('site_id').eq('site_id', site.id).maybeSingle());
+      if (!flagged) return null;
+      const rows: { path_pattern: string; category: string; status: string }[] =
+        check(await db.from('site_sensitive_paths').select('path_pattern, category, status').eq('site_id', site.id).limit(1000)) ?? [];
+      const isCat = (c: string | null): c is Art9Category => !!c && (ART9_CATEGORIES as readonly string[]).includes(c);
+      return {
+        siteId: site.id,
+        preset: isCat(site.sensitive_industry) ? site.sensitive_industry : null,
+        decisions: rows.filter((r) => isCat(r.category)).map((r) => ({ pattern: r.path_pattern, category: r.category as Art9Category, status: r.status as DecisionStatus })),
+      };
+    },
+    async saveOwnerRisk(runId, siteId, data) {
+      check(await db.from('tracking_check_owner_risk').upsert({ run_id: runId, site_id: siteId, version: data.version, data }, { onConflict: 'run_id' }));
+    },
+    async saveSensitiveSuggestions(siteId, rows) {
+      check(await db.from('site_sensitive_paths').upsert(
+        rows.map((r) => ({ site_id: siteId, path_pattern: r.path_pattern, category: r.category, status: 'suggested', source: 'term', matched_term: r.matched_term })),
+        { onConflict: 'site_id,path_pattern,category', ignoreDuplicates: true }));
     },
     async saveObservation(task, data) {
       check(await db.from('tracking_check_observations').upsert({ run_id: task.run_id, task_id: task.id, data }, { onConflict: 'task_id' }));

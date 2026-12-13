@@ -14,6 +14,7 @@ import { AddSiteForm } from '@/components/dashboard/AddSiteForm';
 import { DeleteSiteDialog } from '@/components/dashboard/DeleteSiteDialog';
 import { ServerSideSetup } from '@/components/dashboard/ServerSideSetup';
 import { SiteTimeZoneSetting } from '@/components/dashboard/setup/SiteTimeZoneSetting';
+import { SensitivePagesSetting } from '@/components/dashboard/setup/SensitivePagesSetting';
 import type { SitePatch } from '@/hooks/useSites';
 import type { useMeasurementHealth } from '@/hooks/useMeasurementHealth';
 import type { Site } from '@/types/dashboard';
@@ -180,6 +181,7 @@ export function SetupStatus({ site, health, onChangeInstall, onNavigate, onSites
               <div>Site ID: <code className="bg-muted px-1 rounded break-all">{site.id}</code></div>
               <div>Tracking ID: <code className="bg-muted px-1 rounded break-all">{site.tracking_id}</code></div>
               <div className="pt-3 border-t"><SiteTimeZoneSetting site={site} onSiteUpdated={onSiteUpdated} /></div>
+              <div className="pt-3 border-t empty:hidden"><SensitivePagesSetting site={site} onSiteUpdated={onSiteUpdated} /></div>
               <div className="pt-3 border-t border-destructive/20">
                 <p className="text-muted-foreground mb-2">Danger zone — permanently delete{' '}
                   <span className="font-medium text-foreground">{site.domain}</span> and all of its data.</p>

@@ -8,6 +8,10 @@ import { diffRuns, hasNewProblems, type DiffFinding } from './diff.ts';
 import { sanitiseObservation } from './sanitise-observation.ts';
 import { makeSanitiser } from './url-sanitise.js';
 import type { VendorRow } from './report.ts';
+import { ownerRiskSection } from './owner-risk.ts';
+import type { OwnerRiskSection, SensitiveSuggestion } from './owner-risk.ts';
+import type { SensitivePathDecision } from '../privacy-intel/sensitive-paths.ts';
+import type { Art9Category } from '../privacy-intel/sensitivity-terms.ts';
 import type {
   BasicAuth, BrowserObservation, ConsentState, FetchObservation, Finding, Mode, PageObservation, PolicyTemplate, SiteObservation, SiteRole,
 } from './types.ts';
@@ -21,7 +25,11 @@ export interface RunRow {
   /** Set on runs that belong to a schedule (the source run and every scheduled rerun). */
   schedule_id?: string | null;
   trigger?: 'manual' | 'scheduled';
+  /** The run's owner; links the run to a site for the owner-only risk section. */
+  user_id?: string | null;
 }
+/** Phase 3 gate: returned only for a site in privacy_risk_test_sites that the run owner owns. */
+export interface OwnerRiskContext { siteId: string; preset: Art9Category | null; decisions: SensitivePathDecision[] }
 /** The previous finished run of the same schedule, for summary.diff. */
 export interface PreviousRun { id: string; finishedAt: string | null; findings: DiffFinding[]; vendors: VendorRow[] | null }
 export interface TaskResult { task: TaskRow; data: FetchObservation | BrowserObservation | null }
@@ -42,6 +50,10 @@ export interface TrackingCheckStore {
   /** Scheduled runs only. Optional so stores without schedules keep working. */
   previousRun?(run: RunRow): Promise<PreviousRun | null>;
   recordScheduleAlert?(scheduleId: string, runId: string): Promise<void>;
+  /** Owner-only risk section (phase 3). Optional; a failure here never fails the run. */
+  ownerRiskContext?(run: RunRow): Promise<OwnerRiskContext | null>;
+  saveOwnerRisk?(runId: string, siteId: string, data: OwnerRiskSection): Promise<void>;
+  saveSensitiveSuggestions?(siteId: string, rows: SensitiveSuggestion[]): Promise<void>;
 }
 
 export interface Probes {
@@ -99,6 +111,17 @@ export async function processBatch(store: TrackingCheckStore, probes: Probes, li
       const diff = await scheduleDiff(store, run, findings, summary.vendors ?? null);
       if (diff) summary.diff = diff;
       await store.saveResults(runId, findings, summary);
+      if (store.ownerRiskContext && store.saveOwnerRisk) {
+        // Owner-only; the public report is already saved and never depends on this.
+        try {
+          const ctx = await store.ownerRiskContext(run);
+          const owner = ctx ? ownerRiskSection(target, { preset: ctx.preset, decisions: ctx.decisions }) : null;
+          if (ctx && owner) {
+            await store.saveOwnerRisk(runId, ctx.siteId, owner);
+            if (owner.suggestions.length && store.saveSensitiveSuggestions) await store.saveSensitiveSuggestions(ctx.siteId, owner.suggestions);
+          }
+        } catch (e) { console.error('tracking-check owner risk', sanitiseText(message(e))); }
+      }
       if (diff && run.schedule_id && run.trigger === 'scheduled' && hasNewProblems(diff) && store.recordScheduleAlert) {
         // The report is saved; a failed notice must not fail the run.
         try { await store.recordScheduleAlert(run.schedule_id, runId); } catch (e) { console.error('tracking-check alert', message(e)); }

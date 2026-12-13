@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assessPage, riskPageFrom, maxLevel, publicView } from '../../supabase/functions/_shared/privacy-intel/observation-classes.ts';
+import { eventSensitivity } from '../../supabase/functions/_shared/privacy-intel/sensitivity-terms.ts';
 
 const req = (url) => ({ url, type: 'xhr' });
 const META_TR = 'https://www.facebook.com/tr/?id=1&ev=PageView&dl=~&rl=~&fbp=~';
@@ -246,4 +247,50 @@ test('M-3: a GA4 hit through server-side tagging on the own domain is GA4 tracki
 test('rules version is bumped for the M-2/M-3 rule changes', () => {
   const r = assessPage(page('/', [state('none', [META_TR])]), clinic);
   assert.equal(r.observations[0].assessment.version, '2026.12.12-2');
+});
+
+// Phase 3: GA4 event-name flag (spec §4.2).
+const GA4_EVENT = (en) => `https://region1.google-analytics.com/g/collect?v=2&tid=G-ABC1234&cid=~&en=${en}&dl=~`;
+const pageWith = (path, url, state = 'accept') => ({ path, states: [{ state, requests: [{ url }], cookies: [] }] });
+const plain = { siteHost: 'www.shop.example', preset: null };
+
+test('eventSensitivity: GA4 en with a strong term → hit with where=event; weak or unknown vendor → null', () => {
+  const hit = eventSensitivity('ga4', new URLSearchParams('en=ivf_booking'));
+  assert.equal(hit.category, 'health');
+  assert.equal(hit.where, 'event');
+  assert.equal(eventSensitivity('ga4', new URLSearchParams('en=health_quiz')), null, 'weak term only');
+  assert.equal(eventSensitivity('ga4', new URLSearchParams('en=~')), null, 'masked value');
+  assert.equal(eventSensitivity('meta', new URLSearchParams('ev=ivf_booking')), null, 'Meta ev not checked in phase 3');
+  assert.equal(eventSensitivity(null, new URLSearchParams('en=ivf')), null);
+});
+
+test('assessPage: a sensitive GA4 event on a plain page → sensitive_transfer, eventName true, no term, never the value', () => {
+  const r = assessPage(pageWith('/checkout', GA4_EVENT('ivf_booking')), plain);
+  const st = r.observations.find((o) => o.cls === 'sensitive_transfer');
+  assert.ok(st, 'event hit creates a sensitive_transfer');
+  assert.equal(st.evidence.eventName, true);
+  assert.equal(st.evidence.category, 'health');
+  assert.equal(st.evidence.term, null);
+  assert.equal(st.assessment.confirmed, false);
+  assert.ok(!JSON.stringify(r).includes('ivf_booking'), 'the event name never reaches the result');
+});
+
+test('assessPage: event hit + rejected category for the path → no sensitive_transfer', () => {
+  const r = assessPage(pageWith('/checkout', GA4_EVENT('ivf_booking')),
+    { ...plain, decisions: [{ pattern: '/checkout', category: 'health', status: 'rejected' }] });
+  assert.ok(!r.observations.some((o) => o.cls === 'sensitive_transfer'));
+});
+
+test('assessPage: event hit on a confirmed page → one merged row, confirmed, eventName true', () => {
+  const r = assessPage(pageWith('/ivf', GA4_EVENT('ivf_booking')), { ...plain, preset: 'health' });
+  const rows = r.observations.filter((o) => o.cls === 'sensitive_transfer');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].assessment.confirmed, true);
+  assert.equal(rows[0].evidence.eventName, true);
+});
+
+test('publicView never carries eventName or sensitive_transfer', () => {
+  const r = assessPage(pageWith('/checkout', GA4_EVENT('ivf_booking'), 'none'), plain);
+  const pub = publicView(r);
+  assert.ok(pub.every((o) => o.cls !== 'sensitive_transfer' && !('eventName' in o)));
 });
