@@ -361,7 +361,7 @@ Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-desi
 ## Context privacy risk (added 2026-12-12)
 
 Spec: `docs/superpowers/specs/2026-12-12-context-privacy-risk-design.md`. Phase 2 (probe fields + public report
-section) built; logged-in view is phase 3.
+section) and phase 3 (logged-in view, gated to test sites) built.
 
 - Two axes: observation class (`preexisting_cookie` 1, `unknown_identifier` 2, `request_before_consent` 3,
   `tracking_before_consent` 4, `sensitive_transfer`) × context (page sensitivity, `VendorPrivacy.recipientRole`,
@@ -379,8 +379,18 @@ section) built; logged-in view is phase 3.
   Sensitivity, level 5, terms and categories never reach it (`tracking-check-risk-section.test.mjs`).
 - Partial consent states count the category not accepted as "without consent"; a first-party `/g/collect?tid=G-…`
   is GA4 (server-side tagging).
-- Copy: "CortIQ's technical risk assessment" + `RISK_DISCLAIMER`; never a legal verdict. Logged-in level 5 (phase 3)
-  needs the jurist review + lawyer L14/L15/L16 first.
+- Copy: "CortIQ's technical risk assessment" + `RISK_DISCLAIMER`; never a legal verdict.
+- Phase 3 (logged-in): `sites.sensitive_industry` (preset), `site_sensitive_paths` (customer decisions + CortIQ term
+  suggestions; customers insert only confirmed/rejected, the trigger stamps `decided_by`/`decided_at`; a rejected row is
+  never re-suggested), `tracking_check_owner_risk` (one row per run, owner-only, never in `summary`). The worker links a
+  run to a site by `user_id` + host (`site-match.ts`, exactly one match). Owner UI: Setup → Sensitive pages and the
+  section under the report on the signed-in run page; never in the shared report (`owner-risk-boundaries.test.mjs`).
+- **Gate until lawyer L14/L15/L16:** all of it only for sites in `privacy_risk_test_sites` (admin, via SQL:
+  `insert into privacy_risk_test_sites (site_id) values ('<uuid>')`); `privacy_risk_enabled()` guards RLS and the UI.
+- Event names: GA4 `en` only (`EVENT_NAME_PARAM`); Meta `ev` is masked by the sanitiser and not checked (needs a term
+  matcher in the probe). Only `eventName: true` + category is stored, never the name.
+- Copy in `privacy-intel/owner-copy.ts`; required scope line "N pages tested. Sensitive pages not tested are not
+  included."; never "no sensitive transfers".
 
 ---
 

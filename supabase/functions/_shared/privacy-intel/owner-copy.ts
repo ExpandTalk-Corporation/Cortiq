@@ -7,9 +7,9 @@ export const OWNER_RISK_HEADING = "CortIQ's technical risk assessment — pages 
 export const scopeLine = (n: number): string =>
   `${n} ${n === 1 ? 'page' : 'pages'} tested. Sensitive pages not tested are not included.`;
 export const PREVIEW_NOTE = "Preview: this section is shown only on sites in CortIQ's test programme while its wording is under legal review.";
-export const UNCONFIRMED_NOTE = 'CortIQ suggested that this page may concern special categories of data (art. 9) because a term in its address, title or heading matched CortIQ\'s list. Confirm or reject it under Setup → Sensitive pages. Until then the level is unconfirmed.';
-export const ACCEPT_STATE_NOTE = 'Seen after the test browser accepted all categories. CortIQ does not lower this level after a banner choice: a banner choice may not be the explicit consent that art. 9(2)(a) asks for. This point is with a lawyer for review.';
-export const EVENT_NOTE = "The event name matched a sensitive term in CortIQ's list. The name itself is not stored.";
+export const UNCONFIRMED_NOTE = "Unconfirmed. CortIQ's only basis is that a word in the page address, title, heading or an event name matched CortIQ's art. 9 term list. A word match does not show what the page or event is about. The level is shown as if the match were right. If the page is listed under Setup → Sensitive pages, confirm or reject it there.";
+export const ACCEPT_STATE_NOTE = 'Seen after the test browser accepted all categories in the banner. CortIQ does not lower this level after acceptance: the test cannot tell whether that choice meets the requirements for explicit consent in GDPR art. 9(2)(a), or whether the site relies on another exception in art. 9(2).';
+export const EVENT_NOTE = "An event name in this request contained a word from CortIQ's art. 9 term list. CortIQ does not store the event name.";
 export const UNDETERMINED_NOTE = 'CortIQ cannot determine whether the page address is sent to these recipients.';
 export const DECISIONS_NOTE = 'Your decisions are applied to this report now. Pages you confirm after this run are assessed in full from the next run.';
 export const PRESET_NOTE = 'An industry preset treats every page of the site as concerning that category. Path decisions below do not override it.';
@@ -20,7 +20,7 @@ export const ART9_LABEL: Record<Art9Category, string> = {
   religious_beliefs: 'Religious or philosophical beliefs',
   trade_union: 'Trade union membership',
   genetic_data: 'Genetic data',
-  biometric_data: 'Biometric data',
-  health: 'Health',
-  sex_life_orientation: 'Sex life or sexual orientation',
+  biometric_data: 'Biometric data for uniquely identifying a person',
+  health: 'Data concerning health',
+  sex_life_orientation: 'Data concerning sex life or sexual orientation',
 };
