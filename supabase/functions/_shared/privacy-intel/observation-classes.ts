@@ -1,12 +1,13 @@
 // supabase/functions/_shared/privacy-intel/observation-classes.ts
 // Spec 2026-12-12 §2.1, §4.2: one Tracking Check page, per consent state, → classed observations with evidence and
 // CortIQ's technical risk level. Evidence holds host, sanitised endpoint path, parameter names, cookie/storage names,
-// matched term and category — never a cookie, storage or query value (PI spec §11.3). Inputs the probe does not
-// record yet (title, h1, lang, referrer policy, cookies present before the visit, identifier verdicts) are optional:
-// absent = not measured, and the class they feed is not derived. First party = the site host without "www." and its
-// subdomains (no public-suffix list; a site on a sibling subdomain is treated as third party). Erasable TS only.
+// matched term and category — never a cookie, storage or query value (PI spec §11.3). Inputs the probe may lack
+// (title, h1, lang, referrer policy and identifier verdicts in older runs; cookies present before the visit until
+// PI PR 4) are optional: absent = not measured, and the class they feed is not derived. First party = the site host
+// without "www." and its subdomains (no public-suffix list; a site on a sibling subdomain is treated as third
+// party). Erasable TS only.
 import type { ConsentState, IdentifierVerdict, ObservedRequest, PageObservation } from '../tracking-check/types.ts';
-import { vendorForUrl, vendorPrivacy } from '../tracking-vendors.ts';
+import { vendorForUrl, vendorById, vendorPrivacy } from '../tracking-vendors.ts';
 import type { RecipientRole } from '../tracking-vendors.ts';
 import { cookieEntry } from '../cookie-registry.ts';
 import { pageSensitivity } from './sensitivity-terms.ts';
@@ -63,6 +64,10 @@ const FULL_URL_POLICIES = new Set(['unsafe-url', 'no-referrer-when-downgrade']);
 const IDENTIFIER_PARAMS = new Set(['cid', 'uid', 'user_id', 'fbp', '_fbp', 'fbc', '_fbc', 'ttp', '_ttp']);
 /** Known measurement endpoints (spec §2.1): a hit here is tracking even without an identifier parameter. */
 const MEASUREMENT_ENDPOINTS: Record<string, RegExp> = { ga4: /\/(g|j)\/collect$/, meta: /^\/tr\/?$/, 'tiktok-pixel': /^\/api\/v2\/pixel/ };
+/** M-2: in a partial consent state, the category the visitor did not accept. */
+const NOT_GRANTED: Partial<Record<ConsentState, 'analytics' | 'marketing'>> = { analytics_only: 'marketing', marketing_only: 'analytics' };
+/** M-3: a GA4 hit through server-side tagging on the site's own domain (same test as the probe's ga4Hit). */
+const isSstGa4Hit = (u: URL) => u.pathname === '/g/collect' && /^(G|GT)-/i.test(u.searchParams.get('tid') ?? '');
 
 const bare = (host: string) => host.toLowerCase().replace(/^\./, '');
 const firstParty = (host: string, base: string) => { const h = bare(host); return h === base || h.endsWith('.' + base); };
@@ -71,13 +76,15 @@ function httpUrl(raw: string): URL | null {
   try { const u = new URL(raw); return u.protocol === 'https:' || u.protocol === 'http:' ? u : null; } catch { return null; }
 }
 
-/** Phase 2 entry point: a probe page → risk input. Failed and challenged states are left out. */
+/** A probe page → risk input. Failed and challenged states are left out; absent probe fields stay absent. */
 export function riskPageFrom(page: PageObservation): RiskPage | null {
   if (!page.browser) return null;
+  const m = page.browser.pageMeta;
   return {
     path: page.path,
+    ...(m ? { title: m.title, h1: m.h1, lang: m.lang, referrerPolicy: m.referrerPolicy } : {}),
     states: page.browser.states.filter((s) => !s.error && !s.challenge)
-      .map((s) => ({ state: s.state, requests: s.requests, cookies: s.cookies })),
+      .map((s) => ({ state: s.state, requests: s.requests, cookies: s.cookies, ...(s.identifiers ? { identifiers: s.identifiers } : {}) })),
   };
 }
 
@@ -125,8 +132,10 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
     }
     for (const r of s.requests) {
       const u = httpUrl(r.url);
-      if (!u || firstParty(u.hostname, base)) continue;
-      const vendor = vendorForUrl(r.url);
+      if (!u) continue;
+      const sst = firstParty(u.hostname, base) && isSstGa4Hit(u);
+      if (firstParty(u.hostname, base) && !sst) continue;
+      const vendor = sst ? vendorById('ga4') : vendorForUrl(r.url);
       const privacy = vendor ? vendorPrivacy(vendor.id) : null;
       const role = privacy?.recipientRole?.value ?? null;
       const names = [...new Set(u.searchParams.keys())];
@@ -136,7 +145,9 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
       const hasIdentifier = identifier !== null;
       const ev = { host: u.hostname, endpoint: u.pathname, vendorId: vendor?.id ?? null, identifier };
 
-      if (BEFORE_CONSENT.includes(s.state) && vendor?.kind !== 'cmp') {
+      const notGranted = NOT_GRANTED[s.state];
+      const withoutConsent = BEFORE_CONSENT.includes(s.state) || (!!notGranted && vendor?.category === notGranted);
+      if (withoutConsent && vendor?.kind !== 'cmp') {
         const measured = !!vendor && (vendor.category === 'analytics' || vendor.category === 'marketing')
           && (hasIdentifier || !!MEASUREMENT_ENDPOINTS[vendor.id]?.test(u.pathname));
         add(measured ? 'tracking_before_consent' : 'request_before_consent', s.state, role, hasIdentifier, ev);

@@ -9,7 +9,7 @@ import type { ConsentState } from '../tracking-check/types.ts';
 import type { RecipientRole } from '../tracking-vendors.ts';
 import type { SensitivityLevel } from './sensitivity-terms.ts';
 
-export const RISK_RULES_VERSION = '2026.12.12-1';
+export const RISK_RULES_VERSION = '2026.12.12-2';
 export const OBSERVATION_CLASSES = [
   'preexisting_cookie', 'unknown_identifier', 'request_before_consent', 'tracking_before_consent', 'sensitive_transfer',
 ] as const;
@@ -46,9 +46,18 @@ export const levelText = (a: RiskAssessment): string =>
 export const CLASS_TEXT: Record<ObservationClass, string> = {
   preexisting_cookie: 'A cookie from another domain was already in the browser before this visit set anything. Listed for information.',
   unknown_identifier: 'A long-lived key whose value looks like an identifier was stored, and CortIQ does not recognise it. Check what it is used for.',
-  request_before_consent: "The page contacted another company's server before the visitor agreed (no choice made yet, or after refusing). Check what the request is for and on what basis it is sent.",
-  tracking_before_consent: 'A statistics or marketing tool was contacted before the visitor agreed (no choice made yet, or after refusing), with an identifier or at its measurement endpoint.',
+  request_before_consent: "The page contacted another company's server before the visitor agreed (no choice made yet, after refusing, or for a category the visitor did not accept). Check what the request is for and on what basis it is sent.",
+  tracking_before_consent: 'A statistics or marketing tool was contacted before the visitor agreed (no choice made yet, after refusing, or for a category the visitor did not accept), with an identifier or at its measurement endpoint.',
   sensitive_transfer: 'The address or title of a page that may concern a special category of personal data was sent to another company. Together with other data, a visit to such a page can reveal something about the visitor.',
+};
+
+/** Short row titles for reports. */
+export const CLASS_TITLE: Record<ObservationClass, string> = {
+  preexisting_cookie: 'Cookie from another domain before the visit',
+  unknown_identifier: 'Unknown long-lived identifier',
+  request_before_consent: 'Request without consent',
+  tracking_before_consent: 'Tracking without consent',
+  sensitive_transfer: 'Page address sent from a possibly sensitive page',
 };
 
 /** Spec §5: the public Tracking Check shows these classes only; sensitivity and level 5 are for the site owner. */

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  assessRisk, OBSERVATION_CLASSES, RISK_RULES_VERSION, LEVEL_LABEL, levelText, CLASS_TEXT, RISK_HEADING, PUBLIC_CLASSES,
+  assessRisk, OBSERVATION_CLASSES, RISK_RULES_VERSION, LEVEL_LABEL, levelText, CLASS_TEXT, CLASS_TITLE, RISK_HEADING, PUBLIC_CLASSES,
 } from '../../supabase/functions/_shared/privacy-intel/risk.ts';
 
 const SENS = ['none', 'suggested', 'confirmed'];
@@ -84,4 +84,12 @@ test('I-2: before-consent copy is true in both the no-choice and refused states 
 
 test('public classes are levels 1–4 only', () => {
   assert.deepEqual([...PUBLIC_CLASSES].sort(), Object.keys(BASE).sort());
+});
+
+test('every class has a title and a text; before-consent texts cover a category not accepted (M-2)', () => {
+  for (const c of OBSERVATION_CLASSES) {
+    assert.ok(CLASS_TITLE[c] && CLASS_TEXT[c], c);
+  }
+  assert.match(CLASS_TEXT.request_before_consent, /category the visitor did not accept/);
+  assert.match(CLASS_TEXT.tracking_before_consent, /category the visitor did not accept/);
 });

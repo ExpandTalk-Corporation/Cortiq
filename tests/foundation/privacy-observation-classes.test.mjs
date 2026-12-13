@@ -195,3 +195,46 @@ test('riskPageFrom: no browser result or failed states give nothing', () => {
   assert.deepEqual(p.states.map((s) => s.state), ['none']);
   assert.deepEqual(assessPage({ path: '/', states: [] }, clinic).observations, []);
 });
+
+// ── phase 2: probe fields, partial consent states (M-2), server-side GA4 (M-3) ────────────
+
+test('riskPageFrom passes page meta and identifier verdicts from the probe', () => {
+  const ids = [{ name: 'xid', domain: null, kind: 'local_storage', longLived: true, highEntropy: true }];
+  const p = riskPageFrom({ path: '/ivf/', legacy: false, fetch: null, failed: null, browser: {
+    url: 'https://www.clinic.example/ivf/', cmp: null, forms: [],
+    pageMeta: { title: 'IVF', h1: 'Fertility', lang: 'sv', referrerPolicy: 'unsafe-url' },
+    states: [{ state: 'none', requests: [], cookies: [], identifiers: ids, error: null, challenge: false }] } });
+  assert.deepEqual([p.title, p.h1, p.lang, p.referrerPolicy], ['IVF', 'Fertility', 'sv', 'unsafe-url']);
+  assert.deepEqual(p.states[0].identifiers, ids);
+  const old = riskPageFrom({ path: '/', legacy: false, fetch: null, failed: null, browser: { url: 'https://www.clinic.example/', cmp: null, forms: [],
+    states: [{ state: 'none', requests: [], cookies: [], error: null, challenge: false }] } });
+  assert.equal('title' in old, false, 'absent = not measured');
+  assert.equal('identifiers' in old.states[0], false);
+});
+
+test('M-2: in "Statistics only" a marketing tool is tracking without consent; analytics and unknown vendors are not', () => {
+  const r = assessPage(page('/', [state('analytics_only', [META_TR, GA4_HIT, UNKNOWN])]), clinic);
+  assert.deepEqual(r.observations.map((o) => [o.cls, o.evidence.host, o.state]),
+    [['tracking_before_consent', 'www.facebook.com', 'analytics_only']]);
+  assert.equal(r.observations[0].assessment.level, 4);
+});
+
+test('M-2: in "Marketing only" an analytics tool is tracking without consent', () => {
+  const r = assessPage(page('/', [state('marketing_only', [META_TR, GA4_HIT])]), clinic);
+  assert.deepEqual(r.observations.map((o) => [o.cls, o.evidence.host]),
+    [['tracking_before_consent', 'region1.google-analytics.com']]);
+});
+
+test('M-3: a GA4 hit through server-side tagging on the own domain is GA4 tracking before consent', () => {
+  const r = assessPage(page('/', [state('none', [
+    'https://sgtm.clinic.example/g/collect?v=2&tid=G-TEST123456&cid=~',
+    'https://www.clinic.example/g/collect?v=2&cid=~',
+    'https://clinic.example/collect?tid=G-TEST123456'])]), clinic);
+  assert.deepEqual(r.observations.map((o) => [o.cls, o.evidence.host, o.evidence.vendorId, o.evidence.identifier]),
+    [['tracking_before_consent', 'sgtm.clinic.example', 'ga4', 'param:cid']]);
+});
+
+test('rules version is bumped for the M-2/M-3 rule changes', () => {
+  const r = assessPage(page('/', [state('none', [META_TR])]), clinic);
+  assert.equal(r.observations[0].assessment.version, '2026.12.12-2');
+});
