@@ -1,0 +1,73 @@
+// Spec 2026-12-12 §5, §7: the public Tracking Check risk section shows levels 1–4 only — never sensitivity, level 5,
+// a matched term or a category. Fixtures are invented (new.example), never a customer site.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { riskSection, RISK_SECTION_MAX } from '../../supabase/functions/_shared/tracking-check/risk-section.ts';
+import { assessPage, riskPageFrom } from '../../supabase/functions/_shared/privacy-intel/observation-classes.ts';
+import { PUBLIC_CLASSES, RISK_HEADING, RISK_RULES_VERSION } from '../../supabase/functions/_shared/privacy-intel/risk.ts';
+import { page, req, site, st } from './tracking-check-fixtures.mjs';
+
+const META_TR = 'https://www.facebook.com/tr/?id=1&ev=PageView&dl=~&rl=~&fbp=~';
+const CORTIQ = 'https://abc.supabase.co/functions/v1/track-event?dl=~';
+const withMeta = (p, pageMeta) => ({ ...p, browser: { ...p.browser, pageMeta } });
+
+// The clinic case of spec §7 on a synthetic probe observation (the CI browser harness comes with PI PR 4).
+const clinicPage = () => withMeta(page('/fertilitet/ivf/', { states: [
+  st('none', { requests: [req(META_TR, 'image')] }),
+  st('reject', { requests: [req(CORTIQ, 'xhr')] }),
+  st('accept', { requests: [req(META_TR, 'image')] }),
+] }), { title: 'IVF treatment', h1: 'Fertility clinic', lang: 'sv', referrerPolicy: null });
+
+test('clinic case: logged-in view has level 5 (unconfirmed); public section has no level 5, term or category', () => {
+  const full = assessPage(riskPageFrom(clinicPage()), { siteHost: 'new.example', preset: null });
+  const s5 = full.observations.find((o) => o.cls === 'sensitive_transfer' && o.state === 'none');
+  assert.equal(s5.assessment.level, 5);
+  assert.equal(s5.assessment.confirmed, false);
+
+  const section = riskSection(site('target', [clinicPage()]));
+  const json = JSON.stringify(section);
+  assert.ok(section.observations.length > 0);
+  assert.ok(section.observations.every((o) => o.level <= 4 && PUBLIC_CLASSES.includes(o.cls)));
+  assert.doesNotMatch(json, /"(term|category|sensitivity|confirmed|pageParams|referrer|undetermined)"/);
+  assert.doesNotMatch(json, /sensitive_transfer|health|Very high/);
+});
+
+test('section: heading, version, pages tested, sorted by level then path', () => {
+  const shop = page('/shop/', { states: [st('none', { requests: [req('https://cdn.unknown-widget.example/w.js')] }), st('reject'), st('accept')] });
+  const section = riskSection(site('target', [shop, clinicPage(), page('/old/', { legacy: true })]));
+  assert.equal(section.heading, RISK_HEADING);
+  assert.equal(section.version, RISK_RULES_VERSION);
+  assert.equal(section.pagesTested, 2);
+  assert.equal(section.truncated, false);
+  // The clinic's "reject" CortIQ request (processor, no identifier) is a plain request before consent.
+  assert.deepEqual(section.observations.map((o) => [o.level, o.path, o.cls, o.state]), [
+    [4, '/fertilitet/ivf/', 'tracking_before_consent', 'none'],
+    [3, '/fertilitet/ivf/', 'request_before_consent', 'reject'],
+    [3, '/shop/', 'request_before_consent', 'none'],
+  ]);
+});
+
+test('a page with an errored state still counts with its usable states; failed and browser-less pages do not', () => {
+  const partly = page('/a/', { states: [st('none', { requests: [req(META_TR, 'image')] }), st('reject', { error: 'timeout' }), st('accept')] });
+  const section = riskSection(site('target', [partly, page('/b/', { failed: 'timeout' }), page('/c/', { states: null })]));
+  assert.equal(section.pagesTested, 1);
+  assert.deepEqual(section.observations.map((o) => o.state), ['none']);
+});
+
+test('no browser result at all gives no section (older runs, fetch-only)', () => {
+  assert.equal(riskSection(site('target', [page('/', { states: null })])), null);
+  assert.equal(riskSection(site('target', [])), null);
+});
+
+test('a site with browser pages but nothing observed gives an empty list, not null', () => {
+  const section = riskSection(site('target', [page('/')]));
+  assert.deepEqual([section.pagesTested, section.observations], [1, []]);
+});
+
+test('observations are capped and the cap is reported', () => {
+  const many = Array.from({ length: RISK_SECTION_MAX + 5 }, (_, i) =>
+    page(`/p${i}/`, { states: [st('none', { requests: [req(`https://t${i}.tracker.example/x.js`)] }), st('reject'), st('accept')] }));
+  const section = riskSection(site('target', many));
+  assert.equal(section.observations.length, RISK_SECTION_MAX);
+  assert.equal(section.truncated, true);
+});

@@ -189,3 +189,17 @@ test('a failing previous-run lookup or notice does not fail the run', async () =
   assert.equal(notice.run.status, 'done');
   assert.ok(notice.results.summary.diff);
 });
+
+test('the finished summary carries the public risk section (levels 1–4)', async () => {
+  const probes = {
+    fetchProbe: async () => fetchOk('/'),
+    browserProbe: async (url) => ({ url, cmp: 'cookieyes', forms: [], pageMeta: { title: 'Home', h1: null, lang: 'en', referrerPolicy: null },
+      states: [st('none', { requests: [req('https://www.facebook.com/tr/?id=1&ev=PageView&fbp=~', 'image')] }), st('reject'), st('accept')] }),
+    openAuth: async () => null,
+  };
+  const store = fakeStore(policyRun({ id: 'r9' }), [{ site_role: 'target', path: '/', kind: 'fetch' }, { site_role: 'target', path: '/', kind: 'browser' }]);
+  await drain(store, probes);
+  const risk = store.results.summary.risk;
+  assert.equal(risk.pagesTested, 1);
+  assert.deepEqual(risk.observations.map((o) => [o.cls, o.level, o.host]), [['tracking_before_consent', 4, 'www.facebook.com']]);
+});
