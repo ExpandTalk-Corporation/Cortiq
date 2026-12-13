@@ -125,6 +125,11 @@ A vendor without `pageParams` gives "cannot determine whether the page address i
 names are checked only for vendors that send them in a known parameter (`ev`, `en`), and the name itself is never
 stored — only whether it matched a strong term.
 
+*Note (2026-12-12, phase 2):* `pageParams` match query parameter names only. A vendor that sends the page
+address in a POST body (TikTok `/api/v2/pixel`) is still "cannot determine" until request bodies are inspected
+by name. The probe records the effective referrer policy (last valid header token, overridden by
+`<meta name="referrer">`; legacy meta keywords mapped). Per-element `referrerpolicy` attributes are not read.
+
 ## 5. Where it is shown
 
 | Surface | Levels 1–4 | Sensitivity axis, level 5, suggestions |
@@ -178,12 +183,22 @@ yields level 3.
    - **L14** May an *unconfirmed* suggestion be shown to the customer at "very high", and how must it be worded?
    - **L15** How should the customer be told that art. 6 consent is not art. 9(2)(a) explicit consent when level 5 is
      shown after accept?
+   - **L16** Does a network request without storage/access on the device need consent (LEK 9:28 vs GDPR art. 6), and
+     the reputational risk of publishing the assessment about any third-party site on foreign markets (shared report
+     links; marketing the tool for competitor analysis needs a lawyer first).
+
+Public copy (levels 1–4): jurist agent 2026-12-13 — `reviewed_agent`, changes required and applied: consent-class
+titles say "no matching consent in the test", class texts name the test browser and CortIQ's categories, level 4
+"High – check first" without red, own section footer (`RISK_DISCLAIMER`), pages-tested scope and empty-result
+lines, partial-state labels.
 
 ## 9. Delivery order
 
 1. Pure code: `sensitivity-terms.ts`, `observation-classes.ts`, `risk.ts`, vendor fields `recipientRole` and
    `pageParams` (with sources), tests. No SQL. — **built 2026-12-12** (branch feat/context-privacy-risk-phase1).
-2. Probe: `title`, `h1`, referrer policy; public Tracking Check report section for levels 1–4.
+2. Probe: `title`, `h1`, referrer policy; public Tracking Check report section for levels 1–4. — **built 2026-12-13**
+   (branch feat/context-privacy-risk-phase2). Preexisting cookies wait for PI PR 4's return visit state; the
+   event-name flag moves to step 3.
 3. Logged-in: migration (`site_sensitive_paths`, `sites.sensitive_industry`), worker writes suggestions, UI list,
    Setup preset. Jurist-agent review before merge.
 4. Store assessments as facts in `privacy_facts` once PI PR 3 lands (subject_kind `request`, attribute `risk_level`).

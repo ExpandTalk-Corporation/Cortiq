@@ -3,6 +3,7 @@ import { assess } from './assess/index.ts';
 import { summarize, type ReportSummary } from './report.ts';
 import { vendorMatrix } from './vendor-matrix.ts';
 import { scriptInventory } from './assess/scripts.ts';
+import { riskSection } from './risk-section.ts';
 import { diffRuns, hasNewProblems, type DiffFinding } from './diff.ts';
 import { sanitiseObservation } from './sanitise-observation.ts';
 import { makeSanitiser } from './url-sanitise.js';
@@ -93,6 +94,8 @@ export async function processBatch(store: TrackingCheckStore, probes: Probes, li
       const summary: ReportSummary = { ...summarize(findings, run.mode, run.policy), vendors: vendorMatrix(target, findings) };
       const scripts = scriptInventory(target);
       if (scripts) summary.scripts = scripts;
+      const risk = riskSection(target);
+      if (risk) summary.risk = risk;
       const diff = await scheduleDiff(store, run, findings, summary.vendors ?? null);
       if (diff) summary.diff = diff;
       await store.saveResults(runId, findings, summary);

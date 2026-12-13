@@ -1,6 +1,7 @@
 // Turns findings into the report headline, summary lines and tracker-compatible CSV.
 import type { RunDiff } from './diff.ts';
 import type { ConsentCategory, ConsentState, Finding, FindingStatus, Mode, Owner, PolicyTemplate, ScriptOrigin } from './types.ts';
+import type { RiskSection } from './risk-section.ts';
 
 export interface SummaryLine { status: FindingStatus; text: string; checkKey: string }
 export interface ReportSummary {
@@ -11,6 +12,8 @@ export interface ReportSummary {
   vendors?: VendorRow[];
   /** External scripts with integrity and measured hash (runs since the script inventory was added). */
   scripts?: ScriptRow[];
+  /** Public risk assessment, levels 1–4 (spec 2026-12-12 §5). Absent in runs from before it. */
+  risk?: RiskSection;
   /** Runs of a schedule: changes since the previous finished run of the same schedule. */
   diff?: RunDiff;
 }

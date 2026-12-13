@@ -84,3 +84,65 @@ test('assessment verdicts are the same on raw and sanitised observations', () =>
   const key = (fs) => fs.map((f) => `${f.checkKey}:${f.status}`).sort();
   assert.deepEqual(key(assess({ mode: 'policy', target: clean, baseline: null, policy: null })), key(assess({ mode: 'policy', target: raw, baseline: null, policy: null })));
 });
+
+// Spec 2026-12-12 §4.1: the page's own title and h1, max 200 characters, sanitised like excerpts.
+test('page meta: emails, phone numbers and long IDs masked; capped at 200; invalid lang and policy dropped', () => {
+  const { sanitisePageMeta } = makeSanitiser();
+  const m = sanitisePageMeta({
+    title: 'Book IVF – call +46 70 123 45 67 or anna@example.se',
+    h1: `Order ${'a1'.repeat(15)} ${'x'.repeat(300)}`,
+    lang: ' sv-SE ', referrerPolicy: 'unsafe-url',
+  });
+  assert.equal(m.title, 'Book IVF – call ~ or ~email');
+  assert.ok(m.h1.startsWith('Order ~ x'));
+  assert.equal(m.h1.length, 200);
+  assert.equal(m.lang, 'sv-se');
+  assert.equal(m.referrerPolicy, 'unsafe-url');
+  assert.deepEqual(sanitisePageMeta({ title: '   ', h1: 42, lang: 'not a lang!', referrerPolicy: 'always' }),
+    { title: null, h1: null, lang: null, referrerPolicy: null });
+  assert.equal(sanitisePageMeta(null), null);
+  assert.equal(sanitisePageMeta('x'), null);
+});
+
+test('page meta: a personal identity number and a JWT in a title are masked', () => {
+  const { sanitisePageText } = makeSanitiser();
+  assert.equal(sanitisePageText('Patient 19800101-1234 results'), 'Patient ~ results');
+  assert.doesNotMatch(sanitisePageText('Token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc'), /eyJ/);
+  assert.equal(sanitisePageText('Fertility treatment'), 'Fertility treatment');
+});
+
+test('stored browser observation: page meta sanitised on both sides, in parity', () => {
+  const obs = () => ({ ...browserObs(), pageMeta: { title: 'Mail anna@example.se', h1: 'Call 070-123 45 67', lang: 'en', referrerPolicy: 'no-referrer-when-downgrade' } });
+  const server = sanitiseObservation(obs());
+  assert.doesNotMatch(JSON.stringify(server), LEAK);
+  assert.equal(server.pageMeta.h1, 'Call ~');
+  assert.deepEqual(sanitiseProbeOutput(obs(), makeSanitiser()), server);
+});
+
+test('identifier verdicts pass through both sanitisers unchanged (names and booleans only)', () => {
+  const ids = [{ name: 'xid', domain: null, kind: 'local_storage', longLived: true, highEntropy: true }];
+  const obs = () => ({ ...browserObs(), states: browserObs().states.map((s) => ({ ...s, identifiers: ids })) });
+  assert.deepEqual(sanitiseObservation(obs()).states[0].identifiers, ids);
+  assert.deepEqual(sanitiseProbeOutput(obs(), makeSanitiser()), sanitiseObservation(obs()));
+});
+
+// I-2: a storage-key/cookie name is published verbatim in the public risk section (RiskSectionView), so it must be
+// masked exactly like page text — not passed through — and both sanitisers must agree.
+test('I-2: an identifier name carrying an email or a long token is masked, identically on both sides, and capped at 100', () => {
+  const longHex = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'; // 40 hex chars
+  const ids = [
+    { name: `user_anna@example.se_${longHex}`, domain: null, kind: 'local_storage', longLived: true, highEntropy: true },
+    { name: 'x'.repeat(300), domain: null, kind: 'cookie', longLived: true, highEntropy: true },
+  ];
+  const obs = () => ({ ...browserObs(), states: browserObs().states.map((s) => ({ ...s, identifiers: ids })) });
+  const server = sanitiseObservation(obs()).states[0].identifiers;
+  const probe = sanitiseProbeOutput(obs(), makeSanitiser()).states[0].identifiers;
+  assert.deepEqual(probe, server);
+  assert.doesNotMatch(server[0].name, /anna@example\.se|a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2/);
+  assert.equal(server[1].name.length, 100);
+});
+
+test('an observation without pageMeta gets none added (older probe sources)', () => {
+  assert.equal('pageMeta' in sanitiseObservation(browserObs()), false);
+  assert.equal('pageMeta' in sanitiseProbeOutput(browserObs(), makeSanitiser()), false);
+});

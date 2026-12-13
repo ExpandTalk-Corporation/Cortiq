@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildProbeSource, requestOrigin, pickConsentButton, inPageCollect, cmpSignal, consentSignal,
   inPageDetectCmp, inPageApplyAdapter, inPageAdapterBannerVisible, joinScripts,
+  effectiveReferrerPolicy, identifierVerdict, inPagePageMeta, inPageStorageVerdicts,
 } from '../../supabase/functions/_shared/tracking-check/browser-probe.js';
 import { createHash } from 'node:crypto';
 import { runBrowserProbe } from '../../supabase/functions/_shared/tracking-check/browserless.ts';
@@ -115,6 +116,7 @@ function fakeBrowser(loadsFor) {
           let win = null;
           let cookies = [];
           let frames = [];
+          let currentSpec = {};
           const main = { url: () => 'https://new.example/' };
           const sub = { url: () => 'https://new.example/' };
           const listeners = [];
@@ -136,13 +138,15 @@ function fakeBrowser(loadsFor) {
             return Object.entries(spec.elements ?? {}).filter(([key]) => parts.includes(key)).map(([, v]) => makeElement(v));
           };
           const load = (spec) => {
+            currentSpec = spec;
             const keys = spec.storage ?? [];
-            win = { ...(spec.globals ?? {}), dataLayer: [], localStorage: { length: keys.length, key: (i) => keys[i] }, sessionStorage: { length: 0 } };
+            win = { ...(spec.globals ?? {}), dataLayer: [], localStorage: { length: keys.length, key: (i) => keys[i], getItem: (k) => (spec.storageValues ?? {})[k] ?? null }, sessionStorage: { length: 0 } };
             win.document = {
-              title: '', body: { innerText: '' }, cookie: '', documentElement: { outerHTML: '<html></html>' },
+              title: spec.title ?? '', body: { innerText: '' }, cookie: '', documentElement: { outerHTML: '<html></html>', getAttribute: (n) => (n === 'lang' ? spec.lang ?? null : null) },
               querySelectorAll: (sel) => (/cookie/.test(sel) ? elements(spec.banner) : extraElements(spec, sel)),
-              querySelector: () => null,
+              querySelector: (s) => (s === 'h1' && spec.h1 ? { textContent: spec.h1 } : null),
               getElementById: (id) => { const v = (spec.elements ?? {})[`#${id}`]; return v ? makeElement(v) : null; },
+              getElementsByTagName: (t) => (t === 'meta' ? (spec.metaReferrer ?? []).map((c) => ({ getAttribute: (n) => ({ name: 'referrer', content: c })[n] ?? null })) : []),
             };
             // A cookie in a later load replaces the one with the same name and domain (the page wrote it again).
             const same = (a, b) => a.name === b.name && (a.domain ?? '') === (b.domain ?? '');
@@ -159,7 +163,7 @@ function fakeBrowser(loadsFor) {
               const res = { request: () => request, url: () => r.url, status: () => r.respStatus ?? 200, headers: () => r.headers ?? {}, buffer: async () => { buffered.push(r.url); return Buffer.from(r.body ?? ''); } };
               for (const fn of responseListeners) fn(res);
             }
-            return { status: () => spec.status ?? 200 };
+            return { status: () => spec.status ?? 200, headers: () => spec.headers ?? {} };
           };
           const run = (fn, args) => {
             const saved = { window: globalThis.window, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
@@ -174,7 +178,14 @@ function fakeBrowser(loadsFor) {
             async reload() { return load(loads.shift() ?? {}); },
             async waitForNetworkIdle() {},
             url: () => 'https://new.example/', mainFrame: () => main, frames: () => [main, ...frames],
-            async evaluate(fn, ...args) { return run(fn, args); },
+            // spec.rejectEvaluate: ['pageMeta', 'storageVerdicts'] — simulates an execution context destroyed
+            // mid-evaluate for those specific window.__tc calls, leaving every other evaluate unaffected.
+            async evaluate(fn, ...args) {
+              if (typeof fn !== 'string' && (currentSpec.rejectEvaluate ?? []).some((name) => fn.toString().includes(`${name}(`))) {
+                throw new Error('execution context was destroyed');
+              }
+              return run(fn, args);
+            },
             async createCDPSession() { return { send: async () => ({ cookies: cookies.map((c) => ({ value: '1', domain: '.new.example', ...c })) }) }; },
           };
         },
@@ -549,4 +560,108 @@ test('observeState skips bodies over 2 MB, non-2xx responses, and stops hashing 
   assert.equal(out.accept.scripts.filter((s) => s.sha256).length, 149);
   assert.ok(!buffered.includes('https://cdn.example/huge.js'));
   assert.ok(!buffered.includes('https://cdn.example/missing.js'));
+});
+
+// ── context privacy risk phase 2: page meta and identifier verdicts ───────────────────────
+
+test('effectiveReferrerPolicy: last valid header token wins, meta overrides, legacy meta keywords mapped', () => {
+  assert.equal(effectiveReferrerPolicy(null, []), null);
+  assert.equal(effectiveReferrerPolicy('unsafe-url, bogus', []), 'unsafe-url');
+  assert.equal(effectiveReferrerPolicy('no-referrer, Strict-Origin', null), 'strict-origin');
+  assert.equal(effectiveReferrerPolicy('bogus', ['']), null);
+  assert.equal(effectiveReferrerPolicy('strict-origin-when-cross-origin', ['unsafe-url']), 'unsafe-url');
+  assert.equal(effectiveReferrerPolicy('unsafe-url', ['no-referrer', 'nonsense']), 'no-referrer');
+  assert.equal(effectiveReferrerPolicy(null, ['always']), 'unsafe-url');
+  assert.equal(effectiveReferrerPolicy(null, ['never']), 'no-referrer');
+  assert.equal(effectiveReferrerPolicy(null, ['default']), 'strict-origin-when-cross-origin');
+  assert.equal(effectiveReferrerPolicy(null, ['origin-when-crossorigin']), 'origin-when-cross-origin');
+  // Puppeteer/CDP joins repeated response headers with '\n', not ','; meta parsing is unaffected (still ',').
+  assert.equal(effectiveReferrerPolicy('no-referrer\nunsafe-url', []), 'unsafe-url');
+});
+
+test('identifierVerdict: long-lived from lifetime, high entropy from the value; never returns the value', () => {
+  const DAY = 24 * 3600;
+  assert.deepEqual(identifierVerdict('3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e', 400 * DAY), { longLived: true, highEntropy: true });
+  assert.deepEqual(identifierVerdict('123e4567-e89b-12d3-a456-426614174000', Infinity), { longLived: true, highEntropy: true });
+  assert.deepEqual(identifierVerdict('3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e', null), { longLived: false, highEntropy: true });
+  assert.deepEqual(identifierVerdict('3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e', 29 * DAY), { longLived: false, highEntropy: true });
+  assert.equal(identifierVerdict('consent-given-v2-accepted-all', Infinity).highEntropy, false);
+  assert.equal(identifierVerdict('1702400000000', Infinity).highEntropy, false);
+  assert.equal(identifierVerdict('aaaaaaaaaaaaaaaa1111', Infinity).highEntropy, false);
+  assert.equal(identifierVerdict('{"necessary":true,"analytics":false,"v":2}', Infinity).highEntropy, false);
+  assert.equal(identifierVerdict('%7B%22id%22%3A%223f9a1c7e5b2d4f6a8c0e1b3d%22%7D', Infinity).highEntropy, true, 'URL-encoded JSON with an id');
+  assert.equal(identifierVerdict('%E0%A4%A', Infinity).highEntropy, false, 'malformed encoding does not throw');
+  assert.deepEqual(identifierVerdict(null, Infinity), { longLived: true, highEntropy: false });
+});
+
+test('inPagePageMeta reads title, first h1, lang and meta referrer; tolerates a bare DOM', () => {
+  const metas = [{ getAttribute: (n) => ({ name: 'Referrer', content: 'unsafe-url' })[n] ?? null }, { getAttribute: (n) => ({ name: 'viewport' })[n] ?? null }];
+  globalThis.window = { document: {
+    title: '  IVF   treatment ', querySelector: (s) => (s === 'h1' ? { textContent: ' Fertility\n clinic ' } : null),
+    documentElement: { getAttribute: (n) => (n === 'lang' ? 'sv-SE' : null) },
+    getElementsByTagName: (t) => (t === 'meta' ? metas : []),
+  } };
+  assert.deepEqual(inPagePageMeta(), { title: 'IVF treatment', h1: 'Fertility clinic', lang: 'sv-SE', metaReferrer: ['unsafe-url'] });
+  globalThis.window = { document: { title: '', querySelector: () => { throw new Error('x'); }, documentElement: {} } };
+  assert.deepEqual(inPagePageMeta(), { title: null, h1: null, lang: null, metaReferrer: [] });
+  delete globalThis.window;
+});
+
+test('inPageStorageVerdicts: localStorage only, names and booleans only', () => {
+  const values = { xid: '3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e', theme: 'dark' };
+  globalThis.window = {
+    localStorage: { length: 2, key: (i) => Object.keys(values)[i], getItem: (k) => values[k] },
+    sessionStorage: { length: 1, key: () => 'sess', getItem: () => '3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e' },
+    __tc: { verdict: identifierVerdict },
+  };
+  assert.deepEqual(inPageStorageVerdicts(), [
+    { name: 'xid', domain: null, kind: 'local_storage', longLived: true, highEntropy: true },
+    { name: 'theme', domain: null, kind: 'local_storage', longLived: true, highEntropy: false },
+  ]);
+  globalThis.window = { get localStorage() { throw new Error('blocked'); }, __tc: { verdict: identifierVerdict } };
+  assert.deepEqual(inPageStorageVerdicts(), []);
+  delete globalThis.window;
+});
+
+test('probe: page meta from the page and header, identifier verdicts per state, no values in the output', async () => {
+  const mod = await import('data:text/javascript,' + encodeURIComponent(buildProbeSource()));
+  const far = Date.now() / 1000 + 400 * 24 * 3600;
+  const browser = fakeBrowser(() => [{
+    headers: { 'referrer-policy': 'no-referrer-when-downgrade' },
+    title: 'Book IVF – anna@example.se', h1: 'IVF', lang: 'en',
+    cookies: [{ name: 'vid', domain: '.tracker.example', value: '3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e', expires: far }],
+    storage: ['xid'], storageValues: { xid: '123e4567-e89b-12d3-a456-426614174000' },
+  }]);
+  const res = await mod.default({ page: { browser: () => browser }, context: { url: 'https://new.example/', states: ['none'], basicAuth: null, uaToken: 'CortIQ-TrackingCheck' } });
+  assert.deepEqual(res.data.pageMeta, { title: 'Book IVF – ~email', h1: 'IVF', lang: 'en', referrerPolicy: 'no-referrer-when-downgrade' });
+  assert.deepEqual(res.data.states[0].identifiers, [
+    { name: 'vid', domain: '.tracker.example', kind: 'cookie', longLived: true, highEntropy: true },
+    { name: 'xid', domain: null, kind: 'local_storage', longLived: true, highEntropy: true },
+  ]);
+  assert.doesNotMatch(JSON.stringify(res.data), /3f9a1c7e5b2d|123e4567|anna@/);
+});
+
+test('probe: a bare page gives null page meta fields and session cookies are not long-lived', async () => {
+  const out = await probe(['none'], { none: [{ cookies: [{ name: 's', value: '3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e' }] }] });
+  assert.deepEqual(out.none.identifiers, [{ name: 's', domain: '.new.example', kind: 'cookie', longLived: false, highEntropy: true }]);
+  const mod = await import('data:text/javascript,' + encodeURIComponent(buildProbeSource()));
+  const res = await mod.default({ page: { browser: () => fakeBrowser(() => [{}]) }, context: { url: 'https://new.example/', states: ['none'], basicAuth: null, uaToken: 'x' } });
+  assert.deepEqual(res.data.pageMeta, { title: null, h1: null, lang: null, referrerPolicy: null });
+});
+
+test('observeState tolerates a destroyed execution context on the pageMeta/storageVerdicts evaluates: state still succeeds, null page meta, no storage identifiers', async () => {
+  const out = await probe(['none'], { none: [{
+    title: 'Still here', h1: 'Still here',
+    cookies: [{ name: 'vid', domain: '.tracker.example', value: '3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e', expires: Date.now() / 1000 + 400 * 24 * 3600 }],
+    storage: ['xid'], storageValues: { xid: '123e4567-e89b-12d3-a456-426614174000' },
+    rejectEvaluate: ['pageMeta', 'storageVerdicts'],
+  }] });
+  assert.equal(out.none.error, null);
+  assert.equal(out.none.status, 200);
+  // The cookie verdict (read outside the rejected evaluate) still comes through; only the storage verdict is lost.
+  assert.deepEqual(out.none.identifiers, [{ name: 'vid', domain: '.tracker.example', kind: 'cookie', longLived: true, highEntropy: true }]);
+  const mod = await import('data:text/javascript,' + encodeURIComponent(buildProbeSource()));
+  const browser = fakeBrowser(() => [{ title: 'Still here', rejectEvaluate: ['pageMeta', 'storageVerdicts'] }]);
+  const res = await mod.default({ page: { browser: () => browser }, context: { url: 'https://new.example/', states: ['none'], basicAuth: null, uaToken: 'x' } });
+  assert.equal(res.data.pageMeta, null);
 });
