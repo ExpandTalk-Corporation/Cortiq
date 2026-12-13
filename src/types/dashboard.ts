@@ -9,6 +9,8 @@ export interface Site {
   created_at: string;
   /** IANA timezone; report days follow it (default 'UTC'). */
   timezone?: string;
+  /** Art. 9 industry preset (privacy risk phase 3); confirms every page as sensitive. */
+  sensitive_industry?: string | null;
   ga_measurement_id?: string;
   ga_integration_enabled?: boolean;
   ga_sync_events?: string[];
