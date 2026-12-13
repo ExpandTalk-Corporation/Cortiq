@@ -116,6 +116,7 @@ function fakeBrowser(loadsFor) {
           let win = null;
           let cookies = [];
           let frames = [];
+          let currentSpec = {};
           const main = { url: () => 'https://new.example/' };
           const sub = { url: () => 'https://new.example/' };
           const listeners = [];
@@ -137,6 +138,7 @@ function fakeBrowser(loadsFor) {
             return Object.entries(spec.elements ?? {}).filter(([key]) => parts.includes(key)).map(([, v]) => makeElement(v));
           };
           const load = (spec) => {
+            currentSpec = spec;
             const keys = spec.storage ?? [];
             win = { ...(spec.globals ?? {}), dataLayer: [], localStorage: { length: keys.length, key: (i) => keys[i], getItem: (k) => (spec.storageValues ?? {})[k] ?? null }, sessionStorage: { length: 0 } };
             win.document = {
@@ -176,7 +178,14 @@ function fakeBrowser(loadsFor) {
             async reload() { return load(loads.shift() ?? {}); },
             async waitForNetworkIdle() {},
             url: () => 'https://new.example/', mainFrame: () => main, frames: () => [main, ...frames],
-            async evaluate(fn, ...args) { return run(fn, args); },
+            // spec.rejectEvaluate: ['pageMeta', 'storageVerdicts'] — simulates an execution context destroyed
+            // mid-evaluate for those specific window.__tc calls, leaving every other evaluate unaffected.
+            async evaluate(fn, ...args) {
+              if (typeof fn !== 'string' && (currentSpec.rejectEvaluate ?? []).some((name) => fn.toString().includes(`${name}(`))) {
+                throw new Error('execution context was destroyed');
+              }
+              return run(fn, args);
+            },
             async createCDPSession() { return { send: async () => ({ cookies: cookies.map((c) => ({ value: '1', domain: '.new.example', ...c })) }) }; },
           };
         },
@@ -566,6 +575,8 @@ test('effectiveReferrerPolicy: last valid header token wins, meta overrides, leg
   assert.equal(effectiveReferrerPolicy(null, ['never']), 'no-referrer');
   assert.equal(effectiveReferrerPolicy(null, ['default']), 'strict-origin-when-cross-origin');
   assert.equal(effectiveReferrerPolicy(null, ['origin-when-crossorigin']), 'origin-when-cross-origin');
+  // Puppeteer/CDP joins repeated response headers with '\n', not ','; meta parsing is unaffected (still ',').
+  assert.equal(effectiveReferrerPolicy('no-referrer\nunsafe-url', []), 'unsafe-url');
 });
 
 test('identifierVerdict: long-lived from lifetime, high entropy from the value; never returns the value', () => {
@@ -636,4 +647,21 @@ test('probe: a bare page gives null page meta fields and session cookies are not
   const mod = await import('data:text/javascript,' + encodeURIComponent(buildProbeSource()));
   const res = await mod.default({ page: { browser: () => fakeBrowser(() => [{}]) }, context: { url: 'https://new.example/', states: ['none'], basicAuth: null, uaToken: 'x' } });
   assert.deepEqual(res.data.pageMeta, { title: null, h1: null, lang: null, referrerPolicy: null });
+});
+
+test('observeState tolerates a destroyed execution context on the pageMeta/storageVerdicts evaluates: state still succeeds, null page meta, no storage identifiers', async () => {
+  const out = await probe(['none'], { none: [{
+    title: 'Still here', h1: 'Still here',
+    cookies: [{ name: 'vid', domain: '.tracker.example', value: '3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e', expires: Date.now() / 1000 + 400 * 24 * 3600 }],
+    storage: ['xid'], storageValues: { xid: '123e4567-e89b-12d3-a456-426614174000' },
+    rejectEvaluate: ['pageMeta', 'storageVerdicts'],
+  }] });
+  assert.equal(out.none.error, null);
+  assert.equal(out.none.status, 200);
+  // The cookie verdict (read outside the rejected evaluate) still comes through; only the storage verdict is lost.
+  assert.deepEqual(out.none.identifiers, [{ name: 'vid', domain: '.tracker.example', kind: 'cookie', longLived: true, highEntropy: true }]);
+  const mod = await import('data:text/javascript,' + encodeURIComponent(buildProbeSource()));
+  const browser = fakeBrowser(() => [{ title: 'Still here', rejectEvaluate: ['pageMeta', 'storageVerdicts'] }]);
+  const res = await mod.default({ page: { browser: () => browser }, context: { url: 'https://new.example/', states: ['none'], basicAuth: null, uaToken: 'x' } });
+  assert.equal(res.data.pageMeta, null);
 });

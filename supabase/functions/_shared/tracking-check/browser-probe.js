@@ -311,17 +311,18 @@ export function effectiveReferrerPolicy(header, metas) {
   const VALID = ['no-referrer', 'no-referrer-when-downgrade', 'origin', 'origin-when-cross-origin',
     'same-origin', 'strict-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
   const LEGACY = { never: 'no-referrer', default: 'strict-origin-when-cross-origin', always: 'unsafe-url', 'origin-when-crossorigin': 'origin-when-cross-origin' };
-  const lastValid = (raw, legacy) => {
+  const lastValid = (raw, legacy, splitOn) => {
     let found = null;
-    for (const part of String(raw || '').split(',')) {
+    for (const part of String(raw || '').split(splitOn)) {
       const t = part.trim().toLowerCase();
       if (VALID.includes(t)) found = t;
       else if (legacy && LEGACY[t]) found = LEGACY[t];
     }
     return found;
   };
-  let policy = lastValid(header, false);
-  for (const m of metas || []) { const v = lastValid(m, true); if (v) policy = v; }
+  // Puppeteer/CDP joins repeated response headers (incl. Referrer-Policy sent twice) with '\n', not ','.
+  let policy = lastValid(header, false, /[,\n]/);
+  for (const m of metas || []) { const v = lastValid(m, true, ','); if (v) policy = v; }
   return policy;
 }
 
@@ -499,9 +500,10 @@ async function observeState(browser, state, context, inPageSource) {
     }
     cmp = await p.evaluate(() => window.__tc.detect());
     // Page text and referrer policy of the first load (spec 2026-12-12 §4.1–4.2); sanitised in sanitiseProbeOutput.
-    const meta = await p.evaluate(() => window.__tc.pageMeta());
+    // Optional fields: a destroyed execution context must not fail the whole state.
+    const meta = await p.evaluate(() => window.__tc.pageMeta()).catch(() => null);
     const policyHeader = res && typeof res.headers === 'function' ? (res.headers() || {})['referrer-policy'] : null;
-    pageMeta = { title: meta.title, h1: meta.h1, lang: meta.lang, referrerPolicy: effectiveReferrerPolicy(policyHeader, meta.metaReferrer) };
+    pageMeta = meta ? { title: meta.title, h1: meta.h1, lang: meta.lang, referrerPolicy: effectiveReferrerPolicy(policyHeader, meta.metaReferrer) } : null;
     // A consent choice only counts as automated if a banner was observed before the action: visibly
     // (generically or via this CMP's own markup), or as a hidden/shadow/iframe CMP signal. Otherwise
     // the method is `not_automated`, never `adapter`/`text`, even when the click or API call "succeeds".
@@ -554,7 +556,7 @@ async function observeState(browser, state, context, inPageSource) {
       const v = identifierVerdict(c.value, lifetime(c));
       return { name: c.name, domain: c.domain, kind: 'cookie', longLived: v.longLived, highEntropy: v.highEntropy };
     });
-    out.identifiers = [...cookieVerdicts, ...(await p.evaluate(() => window.__tc.storageVerdicts()))].slice(0, 300);
+    out.identifiers = [...cookieVerdicts, ...(await p.evaluate(() => window.__tc.storageVerdicts()).catch(() => []))].slice(0, 300);
     out.storageKeys = collected.storageKeys.filter((k) => !beforeKeys.has(k));
     out.frameStorage = [...new Set(await frameKeys())].filter((k) => !beforeFrameKeys.has(k)).map((k) => {
       const i = k.indexOf('|');
