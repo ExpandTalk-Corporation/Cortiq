@@ -723,6 +723,11 @@ export const TRACKING_VENDORS: Vendor[] = [
 
 const byId = new Map(TRACKING_VENDORS.map((v) => [v.id, v]));
 export const vendorById = (id: string): Vendor | undefined => byId.get(id);
+/** Name of an infrastructure vendor (CDN, fonts, hosting, bot protection), else null. */
+export const infrastructureVendorName = (id: string | null | undefined): string | null => {
+  const v = id ? byId.get(id) : undefined;
+  return v?.kind === 'infrastructure' ? v.name : null;
+};
 
 /** Privacy facts for a vendor: UNKNOWN_PRIVACY when none are recorded, null for an id that is not a vendor. */
 export function vendorPrivacy(id: string): VendorPrivacy | null {

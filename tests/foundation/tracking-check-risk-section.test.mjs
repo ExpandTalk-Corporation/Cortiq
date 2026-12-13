@@ -117,3 +117,18 @@ test('copy (spec §7): no legal verdicts in the risk copy or the public section'
 test('ReportView renders the section only when the summary has one (older runs unchanged)', () => {
   assert.match(read('src/components/tracking-check/ReportView.tsx'), /summary\.risk && <RiskSectionView section=\{summary\.risk\} \/>/);
 });
+
+test('infrastructure note: named for registry infrastructure vendors, never a consent verdict', async () => {
+  const { infrastructureVendorName } = await import('../../supabase/functions/_shared/tracking-vendors.ts');
+  const { infrastructureNote } = await import('../../supabase/functions/_shared/privacy-intel/risk.ts');
+  assert.equal(infrastructureVendorName('cloudflare'), 'Cloudflare (CDN, Turnstile)');
+  assert.equal(infrastructureVendorName('ga4'), null);
+  assert.equal(infrastructureVendorName('gtm'), null);
+  assert.equal(infrastructureVendorName(null), null);
+  const note = infrastructureNote('Cloudflare (CDN, Turnstile)');
+  assert.match(note, /can be strictly necessary/);
+  assert.match(note, /Document the purpose/);
+  assert.doesNotMatch(note, /no consent (is )?needed|does not need consent|compliant|lawful/i);
+  const view = read('src/components/tracking-check/RiskSectionView.tsx');
+  assert.match(view, /r\.cls !== 'request_before_consent'/);
+});
