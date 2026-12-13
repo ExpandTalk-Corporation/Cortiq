@@ -126,6 +126,22 @@ test('identifier verdicts pass through both sanitisers unchanged (names and bool
   assert.deepEqual(sanitiseProbeOutput(obs(), makeSanitiser()), sanitiseObservation(obs()));
 });
 
+// I-2: a storage-key/cookie name is published verbatim in the public risk section (RiskSectionView), so it must be
+// masked exactly like page text — not passed through — and both sanitisers must agree.
+test('I-2: an identifier name carrying an email or a long token is masked, identically on both sides, and capped at 100', () => {
+  const longHex = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'; // 40 hex chars
+  const ids = [
+    { name: `user_anna@example.se_${longHex}`, domain: null, kind: 'local_storage', longLived: true, highEntropy: true },
+    { name: 'x'.repeat(300), domain: null, kind: 'cookie', longLived: true, highEntropy: true },
+  ];
+  const obs = () => ({ ...browserObs(), states: browserObs().states.map((s) => ({ ...s, identifiers: ids })) });
+  const server = sanitiseObservation(obs()).states[0].identifiers;
+  const probe = sanitiseProbeOutput(obs(), makeSanitiser()).states[0].identifiers;
+  assert.deepEqual(probe, server);
+  assert.doesNotMatch(server[0].name, /anna@example\.se|a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2/);
+  assert.equal(server[1].name.length, 100);
+});
+
 test('an observation without pageMeta gets none added (older probe sources)', () => {
   assert.equal('pageMeta' in sanitiseObservation(browserObs()), false);
   assert.equal('pageMeta' in sanitiseProbeOutput(browserObs(), makeSanitiser()), false);

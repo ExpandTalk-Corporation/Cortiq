@@ -147,6 +147,15 @@ test('public view: levels 1–4 only, no sensitivity, term or category', () => {
   }
 });
 
+test('I-2: publicView caps an overlong identifier name and endpoint (defence in depth)', () => {
+  const r = assessPage(page('/', [state('none', [], {
+    identifiers: [{ name: 'x'.repeat(300), domain: null, kind: 'local_storage', longLived: true, highEntropy: true }],
+  })]), clinic);
+  const pub = publicView(r);
+  const unknown = pub.find((o) => o.cls === 'unknown_identifier');
+  assert.equal(unknown.name.length, 100);
+});
+
 test('I-1: sensitive_transfer level on one host is order-independent (max wins)', () => {
   // cdn.jsdelivr.net serves two scripts: a known processor (cortiq.js, no identifier) and an
   // unrecognised one (unknown-widget/w.js, role unknown -> own_purposes). unsafe-url referrer makes

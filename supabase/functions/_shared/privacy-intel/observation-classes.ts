@@ -66,8 +66,9 @@ const IDENTIFIER_PARAMS = new Set(['cid', 'uid', 'user_id', 'fbp', '_fbp', 'fbc'
 const MEASUREMENT_ENDPOINTS: Record<string, RegExp> = { ga4: /\/(g|j)\/collect$/, meta: /^\/tr\/?$/, 'tiktok-pixel': /^\/api\/v2\/pixel/ };
 /** M-2: in a partial consent state, the category the visitor did not accept. */
 const NOT_GRANTED: Partial<Record<ConsentState, 'analytics' | 'marketing'>> = { analytics_only: 'marketing', marketing_only: 'analytics' };
-/** M-3: a GA4 hit through server-side tagging on the site's own domain (same test as the probe's ga4Hit). */
-const isSstGa4Hit = (u: URL) => u.pathname === '/g/collect' && /^(G|GT)-/i.test(u.searchParams.get('tid') ?? '');
+/** M-3: a GA4 hit through server-side tagging on the site's own domain (same test as the probe's ga4Hit: tid must
+ * start with "G-", case-sensitive — "GT-" containers are not GA4). */
+const isSstGa4Hit = (u: URL) => u.pathname === '/g/collect' && /^G-/.test(u.searchParams.get('tid') ?? '');
 
 const bare = (host: string) => host.toLowerCase().replace(/^\./, '');
 const firstParty = (host: string, base: string) => { const h = bare(host); return h === base || h.endsWith('.' + base); };
@@ -133,8 +134,9 @@ export function assessPage(page: RiskPage, ctx: RiskContext): PageRisk {
     for (const r of s.requests) {
       const u = httpUrl(r.url);
       if (!u) continue;
-      const sst = firstParty(u.hostname, base) && isSstGa4Hit(u);
-      if (firstParty(u.hostname, base) && !sst) continue;
+      const isFirstParty = firstParty(u.hostname, base);
+      const sst = isFirstParty && isSstGa4Hit(u);
+      if (isFirstParty && !sst) continue;
       const vendor = sst ? vendorById('ga4') : vendorForUrl(r.url);
       const privacy = vendor ? vendorPrivacy(vendor.id) : null;
       const role = privacy?.recipientRole?.value ?? null;
@@ -195,10 +197,15 @@ export function maxLevel(obs: RiskObservation[]): RiskLevel | null {
   return obs.reduce<RiskLevel | null>((m, o) => (m === null || o.assessment.level > m ? o.assessment.level : m), null);
 }
 
-/** Spec §5: what the public Tracking Check may show — levels 1–4, no sensitivity, term, category or undetermined. */
+/** Spec §5: what the public Tracking Check may show — levels 1–4, no sensitivity, term, category or undetermined.
+ * I-2 defence in depth: `name` and `endpoint` are already sanitised/capped upstream (makeSanitiser's
+ * sanitiseIdentifierName and sanitiseUrl), but this is the last stop before the public report, so they are capped
+ * again here. */
 export function publicView(r: PageRisk): PublicRiskObservation[] {
   return r.observations.filter((o) => PUBLIC_CLASSES.includes(o.cls)).map((o) => ({
     cls: o.cls, path: o.path, state: o.state, level: o.assessment.level, ruleId: o.assessment.ruleId, version: o.assessment.version,
-    host: o.evidence.host, endpoint: o.evidence.endpoint, vendorId: o.evidence.vendorId, identifier: o.evidence.identifier, name: o.evidence.name,
+    host: o.evidence.host, endpoint: o.evidence.endpoint ? o.evidence.endpoint.slice(0, 200) : o.evidence.endpoint,
+    vendorId: o.evidence.vendorId, identifier: o.evidence.identifier,
+    name: o.evidence.name ? o.evidence.name.slice(0, 100) : o.evidence.name,
   }));
 }

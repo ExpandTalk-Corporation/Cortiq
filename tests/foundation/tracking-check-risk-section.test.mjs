@@ -61,6 +61,26 @@ test('no browser result at all gives no section (older runs, fetch-only)', () =>
   assert.equal(riskSection(site('target', [])), null);
 });
 
+// I-1: the initial guard only checks that *some* page has a browser observation; after filtering it can still
+// end up with zero usable pages, which must not be reported as "0 pages tested ... CortIQ saw none of the
+// observation types below" (that copy implies a clean run, not a degenerate one).
+test('I-1: a run where every browser page is dropped by filtering gives no section, not an empty one', () => {
+  // All browser pages failed: `failed` is set, but the fixture still attaches a (default) browser observation.
+  assert.equal(riskSection(site('target', [page('/a/', { failed: 'timeout' })])), null);
+
+  // All states on the only browser page errored or were challenged: riskPageFrom drops every state.
+  const allErrored = page('/b/', { states: [st('none', { error: 'timeout' }), st('reject', { challenge: true }), st('accept', { error: 'timeout' })] });
+  assert.equal(riskSection(site('target', [allErrored])), null);
+
+  // Only a legacy browser page: built directly (not via the page() fixture, which always nulls browser when
+  // legacy) to cover the case where legacy data still carries a browser observation.
+  const legacyWithBrowser = {
+    path: '/old/', legacy: true, failed: null, fetch: null,
+    browser: { url: 'https://new.example/old/', cmp: null, states: [st('none'), st('reject'), st('accept')], forms: [], hubspotForms: null },
+  };
+  assert.equal(riskSection(site('target', [legacyWithBrowser])), null);
+});
+
 test('a site with browser pages but nothing observed gives an empty list, not null', () => {
   const section = riskSection(site('target', [page('/')]));
   assert.deepEqual([section.pagesTested, section.observations], [1, []]);

@@ -596,7 +596,8 @@ async function observeState(browser, state, context, inPageSource) {
  * The per-state field list here mirrors sanitiseState in sanitise-observation.ts — kept separate because this
  * one must stay self-contained (serialised with toString() into the probe); the two are checked for parity in
  * tracking-check-sanitise-observation.test.mjs. Keep both in sync when a state field changes.
- * `identifiers` carries names and booleans only and passes through; `pageMeta` goes through
+ * `identifiers` carries booleans unchanged, but `name` (I-2: a cookie/storage key, published verbatim on the
+ * public risk section) goes through `sanitiseIdentifierName` on both sides; `pageMeta` goes through
  * `makeSanitiser().sanitisePageMeta` on both sides. */
 export function sanitiseProbeOutput(data, s) {
   const st = (x) => ({
@@ -605,6 +606,7 @@ export function sanitiseProbeOutput(data, s) {
     requests: x.requests.map((r) => ({ ...r, url: s.sanitiseUrl(r.url), ...(r.initiator && r.initiator !== 'page' ? { initiator: s.sanitiseUrl(r.initiator) } : {}) })),
     cspViolations: x.cspViolations.map((v) => ({ ...v, blockedUrl: s.sanitiseUrl(v.blockedUrl) })),
     ...(x.scripts ? { scripts: x.scripts.map((y) => ({ ...y, url: s.sanitiseUrl(y.url) })) } : {}),
+    ...(x.identifiers ? { identifiers: x.identifiers.map((k) => ({ ...k, name: s.sanitiseIdentifierName(k.name) ?? '' })) } : {}),
   });
   return { ...data, url: s.sanitiseUrl(data.url), states: data.states.map(st), ...('pageMeta' in data ? { pageMeta: s.sanitisePageMeta(data.pageMeta) } : {}) };
 }

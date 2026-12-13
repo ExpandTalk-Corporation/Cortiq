@@ -3,12 +3,13 @@
 import { makeSanitiser } from './url-sanitise.js';
 import type { BrowserObservation, FetchObservation, PageMeta, StateObservation } from './types.ts';
 
-const { sanitiseUrl, sanitiseText, sanitisePageMeta } = makeSanitiser();
+const { sanitiseUrl, sanitiseText, sanitisePageMeta, sanitiseIdentifierName } = makeSanitiser();
 
 // Mirrors the `st` helper inside browser-probe.js's sanitiseProbeOutput — kept separate because that one runs
 // inside the serialised probe and must stay self-contained. Checked for parity in
 // tracking-check-sanitise-observation.test.mjs; keep both in sync when a state field changes.
-// `identifiers` carries names and booleans only and passes through; `pageMeta` goes through
+// `identifiers` carries booleans unchanged, but `name` (I-2: a cookie/storage key, published verbatim on the
+// public risk section) goes through `sanitiseIdentifierName` on both sides; `pageMeta` goes through
 // `makeSanitiser().sanitisePageMeta` on both sides.
 function sanitiseState(s: StateObservation): StateObservation {
   return {
@@ -17,6 +18,7 @@ function sanitiseState(s: StateObservation): StateObservation {
     requests: Array.isArray(s.requests) ? s.requests.map((r) => ({ ...r, url: sanitiseUrl(r.url), ...(r.initiator && r.initiator !== 'page' ? { initiator: sanitiseUrl(r.initiator) } : {}) })) : s.requests,
     cspViolations: Array.isArray(s.cspViolations) ? s.cspViolations.map((v) => ({ ...v, blockedUrl: sanitiseUrl(v.blockedUrl) })) : s.cspViolations,
     ...(s.scripts ? { scripts: Array.isArray(s.scripts) ? s.scripts.map((x) => ({ ...x, url: sanitiseUrl(x.url) })) : s.scripts } : {}),
+    ...(s.identifiers ? { identifiers: s.identifiers.map((k) => ({ ...k, name: sanitiseIdentifierName(k.name) ?? '' })) } : {}),
   };
 }
 

@@ -10,7 +10,11 @@ import type { RiskSection } from '../../../supabase/functions/_shared/tracking-c
 import type { ConsentState } from '../../../supabase/functions/_shared/tracking-check/types.ts';
 
 const ROWS_SHOWN = 15;
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+// m-5: a single tested page was never a "visit" (there is only one), so the plural wording's "each as separate
+// visits" does not fit it; N > 1 keeps that sentence exactly as before.
+const pagesTestedText = (n: number) => (n === 1
+  ? '1 page tested, in a fresh test browser. Pages and situations not tested – logged-in pages, forms, other browsers, later changes – are not included.'
+  : `${n} pages tested, each as separate visits in a fresh test browser. Pages and situations not tested – logged-in pages, forms, other browsers, later changes – are not included.`);
 // Q4c: this view's own "When" wording for the two partial-consent states (STATE_LABEL in report.ts is shared
 // with the by-tool matrix and stays unchanged); every other state falls back to STATE_LABEL.
 const WHEN_LABEL: Partial<Record<ConsentState, string>> = {
@@ -29,9 +33,7 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
       <CardHeader>
         <CardTitle className="text-lg">{section.heading}</CardTitle>
         <p className="text-sm text-muted-foreground">
-          {plural(section.pagesTested, 'page tested', 'pages tested')}, each as separate visits in a fresh test
-          browser. Pages and situations not tested – logged-in pages, forms, other browsers, later changes – are not
-          included.
+          {pagesTestedText(section.pagesTested)}
           {rows.length === 0 && ' CortIQ saw none of the observation types below on the tested pages in this test. That is not a finding that the site has no privacy risks.'}
           {section.truncated && ` Showing the first ${rows.length} observations.`}
         </p>
