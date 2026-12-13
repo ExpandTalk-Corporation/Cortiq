@@ -2,6 +2,7 @@
 // stored in summary.diff by the worker and rendered by ReportView ("Changes since <date>").
 import type { FindingStatus, Priority, Scope } from './types.ts';
 import type { VendorRow } from './report.ts';
+import { storedNameKey } from './stored-name.ts';
 
 /** The finding fields the diff needs (worker Findings and database rows both fit after mapping). */
 export interface DiffFinding { checkKey: string; title: string; status: FindingStatus; priority: Priority | null; scope: Scope | string }
@@ -54,7 +55,7 @@ const item = (f: DiffFinding, previous: FindingStatus | null, status: FindingSta
 // Every cookie or storage name a vendor set in any consent state.
 function cookiesOf(row: VendorRow): Set<string> {
   const names = new Set<string>();
-  for (const cell of Object.values(row.states ?? {})) for (const n of cell?.stored ?? []) names.add(n);
+  for (const cell of Object.values(row.states ?? {})) for (const n of cell?.stored ?? []) names.add(storedNameKey(n));
   return names;
 }
 

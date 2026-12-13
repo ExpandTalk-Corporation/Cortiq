@@ -5,6 +5,7 @@ import type { ConsentState, Finding, FindingStatus, SiteObservation } from './ty
 import { vendorForName, vendorForUrl, type Vendor } from '../tracking-vendors.ts';
 import { displayPath, frameStored, testablePages, vendorOrigin } from './assess/util.ts';
 import { MATRIX_STATES, type VendorRow } from './report.ts';
+import { storedNameKey } from './stored-name.ts';
 
 const SEVERITY: FindingStatus[] = ['fail', 'warning', 'manual', 'untestable', 'pass'];
 
@@ -27,10 +28,10 @@ export function vendorMatrix(site: SiteObservation, findings: Finding[]): Vendor
         return seen.get(v.id)!;
       };
       for (const r of st.requests) { const s = add(vendorForUrl(r.url)); if (s) s.sends = true; }
-      for (const name of [...st.cookies.map((c) => c.name), ...st.storageKeys]) add(vendorForName(name))?.stored.add(name);
-      for (const { vendor, key } of frameStored(st)) add(vendor)?.stored.add(key);
+      for (const name of [...st.cookies.map((c) => c.name), ...st.storageKeys]) add(vendorForName(name))?.stored.add(storedNameKey(name));
+      for (const { vendor, key: name } of frameStored(st)) add(vendor)?.stored.add(storedNameKey(name));
       // Left over from before the choice: only telling after "Reject all" (after "Accept all" it is expected).
-      if (st.state === 'reject') for (const c of st.keptCookies ?? []) add(vendorForName(c.name))?.kept.add(c.name);
+      if (st.state === 'reject') for (const c of st.keptCookies ?? []) add(vendorForName(c.name))?.kept.add(storedNameKey(c.name));
       for (const [id, { vendor, stored, kept, sends }] of seen) {
         if (!rows.has(id)) rows.set(id, { id, name: vendor.name, category: vendor.category, origin: null, states: {}, status: null, findings: [] });
         const cell = rows.get(id)!.states[st.state] ??= { pages: [], of: 0, stored: [] };

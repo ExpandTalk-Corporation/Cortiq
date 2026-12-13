@@ -3,6 +3,7 @@ import { GOOGLE_EXEMPT_VENDORS, isGoogleDomain, isGoogleHost, vendorForName, ven
 import { MANUAL_STEPS } from '../instructions.ts';
 import { cmpOrigin, finding, frameStored, plural, requestVendors, siteKey, stateOf, testablePages, unknownFrameStored, vendorOrigin, type ScriptOrigin } from './util.ts';
 import { CONSENT_DEFAULT_SNIPPET, parseGcs } from './signals.ts';
+import { storedNameKey } from '../stored-name.ts';
 import { DATA_DROP, ORIGIN_LABEL, cmpName, cmpOf, consentModeSteps, googleHostLabel, gtmBlockSteps, gtmContainerFix, vendorBlockSteps, verifyInConsole } from './guides.ts';
 
 const REQUIRED_DEFAULTS = ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization'];
@@ -149,17 +150,17 @@ function choiceCheck({ mode, policy }: AssessInput, pages: PageObservation[], st
     for (const name of [...st.cookies.map((c) => c.name), ...st.storageKeys]) {
       const v = vendorForName(name);
       if (!v || !needsConsent(v)) continue;
-      const h = hit(v); h.pages.add(p.path); h.stored.add(name);
+      const h = hit(v); h.pages.add(p.path); h.stored.add(storedNameKey(name));
     }
     for (const { vendor: v, key: name } of frameStored(st)) {
       if (!needsConsent(v)) continue;
-      const h = hit(v); h.pages.add(p.path); h.stored.add(name);
+      const h = hit(v); h.pages.add(p.path); h.stored.add(storedNameKey(name));
     }
     // Cookies left over from before "Reject all" that the tool did not write again (a returning visitor's cookies).
     for (const c of state === 'reject' ? st.keptCookies ?? [] : []) {
       const v = vendorForName(c.name);
       if (!v || !needsConsent(v)) continue;
-      const h = hit(v); h.pages.add(p.path); h.kept.add(c.name);
+      const h = hit(v); h.pages.add(p.path); h.kept.add(storedNameKey(c.name));
     }
   }
 
@@ -334,9 +335,9 @@ function verifyWidgets(evaluated: PageObservation[], state: 'none' | 'reject', k
     }
     for (const name of [...st.cookies.map((c) => c.name), ...st.storageKeys]) {
       const v = vendorForName(name);
-      if (v?.verify) add(v, p.path, `stored ${name}`);
+      if (v?.verify) add(v, p.path, `stored ${storedNameKey(name)}`);
     }
-    for (const { vendor: v, key: name } of frameStored(st)) if (v.verify) add(v, p.path, `stored ${name}`);
+    for (const { vendor: v, key: name } of frameStored(st)) if (v.verify) add(v, p.path, `stored ${storedNameKey(name)}`);
   }
   return [...seen].map(([id, s]) => {
     // After "no", a widget nobody has used that still writes to the device is not a configuration question.
@@ -490,7 +491,7 @@ function unknownAfterReject({ mode, policy, target }: AssessInput, pages: PageOb
     // An embedded frame from an unknown domain that writes to its own storage is reported with the domain.
     for (const { host, key } of unknownFrameStored(st)) {
       if (siteKey(host) === own) continue;
-      const h = at(host); h.pages.add(p.path); h.stored.add(key); h.content = false;
+      const h = at(host); h.pages.add(p.path); h.stored.add(storedNameKey(key)); h.content = false;
     }
     // A cookie set for the host's domain means it is more than a file server.
     for (const c of st.cookies) {
