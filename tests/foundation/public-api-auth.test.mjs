@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadEdge, mockDatabase } from './edge-harness.mjs';
 
 const KEY = 'ctq_' + 'b'.repeat(40);
-function db({ perms = ['analytics:read'], rate = true, fail = false } = {}) {
+function db({ perms = ['analytics:read', 'records:read'], rate = true, fail = false } = {}) {
   const ops = [];
   const { client } = mockDatabase((op) => {
     ops.push(op);
@@ -30,6 +30,20 @@ test('rate limited → 429', async () => {
 test('key without analytics:read → 403', async () => {
   const d = db({ perms: ['ga4:read'] }); const h = await loadEdge('public-api', d.client, {});
   assert.equal((await h(get('sites/s1/pages'))).status, 403);
+});
+
+test('record endpoints need records:read; a dashboard key ({read}) gets 403 and no table read', async () => {
+  for (const resource of ['visits', 'pages', 'agents', 'conversions', 'heatmaps']) {
+    const d = db({ perms: ['read'] }); const h = await loadEdge('public-api', d.client, {});
+    const res = await h(get(`sites/s1/${resource}`));
+    assert.equal(res.status, 403, resource);
+    assert.equal((await res.json()).reason, 'records_read_required');
+    assert.ok(!d.ops.some((o) => o.table), `${resource} read a table`);
+  }
+  for (const path of ['sites', 'sites/s1/referrers']) {
+    const d = db({ perms: ['read'] }); const h = await loadEdge('public-api', d.client, {});
+    assert.equal((await h(get(path))).status, 200, path);
+  }
 });
 
 test('unknown resource and DB errors are generic', async () => {

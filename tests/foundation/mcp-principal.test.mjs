@@ -14,7 +14,7 @@ test('sha256Hex matches Postgres encode(sha256(...),hex)', async () => {
 });
 
 test('toPermissions maps legacy read and ignores unknown values', () => {
-  assert.deepEqual([...toPermissions(['read', 'ga4:read', 'sql:execute', 'admin', 7])].sort(), ['analytics:read', 'ga4:read']);
+  assert.deepEqual([...toPermissions(['read', 'ga4:read', 'records:read', 'sql:execute', 'admin', 7])].sort(), ['analytics:read', 'ga4:read', 'records:read']);
   assert.deepEqual([...toPermissions(null)], []);
 });
 

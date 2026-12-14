@@ -516,13 +516,12 @@ export default function ApiKeyManager() {
             <h4 className="font-semibold mb-2">Available Endpoints</h4>
             <ul className="text-sm text-muted-foreground space-y-1">
               <li>• GET /sites — the site this key belongs to</li>
-              <li>• GET /sites/{'{id}'}/visits — sessions</li>
-              <li>• GET /sites/{'{id}'}/pages — page views</li>
-              <li>• GET /sites/{'{id}'}/referrers — traffic sources</li>
-              <li>• GET /sites/{'{id}'}/agents — AI bot traffic</li>
-              <li>• GET /sites/{'{id}'}/conversions — conversions</li>
-              <li>• GET /sites/{'{id}'}/heatmaps — click and scroll data</li>
+              <li>• GET /sites/{'{id}'}/referrers — traffic sources (hostnames with fewer than 5 sessions are left out)</li>
             </ul>
+            <p className="text-sm text-muted-foreground mt-2">
+              Row-level endpoints (visits, pages, agents, conversions, heatmaps) need a separate permission that new keys
+              do not have. Contact us if you need it.
+            </p>
           </div>
 
           <Button variant="outline" className="w-full" onClick={() => window.open('/api/', '_blank')}>

@@ -9,6 +9,8 @@ const PERMISSION_MAP: Record<string, Permission> = {
   'read': 'analytics:read',
   'analytics:read': 'analytics:read',
   'ga4:read': 'ga4:read',
+  // Record-level REST endpoints (public-api). create_api_key never grants it: an admin adds it by SQL, per key.
+  'records:read': 'records:read',
   // 'sql:execute' is deliberately not mapped until plan 3 adds its guard.
 };
 

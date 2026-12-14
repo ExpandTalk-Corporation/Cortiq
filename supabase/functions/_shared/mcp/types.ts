@@ -1,6 +1,6 @@
 // Shared MCP types. Type-only module: import with `import type` (Node type stripping in foundation tests).
 
-export type Permission = 'analytics:read' | 'ga4:read' | 'sql:execute';
+export type Permission = 'analytics:read' | 'records:read' | 'ga4:read' | 'sql:execute';
 export type DataClass = 'aggregate' | 'paths' | 'bot_traffic' | 'schema';
 export type ErrorCode =
   | 'unauthorized' | 'auth_unavailable' | 'rate_limited' | 'rate_limit_unavailable' | 'denied_permission'
