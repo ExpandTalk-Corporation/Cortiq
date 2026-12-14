@@ -63,7 +63,7 @@
       "get": {
         "tags": ["Visits"],
         "summary": "Get sessions",
-        "description": "Sessions filtered on `started_at`, newest first. IP address and raw user agent are not returned.",
+        "description": "Sessions filtered on `started_at`, newest first. IP address and raw user agent are not returned. Needs a key with the `records:read` permission: one row per session, page view or event cannot be suppressed like a small group, so keys created in the dashboard do not have it (403 `records_read_required`). Contact CortIQ to enable it for a key.",
         "operationId": "getVisits",
         "parameters": [
           { "$ref": "#/components/parameters/siteId" },
@@ -84,6 +84,7 @@
             }
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "429": { "$ref": "#/components/responses/RateLimitExceeded" }
         }
@@ -93,7 +94,7 @@
       "get": {
         "tags": ["Pages"],
         "summary": "Get page views",
-        "description": "Page views filtered on `viewed_at`, newest first.",
+        "description": "Page views filtered on `viewed_at`, newest first. Needs a key with the `records:read` permission: one row per session, page view or event cannot be suppressed like a small group, so keys created in the dashboard do not have it (403 `records_read_required`). Contact CortIQ to enable it for a key.",
         "operationId": "getPages",
         "parameters": [
           { "$ref": "#/components/parameters/siteId" },
@@ -114,6 +115,7 @@
             }
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "429": { "$ref": "#/components/responses/RateLimitExceeded" }
         }
@@ -123,7 +125,7 @@
       "get": {
         "tags": ["Referrers"],
         "summary": "Get traffic sources",
-        "description": "Counts sessions with a referrer, grouped by referrer hostname and sorted by count. Aggregates over the 1,000 most recent sessions with a referrer in the date range. No pagination.",
+        "description": "Counts sessions with a referrer, grouped by referrer hostname and sorted by count. Aggregates over the 1,000 most recent sessions with a referrer in the date range. No pagination. A hostname with fewer than 5 sessions is left out.",
         "operationId": "getReferrers",
         "parameters": [
           { "$ref": "#/components/parameters/siteId" },
@@ -151,7 +153,7 @@
       "get": {
         "tags": ["Agents"],
         "summary": "Get AI agent sessions",
-        "description": "AI agent sessions (e.g. ChatGPT agent, Perplexity Comet) filtered on `started_at`, newest first. Device fingerprint is not returned.",
+        "description": "AI agent sessions (e.g. ChatGPT agent, Perplexity Comet) filtered on `started_at`, newest first. Device fingerprint is not returned. Needs a key with the `records:read` permission: one row per session, page view or event cannot be suppressed like a small group, so keys created in the dashboard do not have it (403 `records_read_required`). Contact CortIQ to enable it for a key.",
         "operationId": "getAgents",
         "parameters": [
           { "$ref": "#/components/parameters/siteId" },
@@ -172,6 +174,7 @@
             }
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "429": { "$ref": "#/components/responses/RateLimitExceeded" }
         }
@@ -181,7 +184,7 @@
       "get": {
         "tags": ["Conversions"],
         "summary": "Get conversions",
-        "description": "Conversion events filtered on `created_at`, newest first. Form data and hashed email are not returned.",
+        "description": "Conversion events filtered on `created_at`, newest first. Form data and hashed email are not returned. Needs a key with the `records:read` permission: one row per session, page view or event cannot be suppressed like a small group, so keys created in the dashboard do not have it (403 `records_read_required`). Contact CortIQ to enable it for a key.",
         "operationId": "getConversions",
         "parameters": [
           { "$ref": "#/components/parameters/siteId" },
@@ -202,6 +205,7 @@
             }
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "429": { "$ref": "#/components/responses/RateLimitExceeded" }
         }
@@ -211,7 +215,7 @@
       "get": {
         "tags": ["Heatmaps"],
         "summary": "Get heatmap points",
-        "description": "Click and scroll heatmap points filtered on `created_at`, newest first.",
+        "description": "Click and scroll heatmap points filtered on `created_at`, newest first. Needs a key with the `records:read` permission: one row per session, page view or event cannot be suppressed like a small group, so keys created in the dashboard do not have it (403 `records_read_required`). Contact CortIQ to enable it for a key.",
         "operationId": "getHeatmaps",
         "parameters": [
           { "$ref": "#/components/parameters/siteId" },
@@ -238,6 +242,7 @@
             }
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "429": { "$ref": "#/components/responses/RateLimitExceeded" }
         }
@@ -406,7 +411,8 @@
         "type": "object",
         "properties": {
           "error": { "type": "string" },
-          "message": { "type": "string" }
+          "message": { "type": "string" },
+          "reason": { "type": "string" }
         }
       }
     },
@@ -417,6 +423,15 @@
           "application/json": {
             "schema": { "$ref": "#/components/schemas/Error" },
             "example": { "error": "Invalid or missing API key" }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The key lacks a permission this endpoint needs (reason `records_read_required`), or the site does not match the key",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "error": "Forbidden", "reason": "records_read_required" }
           }
         }
       },

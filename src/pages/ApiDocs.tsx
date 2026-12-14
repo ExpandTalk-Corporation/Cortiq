@@ -60,15 +60,15 @@ export default function ApiDocs() {
 
   const endpoints = [
     { method: 'GET', path: '/sites', description: 'The site this key is scoped to' },
-    { method: 'GET', path: '/sites/{id}/visits', description: 'Sessions' },
-    { method: 'GET', path: '/sites/{id}/pages', description: 'Page views' },
-    { method: 'GET', path: '/sites/{id}/referrers', description: 'Sessions per referrer hostname' },
-    { method: 'GET', path: '/sites/{id}/agents', description: 'AI agent sessions' },
-    { method: 'GET', path: '/sites/{id}/conversions', description: 'Conversion events' },
-    { method: 'GET', path: '/sites/{id}/heatmaps', description: 'Click and scroll heatmap points' },
+    { method: 'GET', path: '/sites/{id}/referrers', description: 'Sessions per referrer hostname (fewer than 5 left out)' },
+    { method: 'GET', path: '/sites/{id}/visits', description: 'Sessions (needs records:read)' },
+    { method: 'GET', path: '/sites/{id}/pages', description: 'Page views (needs records:read)' },
+    { method: 'GET', path: '/sites/{id}/agents', description: 'AI agent sessions (needs records:read)' },
+    { method: 'GET', path: '/sites/{id}/conversions', description: 'Conversion events (needs records:read)' },
+    { method: 'GET', path: '/sites/{id}/heatmaps', description: 'Click and scroll heatmap points (needs records:read)' },
   ];
 
-  const codeExample = `curl ${API_BASE}/sites/YOUR_SITE_ID/visits \\
+  const codeExample = `curl ${API_BASE}/sites/YOUR_SITE_ID/referrers \\
   -H "Authorization: Bearer ck_live_your_api_key_here" \\
   -G --data-urlencode "date_from=2026-01-01" \\
      --data-urlencode "date_to=2026-01-31" \\

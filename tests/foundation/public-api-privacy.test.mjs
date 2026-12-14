@@ -21,7 +21,7 @@ function db() {
   const ops = [];
   const { client } = mockDatabase((op) => {
     ops.push(op);
-    if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read'], rate_limit: 1000, expires_at: null }], error: null };
+    if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read', 'records:read'], rate_limit: 1000, expires_at: null }], error: null };
     if (op.rpc === 'consume_rate_limit') return { data: true, error: null };
     if (op.rpc) return { data: null, error: null };
     // Like PostgREST: only the selected columns come back (`name:col` aliases are not used on these tables).
@@ -57,6 +57,19 @@ test('values become paths and hostnames', async () => {
   assert.deepEqual([agent.conversion_page, agent.exit_page], ['/thanks', null]);
   const [point] = await (await h(get('heatmaps'))).json();
   assert.equal(point.url, '/p/1');
+});
+
+test('referrers: a hostname with fewer than 5 sessions is left out', async () => {
+  const sessions = [...Array(5)].map(() => ({ referrer_url: 'https://big.example.org/a' }))
+    .concat([...Array(4)].map(() => ({ referrer_url: 'https://small.example.org/b' })));
+  const { client } = mockDatabase((op) => {
+    if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['read'], rate_limit: 1000, expires_at: null }], error: null };
+    if (op.rpc === 'consume_rate_limit') return { data: true, error: null };
+    if (op.rpc) return { data: null, error: null };
+    return { data: op.table === 'tracking_sessions' ? sessions : [], error: null };
+  });
+  const h = await loadEdge('public-api', client, {});
+  assert.deepEqual(await (await h(get('referrers'))).json(), [{ domain: 'big.example.org', visits: 5 }]);
 });
 
 test('log_api_usage stores no IP', async () => {

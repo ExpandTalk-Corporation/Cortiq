@@ -182,6 +182,9 @@ authorize(principal, tool, input): SiteId | AuthError   // site must be in princ
   grouped, never one row per session. One rule per catalog tool (`mcp-small-counts.test.mjs`). Known limit: a total
   from one tool minus shown rows from another (e.g. sessions summary − daily series) can bound hidden groups; no
   cross-tool rounding is done. The reported-channel table still never reaches MCP.
+- public-api (same keys): `referrers` drops hostnames under 5. The record-level endpoints (visits, pages, agents,
+  conversions, heatmaps) cannot be suppressed per group, so they need `records:read`, which `create_api_key` never
+  grants; an admin adds it per key by SQL (`20261231200016`). Without it: 403 `records_read_required`, no table read.
 - Errors: fixed codes and messages; internal `error.message` only to logs.
 
 ### 5.6 Isolation in plan 1

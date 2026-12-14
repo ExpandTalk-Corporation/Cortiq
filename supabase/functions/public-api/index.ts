@@ -3,6 +3,7 @@ import { createClient } from '../_shared/supabase.ts';
 import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
 import { urlPath } from '../_shared/mcp/privacy.ts';
+import { SMALL_COUNT_MIN } from '../_shared/mcp/small-counts.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -182,10 +183,12 @@ async function handleGetReferrers(siteId: string, params: Record<string, string>
     referrersMap.set(domain, (referrersMap.get(domain) || 0) + 1);
   });
 
-  return Array.from(referrersMap.entries()).map(([domain, count]) => ({
-    domain,
-    visits: count
-  })).sort((a, b) => b.visits - a.visits);
+  // Same small-count rule as the MCP tools (_shared/mcp/small-counts.ts): a hostname with fewer than
+  // SMALL_COUNT_MIN sessions is left out.
+  return Array.from(referrersMap.entries())
+    .filter(([, count]) => count >= SMALL_COUNT_MIN)
+    .map(([domain, count]) => ({ domain, visits: count }))
+    .sort((a, b) => b.visits - a.visits);
 }
 
 /**
@@ -268,6 +271,8 @@ function resolveRoute(pathname: string): string[] {
   return parts;
 }
 
+const RECORD_RESOURCES = new Set(['visits', 'pages', 'agents', 'conversions', 'heatmaps']);
+
 function json(status: number, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
@@ -346,6 +351,11 @@ serve(async (req) => {
         return json(403, { error: 'Forbidden' });
       }
       const resource = pathParts[2];
+      // One row per session, page view, agent session, conversion or click cannot be suppressed like a group, so
+      // these need records:read, which dashboard-created keys never get (MCP spec §5.5).
+      if (RECORD_RESOURCES.has(resource) && !principal.permissions.has('records:read')) {
+        return json(403, { error: 'Forbidden', reason: 'records_read_required' });
+      }
 
       switch (resource) {
         case 'visits':
