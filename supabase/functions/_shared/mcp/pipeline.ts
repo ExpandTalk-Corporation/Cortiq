@@ -1,5 +1,5 @@
 // One path for every tools/call (spec §5.1): charge 1 unit → tool → authorize → charge the rest → input → handler →
-// audit. M2 (runbook step 10): the first unit is charged before lookup and authorize, so unknown tools and denied
+// small-count suppression → audit. M2 (runbook step 10): the first unit is charged before lookup and authorize, so unknown tools and denied
 // calls count against the key's hourly limit and every audit row they write is bounded by it.
 import { authorize } from './principal.ts';
 import { consumeRateLimit } from './rate-limit.ts';
@@ -8,12 +8,14 @@ import { validateInput } from './input.ts';
 import { getTool } from './registry.ts';
 import { scopedDb } from './scoped-db.ts';
 import { ERRORS } from './privacy.ts';
+import { suppressSmallCounts } from './small-counts.ts';
 import { ToolError } from './errors.ts';
 import { DEFAULT_TIME_ZONE, siteTimeZone } from '../site-time.ts';
 import type { AuditDetail, DbClient, ErrorCode, Principal, ToolServices } from './types.ts';
 
 type Deps = { client: DbClient; principal: Principal; now?: Date; timeoutMs?: number;
-              services?: (siteId: string) => ToolServices; lookup?: typeof getTool };
+              services?: (siteId: string) => ToolServices; lookup?: typeof getTool;
+              suppress?: typeof suppressSmallCounts };
 type Result = { ok: true; result: unknown } | { ok: false; code: ErrorCode; message: string };
 
 const fail = (code: ErrorCode): Result => ({ ok: false, code, message: ERRORS[code].message });
@@ -59,7 +61,8 @@ export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Pro
       services: (deps.services ?? (() => ({})))(siteId),
       annotate: (d: AuditDetail) => { detail = { ...detail, ...d }; },
     };
-    const result = await handler(ctx, checked.value);
+    // Small groups are suppressed for every tool before anything leaves CortIQ or is measured for the audit row.
+    const result = (deps.suppress ?? suppressSmallCounts)(meta.name, await handler(ctx, checked.value));
     const text = JSON.stringify(result);
     // M3 (final-fixes.md): UTF-8 bytes, not UTF-16 code units.
     await audit('ok', { rows: countRows(result), bytes: new TextEncoder().encode(text).length });
