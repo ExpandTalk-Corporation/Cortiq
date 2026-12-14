@@ -1,10 +1,10 @@
 > **DRAFT, not in force. Requires review by US counsel.**
 > This text is not part of the DPA, the Terms of Service or any contract until US counsel has reviewed it and it is
-> published as DPA version 1.8 under the change procedure in section 12 of the Terms of Service. The live DPA is
-> `DPA.md` (version 1.7). Section references are working hypotheses for counsel to check; they are CortIQ's
+> published as DPA version 1.9 under the change procedure in section 12 of the Terms of Service. The live DPA is
+> `DPA.md` (version 1.8). Section references are working hypotheses for counsel to check; they are CortIQ's
 > technical description, not legal advice.
 
-# DPA addendum: California service provider terms (draft for DPA 1.8)
+# DPA addendum: California service provider terms (draft for DPA 1.9)
 
 **Parties:** the Customer and Expandtalk Corporation AB ("CortIQ"), as in the DPA.
 
@@ -60,7 +60,7 @@ proportionate. Per CortIQ feature:
 | In-browser bot checks | Classifies automated clients after analytics consent | Security and integrity, §1798.140(e)(2); analytic services, §1798.140(e)(5) |
 | Conversion and lead-quality matching (optional) | Matches the hash of an email address from the Customer's CRM to a conversion recorded with marketing consent and stores the lead status | Analytic services, §1798.140(e)(5) |
 | Consent records | Stores the visitor's consent choices, including Global Privacy Control, as proof of consent and to apply them | Analytic services, §1798.140(e)(5) (performing the service the Customer instructs) |
-| Reports, exports, API and MCP access, AI insights on aggregated statistics | Delivers the above results to the Customer | Analytic services, §1798.140(e)(5) |
+| Reports, exports, API and MCP access, AI insights on aggregated statistics | Delivers the above results to the Customer, or through the Agent API to a system the Customer chooses with its API key (DPA Section 3.1a) | Analytic services, §1798.140(e)(5) |
 
 **2.3** The transfer of data to Google Ads and the HubSpot-to-Google-Ads flow are not business purposes of this
 addendum. Section 6 covers them.
