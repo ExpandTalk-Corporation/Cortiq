@@ -17,7 +17,7 @@ export const cortiq_describe_schema: ToolHandler = async (ctx, input) => {
   return {
     site_id: ctx.siteId,
     tools: CATALOG.map((t) => ({ name: t.name, group: t.group, measures: t.description, data_classes: t.dataClasses })),
-    privacy: 'Pages are returned as paths without query strings or fragments; identifying path segments are shown as :id. No session ids, element text or link labels are returned.',
+    privacy: 'Pages are returned as paths without query strings or fragments; identifying path segments are shown as :id. No session ids, element text or link labels are returned. Groups counted from fewer than 5 sessions or events are left out or shown as "<5".',
     ai_platforms_tracked_this_period: aiPlatforms,
     device_types: ['mobile', 'tablet', 'desktop'],
     note: 'Every tool is scoped to the site of your API key.',

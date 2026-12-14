@@ -15,6 +15,8 @@ function setup({ rate = true, rateError = null, rows = [{ id: 'r', url: '/a', vi
   const principal = Object.freeze({ keyId: 'k1', primarySiteId: 's1', siteIds: ['s1'], permissions: new Set(['analytics:read']), rateLimit: 1000, expiresAt: null });
   return { calls, client, principal };
 }
+// Fake tools have no small-count rule; the real rules are tested in mcp-small-counts.test.mjs.
+const keep = (_name, result) => result;
 const audits = (calls) => calls.filter((c) => c.table === 'mcp_tool_calls').map((c) => c.payload);
 const order = (calls) => calls.map((c) => c.rpc ?? c.table);
 
@@ -58,11 +60,11 @@ test('a tool costing 3 units is charged 1 before authorize and 2 after', async (
   const s = setup();
   const lookup = () => ({ meta: { name: 'cortiq_fake', permission: 'analytics:read', costUnits: 3, tables: [],
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } }, handler: async () => ({ rows: [] }) });
-  const r = await callTool({ ...s, lookup }, 'cortiq_fake', {});
+  const r = await callTool({ ...s, suppress: keep, lookup }, 'cortiq_fake', {});
   assert.equal(r.ok, true);
   assert.deepEqual(charges(s.calls), [1, 2]);
   const denied = setup();
-  await callTool({ ...denied, lookup }, 'cortiq_fake', { site_id: 's2' });
+  await callTool({ ...denied, suppress: keep, lookup }, 'cortiq_fake', { site_id: 's2' });
   assert.deepEqual(charges(denied.calls), [1]);                  // denied: the rest is never charged
 });
 
@@ -121,7 +123,7 @@ const fakeTool = (handler) => () => ({ meta: { name: 'cortiq_fake', permission: 
 
 test('ToolError keeps its code and fixed message and is audited with that outcome', async () => {
   const s = setup();
-  const r = await callTool({ ...s, lookup: fakeTool(async () => { throw new ToolError('invalid_input', 'Bad range.'); }) }, 'cortiq_fake', {});
+  const r = await callTool({ ...s, suppress: keep, lookup: fakeTool(async () => { throw new ToolError('invalid_input', 'Bad range.'); }) }, 'cortiq_fake', {});
   assert.deepEqual(r, { ok: false, code: 'invalid_input', message: 'Bad range.' });
   assert.equal(audits(s.calls)[0].outcome, 'invalid_input');
 });
@@ -130,7 +132,7 @@ test('ctx carries services for the authorized site, a frozen principal view and 
   const s = setup();
   let seen;
   const services = (siteId) => ({ probe: siteId });
-  const r = await callTool({ ...s, services, lookup: fakeTool(async (ctx) => {
+  const r = await callTool({ ...s, services, suppress: keep, lookup: fakeTool(async (ctx) => {
     seen = ctx;
     ctx.annotate({ sql_hash: 'h1' });
     return { rows: [] };
@@ -180,7 +182,7 @@ for (const [label, limit] of [['negative', -1], ['fractional', 1.5], ['over max'
 test('bytes_returned counts UTF-8 bytes of the result', async () => {
   const s = setup();
   const result = { rows: ['éé', '\u{1F600}'] };              // 2-byte chars and a 4-byte (surrogate pair) char
-  const r = await callTool({ ...s, lookup: fakeTool(async () => result) }, 'cortiq_fake', {});
+  const r = await callTool({ ...s, suppress: keep, lookup: fakeTool(async () => result) }, 'cortiq_fake', {});
   assert.equal(r.ok, true);
   const text = JSON.stringify(result);
   const utf8 = Buffer.byteLength(text, 'utf8');
@@ -202,13 +204,13 @@ test('window tools get the site time zone in ctx; tools without a window skip th
   const windowed = () => ({ meta: { name: 'cortiq_fake', permission: 'analytics:read', costUnits: 1, tables: [],
     inputSchema: { type: 'object', properties: { since: { type: 'string', format: 'date' } }, additionalProperties: false } },
     handler: async (ctx) => { seen = ctx.timeZone; return {}; } });
-  assert.equal((await callTool({ ...s, client, lookup: windowed }, 'cortiq_fake', {})).ok, true);
+  assert.equal((await callTool({ ...s, client, suppress: keep, lookup: windowed }, 'cortiq_fake', {})).ok, true);
   assert.equal(seen, 'Europe/Stockholm');
   clearSiteTimeZoneCache();
   s.calls.length = 0;
   const plain = () => ({ meta: { ...windowed().meta, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     handler: async (ctx) => { seen = ctx.timeZone; return {}; } });
-  await callTool({ ...s, client, lookup: plain }, 'cortiq_fake', {});
+  await callTool({ ...s, client, suppress: keep, lookup: plain }, 'cortiq_fake', {});
   assert.equal(seen, 'UTC');
   assert.ok(!order(s.calls).includes('sites'), 'no sites read for a tool without since/until');
 });

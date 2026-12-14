@@ -174,8 +174,14 @@ authorize(principal, tool, input): SiteId | AuthError   // site must be in princ
 - URLs: path only (query string and fragment stripped), with `_shared/aggregate.js` masking of ids/emails in paths.
 - No session ids, visitor ids, IPs, raw `element_text`, `form_data` or field values in any tool output.
   `cortiq_form_analytics` selects named columns.
-- Small counts are returned as they are for the site owner's own data (same as the dashboard); the
-  reported-channel suppression rules do not apply because that table never reaches MCP.
+- Small counts (changed 2026-12-14, before the first external site): `_shared/mcp/small-counts.ts`, applied by the
+  pipeline to every result. A group counted from fewer than 5 sessions or events is left out of a list
+  (`suppressed_groups`, `privacy_note`) or shown as `"<5"` where it is a single figure; its averages and rates are
+  null. Totals beside a list are recomputed from the shown rows; device shares are of the shown sessions. Training and
+  citation crawler rows are not suppressed (not people); agentic and unknown bot rows are. The journey fallback is
+  grouped, never one row per session. One rule per catalog tool (`mcp-small-counts.test.mjs`). Known limit: a total
+  from one tool minus shown rows from another (e.g. sessions summary − daily series) can bound hidden groups; no
+  cross-tool rounding is done. The reported-channel table still never reaches MCP.
 - Errors: fixed codes and messages; internal `error.message` only to logs.
 
 ### 5.6 Isolation in plan 1
