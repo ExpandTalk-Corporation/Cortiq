@@ -85,8 +85,9 @@ FROM (SELECT overlay(s.sid placing n::text from 23 for 1)::uuid AS sid, s.tag
 
 -- cortiq_heatmap_grid returns integer grid cells only, so B1's row uses A1's own URL and a distinctive cell
 -- (97, 13) that must never show up in A1's grid (tests/mcp-e2e/isolation.test.mjs).
+-- x_coordinate varies with n because (site, url, device, x, y, type, date) is unique; the grid cell stays the same.
 INSERT INTO public.heatmap_data (site_id, url, interaction_type, device_type, x_coordinate, y_coordinate, grid_x, grid_y)
-SELECT v.a::uuid, v.b, v.c, v.d, v.e, v.f, v.g, v.h FROM (VALUES
+SELECT v.a::uuid, v.b, v.c, v.d, v.e + n, v.f, v.g, v.h FROM (VALUES
   ('00000000-0000-4000-b000-0000000000a1', 'https://a1.example.test/pricing', 'click', 'desktop', 100, 200, 10, 20),
   ('00000000-0000-4000-b000-0000000000b1', 'https://a1.example.test/pricing', 'click', 'desktop', 970, 130, 97, 13)
 ) AS v(a, b, c, d, e, f, g, h) CROSS JOIN generate_series(0, 4) AS n;
