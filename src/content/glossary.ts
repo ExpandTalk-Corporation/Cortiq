@@ -329,7 +329,7 @@ export const GLOSSARY: ContentPageData = {
             {
               id: 'lead-quality',
               term: 'Lead quality',
-              definition: 'The quality a CRM assigns to a lead after a form conversion. From HubSpot, CortIQ stores **Priority**, **Qualified** or **Challenge**, valued at 300, 100 and 0 when sent to Google Ads as conversion adjustments.',
+              definition: 'The quality a CRM assigns to a lead after a form conversion. From HubSpot, CortIQ stores **Priority**, **Qualified** or **Challenge**, valued at 300, 100 and 0 when sent to Google Ads as a click conversion, matched on gclid.',
             },
             {
               id: 'attribution-gap',
