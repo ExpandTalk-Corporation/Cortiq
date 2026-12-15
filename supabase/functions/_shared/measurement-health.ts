@@ -2,7 +2,8 @@
 // dashboard shows for it. No imports: the dashboard and the tests import this file directly.
 
 export type CheckStatus = 'ok' | 'warning' | 'broken' | 'unknown';
-export type CheckKey = 'uptime' | 'pipelines' | 'goals_configured' | 'goal_health' | 'consent_rate' | 'conversions';
+export type CheckKey = 'uptime' | 'pipelines' | 'goals_configured' | 'goal_health' | 'consent_rate' | 'conversions'
+  | 'aggregate_engagement';
 export type SignalKey = 'page_views' | 'clicks_button' | 'clicks_link' | 'clicks_nav' | 'form_sessions'
   | 'consent_choices' | 'aggregate_hits' | 'server_hits' | 'link_clicks' | 'conversions';
 
@@ -20,6 +21,7 @@ export const CHECKS: Record<CheckKey, { label: string; fixTab: string }> = {
   goal_health: { label: 'Goal health', fixTab: 'conversion-goals' },
   consent_rate: { label: 'Consent rate', fixTab: 'consent' },
   conversions: { label: 'Conversions', fixTab: 'forms' },
+  aggregate_engagement: { label: 'Engagement time (aggregate)', fixTab: 'setup' },
 };
 
 export const SIGNALS: Record<SignalKey, string> = {
@@ -77,6 +79,25 @@ export function checkSentence(c: HealthCheck): string {
     case 'conversions': {
       const n = (e.open ?? []).length;
       return n ? `${plural(n, 'conversion alert', 'conversion alerts')} open (see below).` : 'No conversion alerts open.';
+    }
+    case 'aggregate_engagement': {
+      // Only aggregate sites get this check. Missing time is never presented as an observed zero.
+      const visits = Number(e.visits_7d ?? 0);
+      if (c.status === 'unknown') {
+        return `Too few aggregate visits to judge engagement time (${visits} in the last 7 days; ${Number(e.min_visits ?? 50)} needed).`;
+      }
+      if (c.status === 'ok') {
+        return e.measured_since
+          ? `Engagement time arrives. Measured since ${e.measured_since}; earlier periods have no engagement time and are not comparable.`
+          : 'Engagement time arrives.';
+      }
+      if (e.reason === 'stopped') {
+        return `Suspected measurement gap: engagement time arrived until ${e.last_measured}, but none across ${visits} visits in the last 7 days. Check that the site still loads the same beacon.`;
+      }
+      if (e.confidence === 'confirmed' && e.snippet_version) {
+        return `No engagement time: the home page loads tracker ${e.snippet_version}, and engagement time needs 5.5.9 or later. Update the snippet or the plugin.`;
+      }
+      return `Suspected measurement gap: no engagement time across ${visits} visits in the last 7 days. Engagement time needs the aggregate beacon from 5.5.9; the version on the site could not be read. Average engagement time shows "Not measured" until it arrives.`;
     }
     default:
       return `Check ${String((c as HealthCheck).key)}: ${(c as HealthCheck).status}.`;

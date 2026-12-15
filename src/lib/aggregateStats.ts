@@ -13,6 +13,10 @@ export interface AggregateSummary {
   avgEngagementSeconds: number;
   filteredHits: number;
   daysWithData: number;
+  /** Engagement time comes from beacon 5.5.9+. Days without it are missing data, not zero seconds:
+   *  not_measured = no day in the range has time, partial = some days do. days/sourceDays are null
+   *  when the RPC predates 20261231200017_measurement_gaps.sql. */
+  engagementTime: { status: 'measured' | 'partial' | 'not_measured'; days: number | null; sourceDays: number | null };
   topSources: { label: string; visits: number; visitors: number; engagedVisits: number }[];
   topPages: { path: string; pageviews: number; entries: number }[];
   /** Totals minus the listed top 10, so the table adds up to the totals above it; null when nothing was cut. */
@@ -26,6 +30,7 @@ type Row = Record<string, unknown>;
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
 const ratio = (a: number, b: number) => (b > 0 ? a / b : 0);
+const count = (v: unknown) => (v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Number(v));
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((r): r is Row => !!r && typeof r === 'object') : []);
 
 export function sourceLabel(r: { referrer_domain?: string; utm_source?: string; utm_medium?: string }): string {
@@ -40,6 +45,12 @@ export function toAggregateSummary(raw: unknown): AggregateSummary {
   const visits = n(r.visits);
   const engagedVisits = n(r.engaged_visits);
   const pageviews = n(r.pageviews);
+  const days = count(r.engagement_days);
+  const sourceDays = count(r.source_days);
+  const noTime = days !== null ? days === 0 : n(r.engagement_ms) === 0;
+  const engagementStatus = visits === 0 ? 'measured'
+    : noTime ? 'not_measured'
+    : days !== null && sourceDays !== null && days < sourceDays ? 'partial' : 'measured';
   const topSources = rows(r.top_sources).map(x => ({
     label: label(x), visits: n(x.visits), visitors: n(x.visitors), engagedVisits: n(x.engaged_visits),
   }));
@@ -58,6 +69,7 @@ export function toAggregateSummary(raw: unknown): AggregateSummary {
     avgEngagementSeconds: ratio(n(r.engagement_ms), visitors) / 1000,
     filteredHits: n(r.filtered_hits),
     daysWithData: n(r.days_with_data),
+    engagementTime: { status: engagementStatus, days, sourceDays },
     topSources,
     topPages,
     otherSources: otherVisits > 0 ? {

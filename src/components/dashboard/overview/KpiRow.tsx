@@ -3,6 +3,7 @@ import { comparePeriods } from '@/lib/dashboard/filters';
 import { Sparkline } from '@/components/dashboard/widgets/Sparkline';
 import { WidgetCard } from '@/components/dashboard/widgets/WidgetCard';
 import type { OverviewMetrics } from '@/hooks/useOverviewMetrics';
+import { aiVisitsStatus } from '@/lib/aiMeasurement';
 
 const fmt = new Intl.NumberFormat('en-US');
 
@@ -26,12 +27,14 @@ export function KpiRow({ m, from, to, segmented = false, aggregateOnly = false }
 }) {
   const convRate = (t: { visits: number; conversions: number }) => (t.visits ? (t.conversions / t.visits) * 100 : 0);
   const prevVisits = m.previous.visits;
+  const aiMeasured = aiVisitsStatus({ currentAi: m.current.ai.total, consentedVisits: m.current.visits, serverHits: m.serverHits }) === 'measured';
   const allTiles = [
     { label: 'Visits', cur: m.current.visits, prev: prevVisits, sample: prevVisits, series: m.daily.map((d) => d.visits) },
     { label: 'Page views', cur: m.current.pageViews, prev: m.previous.pageViews, sample: m.previous.pageViews, series: m.daily.map((d) => d.pageViews) },
     { label: 'Conversions', cur: m.current.conversions, prev: m.previous.conversions, sample: m.previous.conversions, series: m.daily.map((d) => d.conversions) },
     { label: 'Conversion rate', cur: convRate(m.current), prev: convRate(m.previous), sample: prevVisits, series: null, pct: true },
-    { label: segmented ? 'AI visits (not segmented)' : 'AI visits', cur: m.current.ai.total, prev: m.previous.ai.total, sample: m.previous.ai.total, series: m.daily.map((d) => d.ai) },
+    { label: segmented ? 'AI visits (not segmented)' : 'AI visits', cur: m.current.ai.total, prev: m.previous.ai.total, sample: m.previous.ai.total, series: aiMeasured ? m.daily.map((d) => d.ai) : null,
+      notMeasured: !aiMeasured },
     // Bots carry no UTM tags, so AI traffic ignores the segment; a ratio against
     // segmented visits would mix two populations.
     ...(segmented ? [] : [{ label: 'AI per 100 visits', cur: m.current.visits ? (m.current.ai.total / m.current.visits) * 100 : 0,
@@ -57,8 +60,18 @@ export function KpiRow({ m, from, to, segmented = false, aggregateOnly = false }
           // sparklines on the same row however the labels wrap.
           <div key={t.label} className="flex flex-col gap-1">
             <p className="line-clamp-2 min-h-[2.5rem] text-sm leading-5 text-muted-foreground">{t.label}</p>
-            <p className="text-2xl font-semibold tabular-nums">{t.pct ? `${t.cur.toFixed(1)}%` : fmt.format(Math.round(t.cur * 10) / 10)}</p>
-            <div className="min-h-4 whitespace-nowrap"><Delta current={t.cur} previous={t.prev} sample={t.sample} /></div>
+            {t.notMeasured ? (
+              // No AI source reported in the period: missing data, not zero AI visits.
+              <>
+                <p className="text-2xl font-semibold text-muted-foreground" title="No AI source in this period: the browser layer needs analytics consent and server-side measurement is not set up">Not measured</p>
+                <div className="min-h-4 whitespace-nowrap text-xs text-muted-foreground">{t.prev > 0 ? 'Not comparable' : '—'}</div>
+              </>
+            ) : (
+              <>
+                <p className="text-2xl font-semibold tabular-nums">{t.pct ? `${t.cur.toFixed(1)}%` : fmt.format(Math.round(t.cur * 10) / 10)}</p>
+                <div className="min-h-4 whitespace-nowrap"><Delta current={t.cur} previous={t.prev} sample={t.sample} /></div>
+              </>
+            )}
             {t.series ? <Sparkline data={t.series} /> : <div style={{ height: 40 }} aria-hidden="true" />}
           </div>
         ))}
