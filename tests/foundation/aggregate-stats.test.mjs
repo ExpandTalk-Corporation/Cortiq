@@ -21,7 +21,7 @@ test('toAggregateSummary maps the RPC payload and tolerates junk', () => {
   assert.deepEqual(s, {
     visitors: 4, visits: 5, pageviews: 6,
     engagedVisits: 2, engagementRate: 0.4, engagedVisitsPerVisitor: 0.5, avgEngagementSeconds: 42.5, filteredHits: 9,
-    daysWithData: 1,
+    daysWithData: 1, engagementTime: { status: 'measured', days: null, sourceDays: null },
     topSources: [{ label: 'google.com', visits: 1, visitors: 1, engagedVisits: 1 }],
     topPages: [{ path: '/', pageviews: 3, entries: 2 }],
     otherSources: { visits: 4, visitors: 3, engagedVisits: 1 },
@@ -31,7 +31,7 @@ test('toAggregateSummary maps the RPC payload and tolerates junk', () => {
   });
   assert.deepEqual(toAggregateSummary(null), {
     visitors: 0, visits: 0, pageviews: 0, engagedVisits: 0, engagementRate: 0, engagedVisitsPerVisitor: 0,
-    avgEngagementSeconds: 0, filteredHits: 0, daysWithData: 0, topSources: [], topPages: [], otherSources: null, otherPages: null, conversions: [], conversionsByGoal: [],
+    avgEngagementSeconds: 0, filteredHits: 0, daysWithData: 0, engagementTime: { status: 'measured', days: null, sourceDays: null }, topSources: [], topPages: [], otherSources: null, otherPages: null, conversions: [], conversionsByGoal: [],
   });
 });
 
@@ -47,4 +47,14 @@ test('toAggregateSummary: Other row makes the top lists add up to the totals', (
   const exact = toAggregateSummary({ visits: 10, pageviews: 5, top_sources: [{ visits: 10 }], top_pages: [{ path: '/', pageviews: 7 }] });
   assert.equal(exact.otherSources, null);
   assert.equal(exact.otherPages, null);
+});
+
+test('engagement time: missing data is "not measured", never an observed zero', () => {
+  const t = (raw) => toAggregateSummary(raw).engagementTime;
+  assert.deepEqual(t({ visits: 300, engagement_ms: 0, source_days: 7, engagement_days: 0 }), { status: 'not_measured', days: 0, sourceDays: 7 });
+  assert.deepEqual(t({ visits: 300, engagement_ms: 5000, source_days: 7, engagement_days: 2 }), { status: 'partial', days: 2, sourceDays: 7 });
+  assert.deepEqual(t({ visits: 300, engagement_ms: 5000, source_days: 7, engagement_days: 7 }), { status: 'measured', days: 7, sourceDays: 7 });
+  // An RPC without the day counts (before migration 20261231200017): fall back on the total.
+  assert.equal(t({ visits: 300, engagement_ms: 0 }).status, 'not_measured');
+  assert.equal(t({ visits: 0, engagement_ms: 0 }).status, 'measured', 'no visits: nothing is missing');
 });

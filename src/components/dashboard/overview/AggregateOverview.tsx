@@ -75,7 +75,7 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
             ['Engaged visits', fmt(data.engagedVisits)],
             ['Engagement rate', pct(data.engagementRate)],
             ['Engaged visits per daily visitor', dec(data.engagedVisitsPerVisitor)],
-            ['Average engagement time', duration(data.avgEngagementSeconds)],
+            ['Average engagement time', data.engagementTime.status === 'not_measured' ? 'Not measured' : duration(data.avgEngagementSeconds)],
           ] as const).map(([label, value]) => (
             <div key={label}>
               <div className="text-2xl font-bold">{value}</div>
@@ -83,6 +83,14 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
             </div>
           ))}
         </div>
+        {data.engagementTime.status !== 'measured' && (
+          // Missing engagement time is a measurement gap, not zero seconds: say so instead of diluting averages.
+          <p className="text-xs text-muted-foreground" role="note">
+            {data.engagementTime.status === 'not_measured'
+              ? 'Engagement time was not measured in this period (it needs the aggregate beacon from 5.5.9). Engaged visits count only visits with 2 or more page views or a conversion, so the engagement rate is a lower bound.'
+              : `Engagement time was measured on ${data.engagementTime.days} of ${data.engagementTime.sourceDays} days with visits; days before the 5.5.9 beacon have none. The average and the engagement rate are lower bounds and not comparable with fully measured periods.`}
+          </p>
+        )}
         {data.filteredHits > 0 && (
           <p className="text-xs text-muted-foreground">
             {fmt(data.filteredHits)} {data.filteredHits === 1 ? 'hit was' : 'hits were'} filtered out as bot bursts

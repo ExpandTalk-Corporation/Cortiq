@@ -405,6 +405,12 @@ Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
   `site_uptime.snippet_version`; the UI compares it with `src/lib/sri-manifest.json`.
 - `conversion_alerts`: `goal_silent`, `form_zero_completions`, `form_abandon_spike`, run hourly from `pipeline-freshness`
   via `check_conversion_alerts()`. Thresholds in SQL and `_shared/conversion-alerts.ts` (test keeps them equal).
+- Missing data is never shown as zero (2026-12-07, `20261231200017_measurement_gaps.sql`): aggregate sites get the
+  `aggregate_engagement` check (≥ 50 visits in 7 days, else `unknown`; no engagement time = `warning` with
+  `confidence` `suspected`, or `confirmed` only when `snippet_version` < 5.5.9; `measured_since` = method change date).
+  `get_aggregate_summary` returns `source_days`/`engagement_days` → "Not measured" / partly measured in
+  AggregateOverview. AI visits with no source in the period (no server hits, no consented visits) → "Not measured" /
+  "Not comparable" (`src/lib/aiMeasurement.ts`).
 - AI insights cite server facts as `{{mN}}` (`_shared/insight-facts.ts`); `validateInsight` rejects bare digits,
   one retry, then the insight is dropped (`agent_runs.data_snapshot.rejected`). Facts are in `data_snapshot.facts`.
 
