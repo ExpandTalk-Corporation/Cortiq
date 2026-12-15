@@ -56,7 +56,7 @@ const features = [
     icon: <Link2 className="h-7 w-7" />,
     title: "First-Party Click ID Capture",
     description: "Capture ad click IDs from landing URLs and keep them first-party — only with marketing consent.",
-    items: ["gclid, fbclid, msclkid", "ttclid, li_fat_id", "Marketing consent required", "Feeds Enhanced Conversions upload"],
+    items: ["gclid, fbclid, msclkid", "ttclid, li_fat_id", "Marketing consent required", "gclid feeds Google Ads upload (in development)"],
   },
   {
     icon: <Target className="h-7 w-7" />,

@@ -177,7 +177,7 @@ export const INTEGRATIONS: ContentPageData = {
         {
           type: 'list',
           items: [
-            '**HubSpot lead quality → Google Ads:** sending lead quality from HubSpot back to Google Ads as conversion adjustments.',
+            '**HubSpot lead quality → Google Ads:** sending lead quality from HubSpot back to Google Ads as click conversions, matched on gclid.',
             '**Google Ads campaign import:** campaign cost and conversion data next to CortIQ conversions.',
             '**Server-side conversion signals:** Meta Conversions API and GA4 Measurement Protocol.',
             '**Bing Webmaster Tools** import.',
