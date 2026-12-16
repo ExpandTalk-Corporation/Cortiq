@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(p, 'utf8');
-const INGEST = ['track-event', 'ai-bot-tracker', 'visitor-identification', 'record-conversion', 'link-click-counter'];
+const INGEST = ['track-event', 'ai-bot-tracker', 'visitor-identification', 'record-conversion', 'link-click-counter',
+  'aggregate-hit'];
 
 test('ingest functions acknowledge Tracking Check requests before any write', () => {
   for (const fn of INGEST) {

@@ -141,6 +141,40 @@ test('skips: disabled site, GPC, bots and audit tools (Review Focus 4), rate lim
   }
 });
 
+test('bot pageviews are counted per class on enabled sites only, never ingested, always skipped', async () => {
+  const counts = (rpcCalls) => rpcCalls.filter((c) => c.name === 'count_aggregate_bot').map((c) => c.args);
+  const pv = { siteId: SITE, kind: 'pageview', url: 'https://shop.test/' };
+  const cases = [
+    [setup(), pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, 'training_crawler'],
+    [setup(), pv, { ua: 'Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/130.0 Safari/537.36' }, 'generic_bot'],
+    [setup(), pv, { ua: '' }, 'generic_bot'],
+    [setup(), pv, { ua: 'curl/8.4.0 bot' }, 'generic_bot'],
+    [setup(), pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)', key: 'tk_' + 'z'.repeat(32) }, null],
+    [setup(), { ...pv, url: 'https://elsewhere.test/' }, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+    [setup(), { ...pv, kind: 'engagement', ms: 5000 }, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+    [setup({ site: { id: SITE, user_id: OWNER, is_active: true, domain: 'shop.test', aggregate_measurement: false, conversion_goals: [] } }),
+      pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+    [setup({ rate: { data: false, error: null } }), pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+  ];
+  for (const [{ handler, rpcCalls }, body, opts, cls] of cases) {
+    const res = await handler(post(body, opts));
+    assert.equal(res.status, 200, String(cls));
+    assert.deepEqual(await res.json(), { skipped: 'bot' });
+    assert.equal(ingests(rpcCalls).length, 0);
+    assert.deepEqual(counts(rpcCalls), cls ? [{ p_site_id: SITE, p_class: cls }] : [], `${opts.ua} ${body.url} ${body.kind}`);
+    const rl = rpcCalls.find((c) => c.name === 'check_rate_limit');
+    if (rl) assert.equal(rl.args.p_key, `aggbot:${SITE}`);
+  }
+});
+
+test('Tracking Check runs are acknowledged without a lookup or an ingest', async () => {
+  const { handler, rpcCalls } = setup();
+  const res = await handler(post({ siteId: SITE, kind: 'pageview', url: 'https://shop.test/' }, { ua: `${CHROME} CortIQ-TrackingCheck` }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).skipped, 'tracking_check');
+  assert.equal(rpcCalls.length, 0);
+});
+
 test('auth and validation: bad key 401, wrong siteId 401, foreign host 400, bad kind 400, big body 413', async () => {
   assert.equal((await setup().handler(post({ siteId: SITE, kind: 'pageview', url: 'https://shop.test/' }, { key: null }))).status, 401);
   assert.equal((await setup().handler(post({ siteId: 'other', kind: 'pageview', url: 'https://shop.test/' }))).status, 401);

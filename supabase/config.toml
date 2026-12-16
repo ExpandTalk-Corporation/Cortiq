@@ -143,6 +143,9 @@ verify_jwt = false
 [functions.site-uptime]
 verify_jwt = false
 
+[functions.traffic-baseline]
+verify_jwt = false
+
 [functions.sentrisk-ci]
 verify_jwt = false
 
