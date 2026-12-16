@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { intelDb, asUser, OWNER, OTHER, S1 } from './measurement-intel-fixture.mjs';
-import { SERIES_KEYS } from '../../supabase/functions/_shared/measurement-intel/series.ts';
+import { SERIES, SERIES_KEYS } from '../../supabase/functions/_shared/measurement-intel/series.ts';
 
 const TZ = 'Europe/Stockholm';
 async function db() {
@@ -73,6 +73,7 @@ test('rates return numerator and denominator; forms filter by form_id', async ()
   await pg.query(`INSERT INTO public.form_sessions (site_id, form_id, started_at, completed_at) VALUES
     ($1, 'contact', $2::timestamptz, $2::timestamptz), ($1, 'contact', $2::timestamptz, NULL),
     ($1, 'newsletter', $2::timestamptz, $2::timestamptz), ($1, 'contact', $3::timestamptz, NULL)`, [S1, noon(d3), noon(d4)]);
+  await pg.query(`INSERT INTO public.page_views (site_id, viewed_at) VALUES ($1, $2::timestamptz)`, [S1, noon(d4)]);
   assert.deepEqual(pick(await series(pg, 'analytics_accept_rate', d4, d3), d3), { day: d3, value: 1, denominator: 3, coverage: 'measured' });
   assert.equal(pick(await series(pg, 'consent_choices', d4, d3), d3).value, 3);
   assert.deepEqual(pick(await series(pg, 'form_completion_rate', d4, d3, { form_id: 'contact' }), d3),
@@ -116,8 +117,12 @@ test('another user gets no rows; aggregate series follow the method', async () =
     [S1, noon(d5)]);
   rows = await series(pg, 'aggregate_visits', d6, d4);
   assert.equal(pick(rows, d6).value, 7, 'own data is measured');
-  assert.deepEqual(pick(rows, d5), { day: d5, value: 0, denominator: null, coverage: 'measured' });
   assert.equal(pick(rows, d4).value, 9);
+  assert.deepEqual(pick(rows, d5), { day: d5, value: null, denominator: null, coverage: 'unknown' },
+    'a page view says nothing about the beacon');
+  await pg.query(`INSERT INTO public.aggregate_filtered_daily (site_id, day, hits) VALUES ($1, $2, 3)`, [S1, d5]);
+  rows = await series(pg, 'aggregate_visits', d6, d4);
+  assert.deepEqual(pick(rows, d5), { day: d5, value: 0, denominator: null, coverage: 'measured' }, 'beacon hits, all filtered');
 });
 
 test('retention cutoff, inactive sites, today and the future', async () => {
@@ -138,8 +143,52 @@ test('retention cutoff, inactive sites, today and the future', async () => {
   assert.equal(pick(await series(pg, 'sessions', d1, d1), d1).coverage, 'not_measured', 'inactive site');
 });
 
+test('coverage asks the series\' own collector', async () => {
+  const pg = await db();
+  const [d8, d4, d3] = [await day(pg, 8), await day(pg, 4), await day(pg, 3)];
+  await pg.query(`UPDATE public.sites SET aggregate_measurement = true, aggregate_enabled_at = $2::timestamptz WHERE id = $1`,
+    [S1, noon(d8)]);
+  await pg.query(`INSERT INTO public.tracking_sessions (site_id, started_at) VALUES ($1, $2::timestamptz)`, [S1, noon(d8)]);
+  await pg.query(`INSERT INTO public.aggregate_sources_daily (site_id, day, visits) VALUES ($1, $2, 4), ($1, $3, 5)`, [S1, d8, d4]);
+  await pg.query(`INSERT INTO public.page_views (site_id, viewed_at) VALUES ($1, $2::timestamptz)`, [S1, noon(d3)]);
+  assert.equal(pick(await series(pg, 'sessions', d4, d4), d4).coverage, 'unknown', 'tracker silent, beacon active');
+  assert.equal(pick(await series(pg, 'aggregate_visits', d4, d4), d4).coverage, 'measured');
+  assert.equal(pick(await series(pg, 'aggregate_visits', d3, d3), d3).coverage, 'unknown', 'beacon silent, tracker active');
+  assert.deepEqual(pick(await series(pg, 'sessions', d3, d3), d3), { day: d3, value: 0, denominator: null, coverage: 'measured' });
+});
+
+test('server hits: only the adapter counts, and a missing snippet does not affect it', async () => {
+  const pg = await db();
+  const [d9, d5, d4, d3, d2] = [await day(pg, 9), await day(pg, 5), await day(pg, 4), await day(pg, 3), await day(pg, 2)];
+  const hit = (d) => pg.query(`INSERT INTO public.ai_bot_traffic (site_id, source, detected_at) VALUES ($1, 'server_log', $2::timestamptz)`, [S1, noon(d)]);
+  await hit(d9);
+  await pg.query(`INSERT INTO public.page_views (site_id, viewed_at) VALUES ($1, $2::timestamptz)`, [S1, noon(d5)]);
+  await hit(d4);
+  await hit(d3);
+  const allDay = (kind, d) => pg.query(`INSERT INTO public.uptime_alerts (site_id, kind, opened_at, resolved_at) VALUES
+    ($1, $2, ($3::date::timestamp AT TIME ZONE '${TZ}') - interval '1 hour', ($3::date::timestamp AT TIME ZONE '${TZ}') + interval '25 hours')`,
+    [S1, kind, d]);
+  await allDay('snippet_missing', d4);
+  await allDay('down', d2);
+  const rows = await series(pg, 'server_hits', d5, d2);
+  assert.equal(pick(rows, d5).coverage, 'unknown', 'page views say nothing about the adapter');
+  assert.deepEqual(pick(rows, d4), { day: d4, value: 1, denominator: null, coverage: 'measured' }, 'snippet gone, adapter fine');
+  assert.equal(pick(rows, d3).value, 1);
+  assert.equal(pick(rows, d2).coverage, 'not_measured', 'site down all day stops every collector');
+});
+
+test('the RPC collector map matches series.ts', () => {
+  const m = SQL.match(/v_collector text := CASE([\s\S]*?)END;/)[1];
+  for (const [key, def] of Object.entries(SERIES)) {
+    const branch = m.split('WHEN').find((b) => b.includes(`'${key}'`));
+    const got = branch ? branch.match(/THEN '([a-z_]+)'/)[1] : m.match(/ELSE '([a-z_]+)'/)[1];
+    assert.equal(got, def.collector, key);
+  }
+});
+
 const MIG = new URL('../../supabase/migrations/', import.meta.url);
-const SQL = readFileSync(new URL(readdirSync(MIG).find((f) => f.endsWith('_measurement_series.sql')) ?? 'missing', MIG), 'utf8');
+const SQL = readFileSync(new URL(readdirSync(MIG).filter((f) => f.endsWith('.sql')).sort().reverse().find((f) =>
+  readFileSync(new URL(f, MIG), 'utf8').includes('CREATE OR REPLACE FUNCTION public.get_measurement_series')) ?? 'missing', MIG), 'utf8');
 
 test('the RPC follows the site time zone pattern', () => {
   const head = SQL.slice(SQL.indexOf('CREATE OR REPLACE FUNCTION public.get_measurement_series'), SQL.search(/\bAS \$\$/));
