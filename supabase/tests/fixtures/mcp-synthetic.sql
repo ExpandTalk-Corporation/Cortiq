@@ -3,6 +3,7 @@
 -- #FRAG-SECRET, x%40y.z, ORDER-123456, MARKER-B (B's data must never appear for A's keys). The fragment and order
 -- markers are deliberately distinctive (not bare 'frag'/'123456') so legitimate prose — e.g. "query strings or
 -- fragments" in cortiq_describe_schema's own output — can never collide with them.
+-- XFER: a key A created on B1 (B1 now belongs to B) — must be a 401 (spec §11.2).
 --
 -- Small-count suppression (_shared/mcp/small-counts.ts) hides groups under 5, so every group a tool returns is
 -- seeded five times (generate_series(0, 4) AS n). A1's own rows stay visible and B1's markers stay large enough to
@@ -25,17 +26,18 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.api_keys (id, site_id, key_hash, key_prefix, name, permissions, rate_limit, expires_at, is_active, created_by)
 SELECT k.id::uuid, k.site::uuid, encode(sha256(convert_to(k.plain, 'UTF8')), 'hex'), left(k.plain, 12), k.name,
-       k.perms::text[], k.rl, k.exp::timestamptz, k.active, '00000000-0000-4000-a000-00000000000a'
+       k.perms::text[], k.rl, k.exp::timestamptz, k.active, k.creator::uuid
 FROM (VALUES
-  ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_READ_0000000000000001', 'A1 read',     '{read}',           1000, NULL,                    true),
-  ('00000000-0000-4000-c000-000000000002', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_NONE_0000000000000002', 'A1 none',     '{}',               1000, NULL,                    true),
-  ('00000000-0000-4000-c000-000000000003', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_EXPD_0000000000000003', 'A1 expired',  '{read}',           1000, '2020-01-01T00:00:00Z',  true),
-  ('00000000-0000-4000-c000-000000000004', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_INAC_0000000000000004', 'A1 inactive', '{read}',           1000, NULL,                    false),
-  ('00000000-0000-4000-c000-000000000005', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_LIM3_0000000000000005', 'A1 limit 3',  '{analytics:read}', 3,    NULL,                    true),
-  ('00000000-0000-4000-c000-000000000006', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_LIM5_0000000000000006', 'A1 limit 5',  '{analytics:read}', 5,    NULL,                    true),
-  ('00000000-0000-4000-c000-000000000007', '00000000-0000-4000-b000-0000000000a2', 'ctq_test_A2_READ_0000000000000007', 'A2 read',     '{read}',           1000, NULL,                    true),
-  ('00000000-0000-4000-c000-000000000008', '00000000-0000-4000-b000-0000000000b1', 'ctq_test_B1_READ_0000000000000008', 'B1 read',     '{read}',           1000, NULL,                    true)
-) AS k(id, site, plain, name, perms, rl, exp, active)
+  ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_READ_0000000000000001', 'A1 read',     '{read}',           1000, NULL,                    true, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-000000000002', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_NONE_0000000000000002', 'A1 none',     '{}',               1000, NULL,                    true, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-000000000003', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_EXPD_0000000000000003', 'A1 expired',  '{read}',           1000, '2020-01-01T00:00:00Z',  true, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-000000000004', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_INAC_0000000000000004', 'A1 inactive', '{read}',           1000, NULL,                    false, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-000000000005', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_LIM3_0000000000000005', 'A1 limit 3',  '{analytics:read}', 3,    NULL,                    true, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-000000000006', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_LIM5_0000000000000006', 'A1 limit 5',  '{analytics:read}', 5,    NULL,                    true, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-000000000007', '00000000-0000-4000-b000-0000000000a2', 'ctq_test_A2_READ_0000000000000007', 'A2 read',     '{read}',           1000, NULL,                    true, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-000000000008', '00000000-0000-4000-b000-0000000000b1', 'ctq_test_B1_READ_0000000000000008', 'B1 read',     '{read}',           1000, NULL,                    true, '00000000-0000-4000-a000-00000000000b'),
+  ('00000000-0000-4000-c000-000000000009', '00000000-0000-4000-b000-0000000000b1', 'ctq_test_XFER_0000000000000009', 'B1 transferred', '{read}', 1000, NULL, true, '00000000-0000-4000-a000-00000000000a')
+) AS k(id, site, plain, name, perms, rl, exp, active, creator)
 ON CONFLICT (id) DO NOTHING;
 
 -- Five tracking sessions per site, with fixed uuid ids so page_views can carry a valid FK.

@@ -1,6 +1,6 @@
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 BEGIN;
-SELECT plan(12);
+SELECT plan(13);
 SELECT is((SELECT count(*)::int FROM public.validate_api_key(encode(sha256(convert_to('ctq_test_A1_EXPD_0000000000000003','UTF8')),'hex'))), 0, 'expired');
 SELECT is((SELECT count(*)::int FROM public.validate_api_key(encode(sha256(convert_to('ctq_test_A1_INAC_0000000000000004','UTF8')),'hex'))), 0, 'inactive');
 SELECT is((SELECT count(*)::int FROM public.validate_api_key(encode(sha256(convert_to('ctq_test_A1_READ_0000000000000001','UTF8')),'hex'))), 1, 'valid');
@@ -37,5 +37,7 @@ SELECT set_eq(
     SELECT 'service_role'::text$$,
   'exact non-superuser execute roles: log_api_usage'
 );
+SELECT is((SELECT count(*)::int FROM public.validate_api_key(encode(sha256(convert_to('ctq_test_XFER_0000000000000009', 'UTF8')), 'hex'))),
+          0, 'a key whose site changed owner is refused');
 SELECT * FROM finish();
 ROLLBACK;
