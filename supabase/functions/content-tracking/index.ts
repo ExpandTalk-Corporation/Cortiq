@@ -9,6 +9,7 @@
  */
 
 import { createClient } from '../_shared/supabase.ts';
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 import { resolveSite } from '../_shared/resolve-site.ts';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { jurisdictionGate, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
@@ -137,7 +138,8 @@ async function trackHeatmapPoint(
   y: number
 ): Promise<boolean> {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    // Daily counter keyed by the site's local day (sites.timezone).
+    const today = dayInZone(new Date(), await siteTimeZone(supabase, siteId));
 
     const { error } = await supabase
       .from('content_heatmap_points')
@@ -181,7 +183,7 @@ async function trackScrollDepth(
   visitorHash?: string
 ): Promise<boolean> {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = dayInZone(new Date(), await siteTimeZone(supabase, siteId));
 
     const { error } = await supabase
       .from('scroll_depth')

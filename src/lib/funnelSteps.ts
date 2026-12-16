@@ -1,4 +1,4 @@
-// Funnel step definitions on the client: validation mirrors public.funnel_steps_valid (migration 20261218000002),
+// Funnel step definitions on the client: validation mirrors public.funnel_steps_valid (migration 20261231200029),
 // so the editor explains a problem before the CHECK constraint refuses the save. Plus the tab's copy.
 // No '@/' imports: tests/foundation/funnels-ui.test.mjs imports this file directly.
 

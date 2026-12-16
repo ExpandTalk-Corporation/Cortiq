@@ -41,7 +41,7 @@ export function useGoogleAdsData(siteId: string, dateRange: GoogleAdsDateRange =
 
     // Connected through Settings → Integrations → Google Ads (google_ads_connections, owner RLS)
     // and an account picked for this site.
-    const { data: connection } = await (supabase as any)
+    const { data: connection } = await supabase
       .from('google_ads_connections')
       .select('customer_id')
       .eq('site_id', siteId)

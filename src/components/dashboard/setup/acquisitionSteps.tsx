@@ -7,6 +7,11 @@ import type { AcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { PAID_MEDIUMS } from '@/lib/paidMediums';
 import type { ChecklistStep } from './SetupChecklist';
 
+/** Only the aggregate beacon runs: aggregate measurement is on and no tracked visit in 30 days. */
+export function isAggregateOnly(r: AcquisitionReadiness | undefined | null): boolean {
+  return !!r && r.aggregateMeasurement && !r.recent.sessions;
+}
+
 const code = (s: string) => <code className="rounded bg-muted px-1 text-xs">{s}</code>;
 
 export function trackingStep(r: AcquisitionReadiness): ChecklistStep {
@@ -118,7 +123,7 @@ export function ga4Steps(r: AcquisitionReadiness): ChecklistStep[] {
       id: 'ga4-property',
       title: 'GA4 property is connected',
       status: r.ga4Connected ? 'done' : 'todo',
-      detail: <p>Enter the numeric GA4 property ID under Settings → Integrations → Google Analytics Integration.</p>,
+      detail: <p>The GA4 property ID is set by CortIQ support until Google sign-in is available. Email info@expandtalk.se with the numeric property ID.</p>,
       action: { label: 'Open integrations', tab: 'integrations' },
     },
     {

@@ -11,8 +11,7 @@ export function useAiInfluence(siteId: string, windowDays = 14) {
   return useQuery({
     queryKey: ['ai-influence', siteId, p_from, p_to, windowDays],
     queryFn: async (): Promise<AiInfluence> => {
-      // Newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_ai_influence', {
+      const { data, error } = await supabase.rpc('get_ai_influence', {
         p_site_id: siteId, p_from, p_to, p_window_days: windowDays,
       });
       if (error) throw error;

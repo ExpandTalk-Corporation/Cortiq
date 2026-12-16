@@ -22,17 +22,19 @@ function readCollapsed(): boolean {
 }
 
 export default function Dashboard() {
+  // Sites load above the filter provider so report days follow the selected site's timezone.
+  const sitesState = useSites();
   return (
-    <DashboardFiltersProvider>
+    <DashboardFiltersProvider timeZone={sitesState.selectedSite?.timezone}>
       <AIAssistantProvider>
-        <DashboardBody />
+        <DashboardBody sitesState={sitesState} />
       </AIAssistantProvider>
     </DashboardFiltersProvider>
   );
 }
 
-function DashboardBody() {
-  const { sites, selectedSite, setSelectedSite, loadSites, patchSite, loading } = useSites();
+function DashboardBody({ sitesState }: { sitesState: ReturnType<typeof useSites> }) {
+  const { sites, selectedSite, setSelectedSite, loadSites, patchSite, loading } = sitesState;
   const { dateRange } = useDashboardFilters();
   // Active tab lives in the URL (?tab=) so it deep-links, survives refresh and works with Back.
   const [searchParams, setSearchParams] = useSearchParams();

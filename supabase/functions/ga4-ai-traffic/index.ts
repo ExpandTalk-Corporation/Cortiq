@@ -1,5 +1,7 @@
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from '../_shared/supabase.ts';
+import { requireSiteAccess } from '../_shared/site-access.ts';
+import { GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError } from '../_shared/ga4-guard.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,44 +16,58 @@ serve(async (req) => {
   }
 
   try {
-    const { siteId, startDate, endDate } = await req.json();
-    
+    let body: any;
+    try { body = await req.json(); } catch { body = null; }
+    if (!body || typeof body !== 'object') {
+      return new Response(JSON.stringify(ga4ErrorBody('invalid_request')), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    const { siteId } = body;
+
+    // Caller must be signed in and have access to the site (RLS on sites).
+    const authorization = req.headers.get('Authorization');
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authorization ?? '' } } },
+    );
+    const access = await requireSiteAccess(userClient, authorization, siteId);
+    if (!access.ok) {
+      return new Response(JSON.stringify({ error: access.error }), {
+        status: access.status,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const range = ga4Range(body.startDate, body.endDate, { defaultDays: 30 });
+    if (!range) {
+      return new Response(JSON.stringify(ga4ErrorBody('invalid_date_range')), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    const { startDate, endDate } = range;
     console.log(`Fetching AI traffic for site: ${siteId} from ${startDate} to ${endDate}`);
 
-    // Get site information using direct fetch
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    
-    const siteResponse = await fetch(`${supabaseUrl}/rest/v1/sites?id=eq.${siteId}&select=site_name,ga_property_id,ga_integration_enabled`, {
-      headers: {
-        'apikey': supabaseKey!,
-        'Authorization': `Bearer ${supabaseKey}`,
-        'Content-Type': 'application/json'
-      }
-    });
-
-    const sites = await siteResponse.json();
-    if (!sites || sites.length === 0) {
-      throw new Error('Site not found');
-    }
-
-    const site = sites[0];
-
-    console.log(`Found site: ${site.site_name} GA Property ID: ${site.ga_property_id}`);
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    );
+    const { data: site } = await supabase
+      .from('sites')
+      .select('site_name, ga_property_id, ga_integration_enabled')
+      .eq('id', siteId)
+      .maybeSingle();
+    if (!site) throw new GA4Error('site_not_found', 404);
 
     if (!site.ga_integration_enabled || !site.ga_property_id) {
-      throw new Error('Google Analytics integration not enabled for this site');
+      throw new GA4Error('ga4_not_configured', 400);
     }
 
-    // Get Google service account credentials
-    const serviceAccountKey = Deno.env.get('GA4_SERVICE_ACCOUNT_KEY');
-    if (!serviceAccountKey) {
-      throw new Error('GA4 service account key not configured');
-    }
-
-    const serviceAccount = JSON.parse(serviceAccountKey);
-    console.log('Service account type:', serviceAccount.type);
-    console.log('Service account client_email:', serviceAccount.client_email);
+    // Get Google service account credentials (never echoed in errors)
+    const serviceAccount = parseServiceAccount(Deno.env.get('GA4_SERVICE_ACCOUNT_KEY'));
 
     // Generate JWT token for Google API (simplified version)
     console.log('Generating JWT token...');
@@ -116,9 +132,13 @@ serve(async (req) => {
       body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`
     });
 
+    if (!tokenResponse.ok) {
+      await upstreamError(tokenResponse, 'ga4-ai-traffic token');
+      throw new GA4Error('ga4_auth_failed', 502);
+    }
     const tokenData = await tokenResponse.json();
     if (!tokenData.access_token) {
-      throw new Error('Failed to get access token');
+      throw new GA4Error('ga4_auth_failed', 502);
     }
     console.log('Successfully obtained access token');
 
@@ -161,7 +181,6 @@ serve(async (req) => {
     };
 
     console.log('Making GA4 API request for AI traffic');
-    console.log('Request payload:', JSON.stringify(requestPayload, null, 2));
 
     const ga4Response = await fetch(
       `https://analyticsdata.googleapis.com/v1beta/properties/${site.ga_property_id}:runReport`,
@@ -175,6 +194,7 @@ serve(async (req) => {
       }
     );
 
+    if (!ga4Response.ok) throw await upstreamError(ga4Response, 'ga4-ai-traffic runReport');
     const ga4Data = await ga4Response.json();
     console.log('GA4 AI traffic response received');
 
@@ -321,9 +341,9 @@ serve(async (req) => {
     });
 
   } catch (error) {
-    console.error('Error in GA4 AI traffic function:', error);
-    return new Response(JSON.stringify({ 
-      error: error.message,
+    const { code, status } = toClientError(error, 'ga4-ai-traffic');
+    return new Response(JSON.stringify({
+      ...ga4ErrorBody(code),
       totalSessions: 0,
       totalUsers: 0,
       platforms: [],
@@ -339,7 +359,7 @@ serve(async (req) => {
         bounceRate: 0
       }
     }), {
-      status: 500,
+      status,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
   }

@@ -114,17 +114,16 @@ test('only the analytics-consented tracker sends interactions, in every tracking
     'cookieless or operator flags never unlock interaction tracking');
   const setup = tracker.slice(tracker.indexOf('function setupInteractionTracking()'), tracker.indexOf('function setupFormAnalytics()'));
   assert.match(setup, /if \(!hasInteractionConsent\(\)\) \{ deferUntilInteractionConsent/);
-  assert.match(setup, /if \(!hasInteractionConsent\(\)\) return;/, 'rechecked per click (withdrawal)');
+  assert.match(setup, /if \(!hasInteractionConsent\(\)( \|\| isExcludedPath\(\))?\) return;/, 'rechecked per click (withdrawal)');
   assert.match(setup, /trackEvent\('interaction'/);
   assert.match(tracker, /async function trackEvent\([^)]*\) \{\s*if \(!hasStoredAnalyticsConsent\(\)\) return;/);
   const beacon = read('../../src/lib/aggregate-beacon.js');
   assert.doesNotMatch(beacon, /track-event|interaction|pixel-tracking/, 'aggregate mode never sends per-event data');
 });
 
-test('gdpr-compliant-tracking stays removed and is not proxied', () => {
+test('gdpr-compliant-tracking stays removed', () => {
   // It forwarded events to GA4/Meta/Google Ads with no customer Off or GPC check and had no caller.
   assert.throws(() => read('../../supabase/functions/gdpr-compliant-tracking/index.ts'));
-  assert.doesNotMatch(read('../../supabase/functions/first-party-proxy/index.ts'), /gdpr-compliant-tracking/);
 });
 
 test('tracker: click tracking never reads a form field value and skips form controls', () => {

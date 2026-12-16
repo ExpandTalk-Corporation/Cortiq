@@ -52,15 +52,15 @@ interface AgentJourneyData {
 }
 
 /** `range` is the global dashboard date filter (inclusive YYYY-MM-DD). */
-export const useAIAgentJourney = (siteId: string | null, range: { from: string; to: string }) => {
+export const useAIAgentJourney = (siteId: string | null, range: { from: string; to: string; tz?: string }) => {
   return useQuery({
-    queryKey: ['ai-agent-journey', siteId, range.from, range.to],
+    queryKey: ['ai-agent-journey', siteId, range.from, range.to, range.tz],
     queryFn: async (): Promise<AgentJourneyData> => {
       if (!siteId) {
         throw new Error('No site ID provided');
       }
 
-      const { start, end } = rangeBounds(range.from, range.to);
+      const { start, end } = rangeBounds(range.from, range.to, range.tz);
 
       // Fetch agent sessions
       const { data: sessions, error: sessionsError } = await supabase

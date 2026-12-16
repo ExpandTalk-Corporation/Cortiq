@@ -5,7 +5,8 @@ import type { AcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { PAID_MEDIUMS } from '@/lib/paidMediums';
 import { buildUtmUrl } from './UtmLinkBuilder';
 import { SetupChecklist } from './SetupChecklist';
-import { goalsStep, hubspotStep, paidMediumStep, trackingStep, utmStep } from './acquisitionSteps';
+import { AggregateOnlyNotice } from './AggregateOnlyNotice';
+import { goalsStep, hubspotStep, isAggregateOnly, paidMediumStep, trackingStep, utmStep } from './acquisitionSteps';
 
 const empty: AcquisitionReadiness = {
   trackingMode: 'full',
@@ -71,5 +72,22 @@ describe('copy matches the code', () => {
   it('the CortIQ ads view does not claim cookie-free or server-side collection', () => {
     const tab = readFileSync('src/components/dashboard/tabs/ServerSidePaidAdsTab.tsx', 'utf8');
     expect(tab).not.toMatch(/without cookies|GDPR-compliant|server-side/i);
+  });
+});
+
+describe('aggregate-only notice', () => {
+  it('applies only when aggregate measurement is on and no tracked visits arrived', () => {
+    expect(isAggregateOnly(undefined)).toBe(false);
+    expect(isAggregateOnly(empty)).toBe(false);
+    expect(isAggregateOnly({ ...empty, aggregateMeasurement: true })).toBe(true);
+    expect(isAggregateOnly({ ...empty, aggregateMeasurement: true, recent: { ...empty.recent, sessions: true } })).toBe(false);
+  });
+
+  it('follows the aggregate copy rules', () => {
+    const out = html(<AggregateOnlyNotice needs="x" />);
+    expect(out).toContain('This site only measures aggregates');
+    expect(out).toContain('designed to not require consent');
+    expect(out).toContain('consent banner');
+    expect(out).not.toMatch(/compliant|no banner needed|no consent needed/i);
   });
 });

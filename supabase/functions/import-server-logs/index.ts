@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts'
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 import { jurisdictionGate, runShadow, signalsFrom } from '../_shared/jurisdiction-edge.ts'
 
 const corsHeaders = {
@@ -242,6 +243,8 @@ Deno.serve(async (req) => {
     let processedLines = 0
     let failedLines = 0
     let objectedLines = 0
+    // Daily rows are keyed by the site's local day of each log line (sites.timezone).
+    const siteTz = await siteTimeZone(supabase, String(site_id))
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
@@ -286,7 +289,7 @@ Deno.serve(async (req) => {
       // Call database function to aggregate data
       const { error: aggregateError } = await supabase.rpc('increment_server_log_analytics', {
         p_site_id: site_id,
-        p_date: logEntry.timestamp.toISOString().split('T')[0],
+        p_date: dayInZone(logEntry.timestamp, siteTz),
         p_url: logEntry.url,
         p_device_type: deviceType,
         p_browser: browser,

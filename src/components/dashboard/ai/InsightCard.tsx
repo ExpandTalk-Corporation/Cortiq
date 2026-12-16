@@ -38,7 +38,7 @@ const runCache = new Map<string, Promise<AgentRun | null>>();
 function loadRun(runId: string) {
   if (!runCache.has(runId)) {
     runCache.set(runId, (async () => {
-      const { data } = await (supabase as any).from('agent_runs')
+      const { data } = await supabase.from('agent_runs')
         .select('id, model, queries_run, input_tokens, output_tokens, duration_ms, data_snapshot').eq('id', runId).maybeSingle();
       return (data as AgentRun | null) ?? null;
     })());

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ExternalLink, FileText, Eye, Percent } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFilterParams } from '@/hooks/useFilterParams';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 
 interface TopPage {
   url: string;
@@ -16,30 +17,34 @@ interface TopPage {
 
 interface TopPagesDataProps {
   siteId: string;
+  /** Report days (YYYY-MM-DD) in the site's zone; default: the global range. */
   startDate?: string;
   endDate?: string;
 }
 
 export function TopPagesData({ siteId, startDate, endDate }: TopPagesDataProps) {
   const { p_path, p_segment } = useFilterParams();
-  const today = new Date().toISOString().slice(0, 10);
-  const defaultFrom = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const from = startDate ? startDate.slice(0, 10) : defaultFrom;
-  const to = endDate ? endDate.slice(0, 10) : today;
+  // get_top_pages counts these days in the site's zone.
+  const { filters, timeZone } = useDashboardFilters();
+  const from = startDate ?? filters.from;
+  const to = endDate ?? filters.to;
 
   const { data, isFetching: isLoading, isError, refetch, dataUpdatedAt } = useQuery({
-    queryKey: ['top-pages', siteId, from, to, p_path, p_segment],
+    queryKey: ['top-pages', siteId, from, to, timeZone, p_path, p_segment],
     enabled: !!siteId,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       // Counted in the database (get_top_pages), so long ranges are not cut at the API row limit.
       // The global URL and segment filters are applied there too.
-      const { data, error } = await (supabase as any).rpc('get_top_pages', {
+      const { data, error } = await supabase.rpc('get_top_pages', {
         p_site_id: siteId, p_from: from, p_to: to, p_limit: 10, p_path, p_segment,
       });
       if (error) throw error;
-      const total = Number(data?.total_views ?? 0);
-      const pages: TopPage[] = (data?.pages ?? []).map((p: { url: string; title: string | null; views: number }) => ({
+      // jsonb RPC: the shape is defined by get_top_pages.
+      type TopPagesRpc = { total_views?: number; pages?: { url: string; title: string | null; views: number }[] };
+      const r = data as unknown as TopPagesRpc | null;
+      const total = Number(r?.total_views ?? 0);
+      const pages: TopPage[] = (r?.pages ?? []).map((p) => ({
         url: p.url,
         title: p.title ?? undefined,
         views: Number(p.views),

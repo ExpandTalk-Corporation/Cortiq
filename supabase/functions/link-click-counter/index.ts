@@ -1,9 +1,11 @@
 import { createClient } from '../_shared/supabase.ts';
+import { findCompanyByAccountKey } from '../_shared/account-key.ts';
 import { sanitize } from './sanitize.ts';
 import { resolveSite } from "../_shared/resolve-site.ts";
 import { skipTrackingCheck } from '../_shared/tracking-check-ua.ts';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { jurisdictionGate, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,15 +38,14 @@ Deno.serve(async (req) => {
     }
 
     // Authorize the site against the key. Accept either the site's own tracking_id
-    // or the owning company's api_key (same model as track-event).
+    // or the owning company's account key (same model as track-event).
     // siteId may be an account id (WordPress plugin); resolveSite maps it via the Origin.
     const site = await resolveSite(supabase, siteId, req.headers.get('origin'), 'id, is_active, tracking_id, user_id');
     let authorized = false;
     if (site && site.is_active) {
       authorized = site.tracking_id === apiKey;
       if (!authorized) {
-        const { data: company } = await supabase
-          .from('companies').select('id').eq('api_key', apiKey).maybeSingle();
+        const company = await findCompanyByAccountKey<{ id: string }>(supabase, apiKey, 'id');
         authorized = !!company && site.user_id === company.id;
       }
     }
@@ -73,7 +74,8 @@ Deno.serve(async (req) => {
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    const day = new Date().toISOString().slice(0, 10); // UTC date
+    // The site's local day (sites.timezone, UTC when unset), like every other report day.
+    const day = dayInZone(new Date(), await siteTimeZone(supabase, site!.id));
     // Atomic upsert-increment. Requires the unique index from Task 1.
     const { error } = await supabase.rpc('increment_link_click', {
       p_site_id: site!.id,

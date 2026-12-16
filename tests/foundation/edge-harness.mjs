@@ -78,20 +78,38 @@ export function compileEdgeSource(code, { fetch = async () => { throw new Error(
   return exports;
 }
 
-export function mockDatabase(resolve, rpc = async () => ({ data: true, error: null })) {
+export function mockDatabase(resolve, rpc) {
   const calls = [];
+  // No explicit `rpc` argument: route rpc() calls through `resolve`, the same way table
+  // operations do via `then()`, and record them in `calls`. An explicit `rpc` argument
+  // answers directly and is never recorded (today's behaviour, kept unchanged).
+  const defaultRpc = async (name, args) => {
+    const op = { rpc: name, args, type: 'rpc' };
+    calls.push(op);
+    return resolve(op);
+  };
   const client = {
-    rpc,
+    rpc: rpc || defaultRpc,
     from(table) {
-      const operation = { table, type: 'select', filters: [], payload: null };
+      const operation = { table, type: 'select', filters: [], conditions: [], payload: null };
       const query = {
         select(columns) { operation.columns = columns; return query; },
         insert(payload) { operation.type = 'insert'; operation.payload = payload; return query; },
         update(payload) { operation.type = 'update'; operation.payload = payload; return query; },
         upsert(payload) { operation.type = 'upsert'; operation.payload = payload; return query; },
-        eq(key, value) { operation.filters.push([key, value]); return query; },
+        _cond(op, column, value) { operation.conditions.push({ op, column, value }); return query; },
+        eq(column, value) { operation.filters.push([column, value]); return query._cond('eq', column, value); },
+        neq(column, value) { return query._cond('neq', column, value); },
+        lt(column, value) { return query._cond('lt', column, value); },
+        lte(column, value) { return query._cond('lte', column, value); },
+        gte(column, value) { return query._cond('gte', column, value); },
+        like(column, value) { return query._cond('like', column, value); },
+        ilike(column, value) { return query._cond('ilike', column, value); },
+        is(column, value) { return query._cond('is', column, value); },
+        in(column, values) { return query._cond('in', column, values); },
+        range(from, to) { operation.range = [from, to]; return query; },
         order() { return query; }, limit() { return query; }, not() { return query; },
-        in() { return query; }, or() { return query; }, gte() { return query; },
+        or() { return query; },
         then(yes, no) { calls.push(operation); return Promise.resolve(resolve(operation)).then(yes, no); },
         maybeSingle() { return query; }, single() { return query; },
       };

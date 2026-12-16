@@ -108,7 +108,7 @@ export default function Features() {
       icon: <Target className="h-8 w-8" />,
       title: "Google Ads — Enhanced Conversions (in development)",
       description: "Send CRM-qualified lead quality back to Google Ads to sharpen Smart Bidding — emails hashed, consent-gated",
-      features: ["Conversion Adjustments API", "SHA-256 hashed email", "Consent-gated upload", "Lead-quality scoring"]
+      features: ["Click conversion upload, matched on gclid", "SHA-256 hashed email", "Consent-gated upload", "Lead-quality scoring"]
     },
     {
       icon: <Zap className="h-8 w-8" />,
@@ -778,10 +778,10 @@ export default function Features() {
                 title: "First-Party Click ID Capture",
                 description: "Capture gclid, fbclid, msclkid and more from ad click URLs and store them server-side — so CortIQ owns the attribution data, not the ad platform.",
                 features: [
-                  "Google Ads (gclid), Meta (fbclid), Microsoft (msclkid), TikTok (ttclid), LinkedIn (li_fat_id)",
+                  "gclid, fbclid, msclkid, ttclid, li_fat_id — captured from the landing URL",
                   "Only captured with explicit marketing consent",
                   "Persisted per session and stored with the visitor profile",
-                  "Foundation for Enhanced Conversions upload",
+                  "Only gclid is uploaded today — to Google Ads (in development); the rest are stored, not sent anywhere",
                 ],
               },
               {
@@ -792,7 +792,7 @@ export default function Features() {
                   "HubSpot webhook with HMAC signature validation",
                   "SHA-256 email hashing — raw email never stored in CortIQ",
                   "Conversion values: Priority = 300, Qualified = 100, Challenge = 0",
-                  "Daily batch upload to Google Ads Conversion Adjustments API",
+                  "Daily batch upload to Google Ads as click conversions (Enhanced Conversions for leads), matched on gclid",
                   "GDPR-gated: only uploads sessions with marketing consent",
                 ],
               },

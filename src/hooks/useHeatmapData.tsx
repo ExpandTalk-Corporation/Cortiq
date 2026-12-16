@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { HeatmapPoint } from '@/types/dashboard';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { defaultHeatmapUrl } from '@/lib/heatmapPages';
 
 export interface PageHeatmapData {
   url: string;
@@ -18,6 +19,9 @@ export interface HeatmapFilters {
 
 const SCROLL_MILESTONES = [25, 50, 75, 100];
 
+/** Newest click rows drawn per page; the view says so when a page hits it. */
+export const HEATMAP_POINT_LIMIT = 2000;
+
 export function useHeatmapData(siteId: string | null) {
   const { filters } = useDashboardFilters();
   const [heatmapData, setHeatmapData] = useState<HeatmapPoint[]>([]);
@@ -25,6 +29,8 @@ export function useHeatmapData(siteId: string | null) {
   const [selectedUrl, setSelectedUrl] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [scrollCounts, setScrollCounts] = useState<Record<number, number>>({});
+  // Filter and page changes can overlap; only the latest request may write state.
+  const requestSeq = useRef(0);
 
   const loadTopPages = async (siteId: string) => {
     try {
@@ -33,7 +39,7 @@ export function useHeatmapData(siteId: string | null) {
       // Only pages that have heatmap data in the selected range, member-only paths excluded
       // (the screenshot behind the heatmap is taken logged out). Ownership enforced in the RPC.
       // The global URL filter applies; segments do not (heatmap rows are not linked to a visit).
-      const { data, error: pageError } = await (supabase as any).rpc('get_heatmap_pages', {
+      const { data, error: pageError } = await supabase.rpc('get_heatmap_pages', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to, p_limit: 50, p_path: filters.path,
       });
 
@@ -44,9 +50,10 @@ export function useHeatmapData(siteId: string | null) {
 
       setTopPages(sortedPages);
 
-      // Select the page with most clicks unless the user picked one that is still listed.
+      // Start on the home page when it has data, else the page with most clicks, unless the user
+      // picked one that is still listed.
       if (sortedPages.length > 0 && !sortedPages.some((p) => p.url === selectedUrl)) {
-        setSelectedUrl(sortedPages[0].url);
+        setSelectedUrl(defaultHeatmapUrl(sortedPages));
       }
     } catch (error) {
       console.error('Error loading heatmap pages:', error);
@@ -58,9 +65,10 @@ export function useHeatmapData(siteId: string | null) {
   // Shared filters for the point query and the scroll milestone counts.
   const applyFilters = <Q extends { gte: any; lte: any; eq: any }>(query: Q, deviceType: string, days: number, dateRange?: { from: Date; to: Date }): Q => {
     let q = query;
-    // Apply date filter: prefer explicit dateRange, else days
+    // Dashboard date range first; a shorter "days" choice in the heatmap filters narrows it.
+    const daysStart = days && days < 365 ? Date.now() - days * 86_400_000 : 0;
     if (dateRange?.from && dateRange?.to) {
-      const fromIso = new Date(dateRange.from).toISOString();
+      const fromIso = new Date(Math.max(new Date(dateRange.from).getTime(), daysStart)).toISOString();
       const toBase = new Date(dateRange.to);
       const today = new Date();
       const toIso = new Date(Math.min(toBase.getTime(), today.getTime())).toISOString();
@@ -78,7 +86,8 @@ export function useHeatmapData(siteId: string | null) {
 
   const loadHeatmapData = async (siteId: string, url: string, filters: HeatmapFilters = {}, dateRange?: { from: Date; to: Date }) => {
     if (!url) return;
-    
+    const seq = ++requestSeq.current;
+
     try {
       setLoading(true);
       const { deviceType = 'all', days = 365, interactionType = 'click' } = filters;
@@ -100,6 +109,7 @@ export function useHeatmapData(siteId: string | null) {
         ));
         const failed = results.find((r) => r.error);
         if (failed?.error) throw failed.error;
+        if (seq !== requestSeq.current) return;
         setScrollCounts(Object.fromEntries(SCROLL_MILESTONES.map((m, i) => [m, results[i].count ?? 0])));
         return;
       }
@@ -110,8 +120,8 @@ export function useHeatmapData(siteId: string | null) {
           .select('x_coordinate, y_coordinate, grid_x, grid_y, viewport_width, viewport_height, intensity, interaction_type, device_type, url, created_at')
           .eq('site_id', siteId)
           .eq('url', url)
-          .order('intensity', { ascending: false })
-          .limit(625),
+          .order('created_at', { ascending: false })
+          .limit(HEATMAP_POINT_LIMIT),
         deviceType, days, dateRange,
       );
 
@@ -122,11 +132,12 @@ export function useHeatmapData(siteId: string | null) {
       const { data, error } = await query;
 
       if (error) throw error;
+      if (seq !== requestSeq.current) return;
       setHeatmapData(data || []);
     } catch (error) {
       console.error('Error loading heatmap data:', error);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   };
 
@@ -136,12 +147,7 @@ export function useHeatmapData(siteId: string | null) {
     }
   }, [siteId, filters.from, filters.to, filters.path]);
 
-  useEffect(() => {
-    if (siteId && selectedUrl) {
-      // Load with default filters: all device types, 365 days, click interactions
-      loadHeatmapData(siteId, selectedUrl, { deviceType: 'all', days: 365, interactionType: 'click' });
-    }
-  }, [siteId, selectedUrl]);
+  // Points are loaded by the caller (HeatmapTab) whenever the page, filters or date range change.
 
   return { 
     heatmapData, 

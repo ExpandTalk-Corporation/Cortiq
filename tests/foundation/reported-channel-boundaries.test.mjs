@@ -24,13 +24,19 @@ const CAPTURE = new Set([
   'supabase/functions/hubspot-lead-webhook/index.ts',
 ]);
 
+// Measurement Intelligence names only the setting (when the question was switched on, sites.reported_channel_enabled_at)
+// as a change that can explain a data shift; it never reads the category, its table or its RPCs.
+const SETTING_ONLY_FN = new Set(['supabase/functions/_shared/measurement-intel/series.ts']);
+const SETTING_ONLY_SQL = ['20261231200019_site_change_log.sql'];
+const CATEGORY_READ = /conversion_reported_channel|get_reported_channel|attach_reported_channel|apply_reported_channel|reported_channel_consent|reported_channel_(total|count)|is_reported_channel/;
+
 test('no Edge Function outside the capture paths reads or forwards reported_channel', () => {
   const files = walk('supabase/functions').filter((f) => /\.(ts|js|mjs)$/.test(f));
-  const offenders = files.filter((f) => !CAPTURE.has(f) && MENTION.test(read(f)));
+  const offenders = files.filter((f) => !CAPTURE.has(f) && !SETTING_ONLY_FN.has(f) && MENTION.test(read(f)));
+  for (const f of SETTING_ONLY_FN) assert.doesNotMatch(read(f), CATEGORY_READ, f);
   assert.deepEqual(offenders, []);
   for (const f of [
     'supabase/functions/google-ads-quality-upload/index.ts',
-    'supabase/functions/ga4-conversion-sync/index.ts',
     'supabase/functions/generate-dashboard-insights/index.ts',
     'supabase/functions/_shared/insight-facts.ts',
     'supabase/functions/public-api/index.ts',
@@ -56,13 +62,23 @@ test('capture paths never send the category to an outside service', () => {
 
 test('SQL: only the layer 1.5 migration knows the column; the read is aggregate', () => {
   const migrations = walk('supabase/migrations').filter((f) => f.endsWith('.sql') && MENTION.test(read(f)));
-  assert.deepEqual(migrations.map((f) => f.split('/').pop()), ['20261210000001_reported_channel.sql']);
-  const fn = read('supabase/migrations/20261210000001_reported_channel.sql')
-    .match(/FUNCTION public\.get_reported_channel[\s\S]*?\$\$;/)[0];
-  // The join key is the only use of the conversion id; it never reaches the output.
-  assert.doesNotMatch(fn.replace('ON r.conversion_id = ce.id', ''), /hashed_email|visitor_id|ce\.id\b|'session_id'/);
-  assert.match(fn, /SECURITY DEFINER/);
-  assert.match(fn, /user_id = auth\.uid\(\)/, 'explicit owner check');
+  // 20261231200013 (site time zone) redefines get_reported_channel only; the same checks apply to it.
+  assert.deepEqual(migrations.map((f) => f.split('/').pop()).filter((n) => !SETTING_ONLY_SQL.includes(n)).sort(),
+    ['20261210000001_reported_channel.sql', '20261231200013_site_timezone_read_rpcs.sql']);
+  for (const n of SETTING_ONLY_SQL) {
+    const sql = read(`supabase/migrations/${n}`);
+    assert.doesNotMatch(sql, CATEGORY_READ, n);
+    assert.doesNotMatch(sql.replace(/reported_channel_enabled_at/g, '').replace(/'reported_channel'/g, ''), MENTION,
+      `${n}: only the enable date and the setting name`);
+  }
+  for (const f of ['20261210000001_reported_channel.sql', '20261231200013_site_timezone_read_rpcs.sql']) {
+    const sql = read(`supabase/migrations/${f}`);
+    const fn = sql.match(/FUNCTION public\.get_reported_channel[\s\S]*?\$\$;/)[0];
+    // The join key is the only use of the conversion id; it never reaches the output.
+    assert.doesNotMatch(fn.replace('ON r.conversion_id = ce.id', ''), /hashed_email|visitor_id|ce\.id\b|'session_id'/, f);
+    assert.match(fn, /SECURITY DEFINER/, f);
+    assert.match(fn, /user_id = auth\.uid\(\)/, `${f}: explicit owner check`);
+  }
 });
 
 test('the category table is never read or written directly outside the migration', () => {
@@ -107,11 +123,11 @@ test('banner: analytics and marketing texts in all 13 languages name the self-re
 });
 
 test('Privacy, GDPR.md, DPA 1.7 and the tracker comment', () => {
-  const privacy = read('src/pages/Privacy.tsx');
-  assert.match(privacy, /Form interactions and form submissions\. Field content is not captured, with one exception[^']*how you heard about the site[^']*No other field is read for this, and free text is never read for it\. \(Hashing of an email address with marketing consent is described in section 5A\.\)/);
+  const privacy = read('src/content/privacy.ts');
+  assert.match(privacy, /Form interactions and form submissions\. Field content is not captured, with one exception[^']*how you heard about the site[^']*No other field is read for this, and free text is never read for it\. \(Hashing of an email address with marketing consent is described in section 6\.5\.\)/);
   // No absolute "never read" claims: the tracker also hashes the email field with marketing consent.
   assert.doesNotMatch(privacy, /Text you type is never read/);
-  assert.match(privacy, /Linking your answer to &quot;how did you hear about us\?&quot;/);
+  assert.match(privacy, /Linking your answer to “how did you hear about us\?”/);
   const gdpr = read('GDPR.md');
   assert.match(gdpr, /## Self-reported source/);
   assert.match(gdpr, /form interaction data \(not the content of the fields, except as described below\)/);
@@ -121,6 +137,7 @@ test('Privacy, GDPR.md, DPA 1.7 and the tracker comment', () => {
   assert.doesNotMatch(gdpr, /Text inputs and textareas are never read\.|Text you type is not read\./);
   assert.match(gdpr, /\[If you use the HubSpot path, add under Marketing:\]/);
   const dpa = read('DPA.md');
+  assert.match(dpa, /\*\*Version:\*\* 1\.\d+, dated \d{1,2} \w+ 2026\./);
   assert.match(dpa, /\(d\) lead-quality and self-reported source matching/);
   assert.match(dpa, /self-reported source category \(from a fixed list\) on a conversion/);
   assert.match(dpa, /\*Changes in 1\.7:/);

@@ -7,11 +7,18 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   toolsUsed?: string[];
+  /** ai-assistant's grounding check: numbers not found in this turn's tool results, URLs it removed. */
+  grounding?: AssistantGrounding;
   isLoading?: boolean;
   isError?: boolean;
   /** Set on "Generate insights for this period" results (generate-dashboard-insights). */
   insights?: InsightView[];
   runId?: string | null;
+}
+
+export interface AssistantGrounding {
+  unverifiedNumbers: string[];
+  removedUrls: string[];
 }
 
 interface InsightsResponse {
@@ -74,7 +81,9 @@ export function useAIAssistant(siteId: string) {
         body: JSON.stringify({ message: text.trim(), siteId, history }),
       });
 
-      const data = await res.json() as { response?: string; toolsUsed?: string[]; error?: string };
+      const data = await res.json() as {
+        response?: string; toolsUsed?: string[]; grounding?: AssistantGrounding; error?: string;
+      };
 
       if (!res.ok || data.error) {
         throw new Error(data.error ?? 'Request failed');
@@ -83,7 +92,7 @@ export function useAIAssistant(siteId: string) {
       setMessages(prev =>
         prev.map(m =>
           m.isLoading
-            ? { ...m, content: data.response ?? '', toolsUsed: data.toolsUsed, isLoading: false }
+            ? { ...m, content: data.response ?? '', toolsUsed: data.toolsUsed, grounding: data.grounding, isLoading: false }
             : m,
         ),
       );

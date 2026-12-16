@@ -211,19 +211,6 @@ async function trackGeneratedContent(contentId, contentType, platform) {
 }
 ```
 
-Retrieve analytics for a content item:
-
-```javascript
-async function getContentAnalytics(contentId) {
-  const response = await fetch(
-    `https://[YOUR_PROJECT_REF].supabase.co/functions/v1/analytics-content/[COMPANY_ID]/${contentId}?from=2024-01-01&to=2024-12-31`,
-    { headers: { 'Authorization': 'Bearer [API_KEY]' } }
-  );
-  return response.json();
-  // Returns: { content_id, content_type, metrics: { total_views, total_clicks, ctr, ... }, timeline, top_platforms }
-}
-```
-
 ---
 
 ## Astro

@@ -1,5 +1,5 @@
 // tests/foundation/funnel-legal-texts.test.mjs
-// Funnel engine spec §4: Privacy §5 and the DPA name the step order within a visit; the customer template matches;
+// Funnel engine spec §4: Privacy 6.4 and the DPA name the step order within a visit; the customer template matches;
 // no copy claims completeness.
 //
 // Task 13 is split in two rounds. This round (part A) writes the Privacy/DPA/GDPR.md texts, CLAUDE.md and the
@@ -15,17 +15,17 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
-test('Privacy §5 names funnel steps per visit', () => {
-  const privacy = read('src/pages/Privacy.tsx');
-  const s5 = privacy.slice(privacy.indexOf('5. Visitor Analytics'), privacy.indexOf('{/* Marketing with Consent */}'));
+test('Privacy 6.4 names funnel steps per visit', () => {
+  const privacy = read('src/content/privacy.ts');
+  const s5 = privacy.slice(privacy.indexOf("id: 'visitor-analytics'"), privacy.indexOf('In-browser bot checks'));
   assert.match(s5, /'Funnel steps: the order of events within one visit \(for example product page, cart, checkout\), so the site can see how many visits reach each step\. Reports count visits, not people\.'/);
 });
 
-test('DPA: funnel sentence in visitor analytics, version bumped past 1.7 with a changelog', () => {
+test('DPA: funnel sentence in visitor analytics, version bumped past 1.8 with a changelog', () => {
   const dpa = read('DPA.md');
   const version = /\*\*Version:\*\* (1\.(\d+)), dated (\d{1,2} \w+ 20\d\d)\./.exec(dpa);
   assert.ok(version, 'version line');
-  assert.ok(Number(version[2]) >= 8, 'version after 1.7');
+  assert.ok(Number(version[2]) >= 9, 'version after 1.8');
   assert.match(dpa, new RegExp(`\\*Version: ${version[1].replace('.', '\\.')}, dated ${version[3]} \\(replaces version 1\\.\\d+`));
   assert.match(dpa, new RegExp(`\\*Changes in ${version[1].replace('.', '\\.')}: [^*]*sequence of events within one visit`));
   const row = dpa.split('\n').find((l) => l.startsWith('| **Categories of data — visitor analytics**'));

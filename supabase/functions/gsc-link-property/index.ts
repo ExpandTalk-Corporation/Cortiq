@@ -1,10 +1,11 @@
 import { createClient } from '../_shared/supabase.ts';
 import { corsHeaders } from '../_shared/validateRequest.ts';
+import { sealedGscRefreshToken } from '../_shared/gsc-credentials.ts';
 
 // Reuses a Google connection the owner already made for another of their sites, so a
 // second site does not need a new Google consent. Body: { site_id, property_url }.
-// The tokens are copied server-side from the owner's freshest row for that property;
-// the browser never sees them (see 20261003000001_gsc_credentials_column_grants.sql).
+// The sealed refresh token is copied server-side from the owner's freshest row for that
+// property; the browser never sees it (see 20261003000001_gsc_credentials_column_grants.sql).
 // The property becomes the site's only active one, as when it is chosen in step 3.
 
 const json = (body: unknown, status = 200) =>
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
     // Freshest token for this property among the owner's other sites.
     const { data: source, error: sourceError } = await supabase
       .from('site_google_credentials')
-      .select('refresh_token, access_token, token_expires_at')
+      .select('id, refresh_token_sealed, token_expires_at')
       .in('site_id', owned.filter((id: string) => id !== siteId))
       .eq('property_url', propertyUrl)
       .order('token_expires_at', { ascending: false, nullsFirst: false })
@@ -48,6 +49,8 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (sourceError) throw sourceError;
     if (!source) return json({ error: 'No existing Google connection has access to this property' }, 404);
+    const sealed = sealedGscRefreshToken(source);
+    if (!sealed) return json({ error: 'No existing Google connection has access to this property' }, 404);
 
     const { error: clearError } = await supabase
       .from('site_google_credentials')
@@ -58,7 +61,7 @@ Deno.serve(async (req) => {
     const { error: upsertError } = await supabase
       .from('site_google_credentials')
       .upsert(
-        { site_id: siteId, property_url: propertyUrl, is_active: true, ...source },
+        { site_id: siteId, property_url: propertyUrl, is_active: true, refresh_token_sealed: sealed, token_expires_at: source.token_expires_at },
         { onConflict: 'site_id,property_url' },
       );
     if (upsertError) throw upsertError;

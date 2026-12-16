@@ -15,9 +15,8 @@ export function useContentPages(siteId: string) {
     enabled: !!siteId,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      // RPC is newer than the generated types; cast at the boundary. URL and segment
-      // filters are applied in the database (scroll data is left out under a segment).
-      const { data, error } = await (supabase as any).rpc('get_content_pages', {
+      // URL and segment filters are applied in the database (scroll data is left out under a segment).
+      const { data, error } = await supabase.rpc('get_content_pages', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to, p_path, p_segment,
       });
       if (error) throw error;

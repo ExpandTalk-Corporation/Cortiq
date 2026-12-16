@@ -3,6 +3,7 @@
 // and the market rules stay shadow. Sites without an Off keep the shadow path off the response.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { loadEdge, mockDatabase } from './edge-harness.mjs';
 import { signGeo, GEO_HEADER } from '../../supabase/functions/_shared/geo-token.js';
 import { gateAdsUpload, jurisdictionGate, resetPolicyCache, STRICT_POLICY, POLICY_TIMEOUT_MS } from '../../supabase/functions/_shared/jurisdiction-edge.ts';
@@ -28,7 +29,7 @@ function db({ site, policy = null, ledger = LEDGER_OK, extra = () => null, hold 
     rpcCalls.push({ name, args });
     if (name === 'get_site_jurisdiction') return { data: policy, error: null };
     if (name === 'log_jurisdiction_decision') { if (hold) await hold; return { data: null, error: null }; }
-    if (name === 'aggregate_daily_salt') return { data: 'f'.repeat(64), error: null };
+    if (name === 'aggregate_site_salt') return { data: { salt: 'f'.repeat(64), day: '2026-12-11', at: '2026-12-11T10:00:00.000Z' }, error: null };
     if (name === 'upsert_unified_visitor') return { data: 'visitor-1', error: null };
     if (name === 'resolve_site_by_domain') return { data: SITE, error: null };
     return { data: true, error: null };
@@ -80,7 +81,7 @@ test('aggregate-hit: customer Off for statistics drops without the flag; logged 
   const { body, d } = await agg({ policy: tighten({ statistics: 'off' }) });
   assert.deepEqual(body, { skipped: 'jurisdiction' });
   assert.equal(named(d.rpcCalls, 'ingest_aggregate_hit').length, 0);
-  assert.equal(named(d.rpcCalls, 'aggregate_daily_salt').length, 0);
+  assert.equal(named(d.rpcCalls, 'aggregate_site_salt').length, 0);
   const [l] = logs(d.rpcCalls);
   assert.deepEqual([l.p_reason, l.p_outcome, l.p_enforced], ['customer_off', 'blocked', true]);
 });
@@ -414,6 +415,10 @@ test('canary-tracker: customer Off for agent_measurement drops the hit without t
   appliedOff(off.d, 'agent_measurement');
   const optIn = await canary({ policy: tighten({ agent_measurement: 'opt_in' }) });
   assert.equal(inserts(optIn.d, 'canary_hits').length, 1);
+  // Only the SHA-256 of the canary token is stored.
+  const row = inserts(optIn.d, 'canary_hits')[0].payload;
+  assert.equal('token' in row, false);
+  assert.equal(row.token_hash, createHash('sha256').update('tok12345').digest('hex'));
 });
 
 // track-web-vitals (no caller in this repo; per-page-load id, no ledger read)

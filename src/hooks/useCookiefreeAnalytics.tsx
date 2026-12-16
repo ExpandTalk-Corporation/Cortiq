@@ -16,8 +16,7 @@ export const useCookiefreeAnalytics = (siteId: string | null | undefined) => {
     gcTime: 10 * 60 * 1000,
     queryFn: async (): Promise<CookiefreeAnalytics | null> => {
       if (!siteId) return null;
-      // RPC is newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_cookiefree_summary', {
+      const { data, error } = await supabase.rpc('get_cookiefree_summary', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to,
       });
       if (error) throw error;

@@ -56,7 +56,7 @@ function endpoint(name, { validUser = true, allowedSite = true, tables = {}, rpc
       Deno: { env: { get: key => env[key] }, serve: fn => { handler = fn; } },
       fetch: async () => { throw new Error('Unexpected outbound request'); },
       require(specifier) {
-        if (specifier.endsWith('_shared/supabase.ts')) return { createClient: (_url, key) => (key === 'service' ? service : userClient) };
+        if (specifier.endsWith('_shared/supabase.ts') || specifier === './supabase.ts') return { createClient: (_url, key) => (key === 'service' ? service : userClient) };
         if (specifier.startsWith('.')) return load(new URL(specifier, url));
         if (specifier.includes('http/server')) return { serve: fn => { handler = fn; } };
         throw new Error(`Unhandled dependency: ${specifier}`);

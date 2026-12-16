@@ -177,7 +177,7 @@ export const INTEGRATIONS: ContentPageData = {
         {
           type: 'list',
           items: [
-            '**HubSpot lead quality → Google Ads:** sending lead quality from HubSpot back to Google Ads as conversion adjustments.',
+            '**HubSpot lead quality → Google Ads:** sending lead quality from HubSpot back to Google Ads as click conversions, matched on gclid.',
             '**Google Ads campaign import:** campaign cost and conversion data next to CortIQ conversions.',
             '**Server-side conversion signals:** Meta Conversions API and GA4 Measurement Protocol.',
             '**Bing Webmaster Tools** import.',
@@ -647,7 +647,7 @@ export const METRICS: ContentPageData = {
         {
           type: 'list',
           items: [
-            '**Visitors:** distinct visitors per UTC day, from a hash of the IP address and User-Agent with a salt that changes every day. Someone who returns on two days counts twice; people who share an IP address and browser version count once.',
+            '**Visitors:** distinct visitors per day in the site\'s report time zone, from a hash of the IP address and User-Agent with a salt that changes every day. Someone who returns on two days counts twice; people who share an IP address and browser version count once.',
             '**Visits:** a new visit starts with the first page view of the day, after 30 minutes without activity, or when a page view arrives from a new referrer or UTM campaign.',
             '**Engaged visit** (GA4: engaged session): at least 10 seconds in the foreground, 2 or more page views, or a conversion.',
             '**Engagement rate:** engaged visits ÷ visits. **Average engagement time:** foreground time ÷ visitors.',
@@ -698,7 +698,7 @@ export const METRICS: ContentPageData = {
         {
           type: 'list',
           items: [
-            '**Days are UTC days.** The default range is the last 30 days including today, which is still incomplete. The longest range is 366 days.',
+            '**Days follow the site\'s report time zone** (Setup → Site settings; UTC unless changed, new sites start with the creator\'s browser zone). Consent-free aggregate figures and link click counts are counted per day in that zone from the time it is set; days counted earlier keep the day they were counted under. The default range is the last 30 days including today, which is still incomplete. The longest range is 366 days.',
             '**Device type** in consent-based analytics comes from the viewport width: under 768 px is mobile, under 1,024 px tablet, otherwise desktop. In aggregate figures it comes from the User-Agent, so the two can differ.',
             '**Country** comes from the hosting network\'s country header where it is available, otherwise from the browser time zone.',
           ],

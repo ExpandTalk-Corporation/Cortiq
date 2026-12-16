@@ -104,9 +104,8 @@ test('cookie-free migration: owner check, revoke, query stripping, site index', 
   assert.match(sql, /SET search_path = ''/);
 });
 
-test('cookiefree-analytics Edge Function is gone and no longer proxied', () => {
+test('cookiefree-analytics Edge Function is gone', () => {
   assert.equal(existsSync(new URL('../../supabase/functions/cookiefree-analytics', import.meta.url)), false);
-  assert.doesNotMatch(read('../../supabase/functions/first-party-proxy/index.ts'), /cookiefree-analytics/);
   assert.doesNotMatch(read('../../src/hooks/useCookiefreeAnalytics.tsx'), /functions\.invoke/);
 });
 

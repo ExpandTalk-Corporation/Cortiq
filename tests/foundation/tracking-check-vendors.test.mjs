@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRACKING_VENDORS, vendorForUrl, vendorForName, cookieCategory, extractVendorIds, isGoogleHost, isGoogleDomain, sriPossibleFor, vendorById } from '../../supabase/functions/_shared/tracking-vendors.ts';
+import { TRACKING_VENDORS, vendorForUrl, vendorForName, extractVendorIds, isGoogleHost, isGoogleDomain, sriPossibleFor, vendorById } from '../../supabase/functions/_shared/tracking-vendors.ts';
+import { cookieCategory } from '../../supabase/functions/_shared/cookie-registry.ts';
 
 test('every vendor is complete and ids are unique', () => {
   const ids = new Set();
@@ -78,7 +79,7 @@ test('classifies request URLs, including gtag by ID prefix', () => {
   for (const [url, id] of Object.entries(cases)) assert.equal(vendorForUrl(url)?.id ?? null, id, url);
 });
 
-test('attributes cookies and storage keys and falls back to the cookie-scanner list', () => {
+test('attributes cookies and storage keys and falls back to registry entries without a vendor', () => {
   assert.equal(vendorForName('__hstc')?.id, 'hubspot');
   assert.equal(vendorForName('_ga_TEST123456')?.id, 'ga4');
   assert.equal(vendorForName('Dynamicweb.CookieOptInLevel')?.id, 'dynamicweb');

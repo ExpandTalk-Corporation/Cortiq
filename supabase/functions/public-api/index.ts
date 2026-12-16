@@ -1,5 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { authenticate } from '../_shared/mcp/principal.ts';
+import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
+import { urlPath } from '../_shared/mcp/privacy.ts';
+import { SMALL_COUNT_MIN } from '../_shared/mcp/small-counts.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -7,54 +11,8 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
-interface ApiKeyValidation {
-  api_key_id: string;
-  company_id: string;
-  site_id: string;
-  permissions: string[];
-  rate_limit: number;
-}
-
 /**
- * Validate API key from Authorization header
- */
-async function validateApiKey(authHeader: string | null, supabase: any): Promise<ApiKeyValidation | null> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null;
-  }
-
-  const apiKey = authHeader.substring(7); // Remove 'Bearer '
-
-  // Hash the API key for database lookup (Web Crypto — no external import needed)
-  const keyBytes = new TextEncoder().encode(apiKey);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", keyBytes);
-  const keyHash = Array.from(new Uint8Array(hashBuffer))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
-
-  const { data, error } = await supabase.rpc('validate_api_key', { p_key_hash: keyHash });
-
-  if (error || !data || data.length === 0) {
-    return null;
-  }
-
-  return data[0];
-}
-
-/**
- * Check rate limit for API key (requests logged in api_key_usage during the last hour)
- */
-async function checkRateLimit(apiKeyId: string, rateLimit: number, supabase: any): Promise<boolean> {
-  const { data } = await supabase.rpc('check_rate_limit', {
-    p_api_key_id: apiKeyId,
-    p_rate_limit: rateLimit
-  });
-
-  return data === true;
-}
-
-/**
- * Log API usage
+ * Log API usage. Argument names kept exactly as today (shared RPC with mcp-server/sentrisk-api).
  */
 async function logUsage(
   apiKeyId: string,
@@ -62,7 +20,7 @@ async function logUsage(
   method: string,
   statusCode: number,
   responseTimeMs: number,
-  requestIp: string,
+  requestIp: string | null,
   userAgent: string,
   supabase: any
 ) {
@@ -116,6 +74,20 @@ function convertToCSV(data: any[]): string {
 }
 
 /**
+ * Output privacy (M8, same rules as the MCP tools in _shared/mcp/privacy.ts): page URLs become masked paths,
+ * referrers become a hostname, and no session id or element selector leaves the API.
+ */
+function referrerHost(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    return new URL(raw.trim()).hostname || null;
+  } catch {
+    return /^[a-z0-9.-]+$/i.test(raw.trim()) ? raw.trim().toLowerCase() : null;   // already a bare host
+  }
+}
+const pathOrNull = (raw: unknown) => (typeof raw === 'string' && raw.trim() ? urlPath(raw) : null);
+
+/**
  * Hosted Supabase caps every PostgREST response at 1,000 rows (max_rows), so
  * `limit` is clamped to 1..1000. Use `offset` to page through larger ranges.
  */
@@ -132,27 +104,28 @@ function getWindow(params: Record<string, string>) {
 }
 
 /**
- * GET /sites - The site this API key is scoped to.
+ * GET /sites - The site this API key is scoped to (always principal.primarySiteId).
  * API keys are site-scoped (api_keys.site_id); the sites table has no company_id column.
  */
-async function handleGetSites(apiKey: ApiKeyValidation, supabase: any) {
+async function handleGetSites(siteId: string, supabase: any) {
   const { data, error } = await supabase
     .from('sites')
     .select('id, domain, name:site_name, created_at, is_active')
-    .eq('id', apiKey.site_id);
+    .eq('id', siteId);
 
   if (error) throw error;
   return data;
 }
 
 /**
- * GET /sites/{id}/visits - Sessions (tracking_sessions). IP and raw user agent are not exposed.
+ * GET /sites/{id}/visits - Sessions (tracking_sessions). IP, raw user agent and session id are not exposed;
+ * referrer and referrer_url are hostnames only.
  */
 async function handleGetVisits(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('tracking_sessions')
-    .select('id, session_id, site_id, started_at, last_activity, duration_seconds, page_views, device_type, browser, os, referrer, referrer_url, utm_source, utm_medium, utm_campaign, utm_term, utm_content, screen_width, screen_height, viewport_width, viewport_height')
+    .select('id, site_id, started_at, last_activity, duration_seconds, page_views, device_type, browser, os, referrer, referrer_url, utm_source, utm_medium, utm_campaign, utm_term, utm_content, screen_width, screen_height, viewport_width, viewport_height')
     .eq('site_id', siteId)
     .gte('started_at', dateFrom)
     .lte('started_at', dateTo)
@@ -160,17 +133,17 @@ async function handleGetVisits(siteId: string, params: Record<string, string>, s
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, referrer: referrerHost(r.referrer), referrer_url: referrerHost(r.referrer_url) }));
 }
 
 /**
- * GET /sites/{id}/pages - Page views (page_views)
+ * GET /sites/{id}/pages - Page views (page_views). url is a masked path, referrer a hostname, no session id.
  */
 async function handleGetPages(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('page_views')
-    .select('id, site_id, session_id, url, title, referrer, time_on_page, scroll_depth, exit_page, is_conversion_page, viewed_at')
+    .select('id, site_id, url, title, referrer, time_on_page, scroll_depth, exit_page, is_conversion_page, viewed_at')
     .eq('site_id', siteId)
     .gte('viewed_at', dateFrom)
     .lte('viewed_at', dateTo)
@@ -178,7 +151,7 @@ async function handleGetPages(siteId: string, params: Record<string, string>, su
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, url: urlPath(r.url), referrer: referrerHost(r.referrer) }));
 }
 
 /**
@@ -210,20 +183,23 @@ async function handleGetReferrers(siteId: string, params: Record<string, string>
     referrersMap.set(domain, (referrersMap.get(domain) || 0) + 1);
   });
 
-  return Array.from(referrersMap.entries()).map(([domain, count]) => ({
-    domain,
-    visits: count
-  })).sort((a, b) => b.visits - a.visits);
+  // Same small-count rule as the MCP tools (_shared/mcp/small-counts.ts): a hostname with fewer than
+  // SMALL_COUNT_MIN sessions is left out.
+  return Array.from(referrersMap.entries())
+    .filter(([, count]) => count >= SMALL_COUNT_MIN)
+    .map(([domain, count]) => ({ domain, visits: count }))
+    .sort((a, b) => b.visits - a.visits);
 }
 
 /**
- * GET /sites/{id}/agents - AI agent sessions (ai_agent_sessions). Device fingerprint is not exposed.
+ * GET /sites/{id}/agents - AI agent sessions (ai_agent_sessions). Device fingerprint and session id are not
+ * exposed; conversion_page and exit_page are masked paths.
  */
 async function handleGetAgents(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('ai_agent_sessions')
-    .select('id, site_id, session_id, bot_type, bot_name, browser_type, is_visual_browser, started_at, last_activity_at, total_requests, total_pages_viewed, total_assets_loaded, reached_conversion, conversion_page, conversion_at, exit_page')
+    .select('id, site_id, bot_type, bot_name, browser_type, is_visual_browser, started_at, last_activity_at, total_requests, total_pages_viewed, total_assets_loaded, reached_conversion, conversion_page, conversion_at, exit_page')
     .eq('site_id', siteId)
     .gte('started_at', dateFrom)
     .lte('started_at', dateTo)
@@ -231,17 +207,18 @@ async function handleGetAgents(siteId: string, params: Record<string, string>, s
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, conversion_page: pathOrNull(r.conversion_page), exit_page: pathOrNull(r.exit_page) }));
 }
 
 /**
- * GET /sites/{id}/conversions - Conversion events. Form data and hashed email are not exposed.
+ * GET /sites/{id}/conversions - Conversion events. Form data, hashed email, session id and element selector are
+ * not exposed.
  */
 async function handleGetConversions(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
   const { data, error } = await supabase
     .from('conversion_events')
-    .select('id, site_id, session_id, page_view_id, event_type, event_name, event_value, element_selector, lead_quality, quality_value, upload_status, created_at')
+    .select('id, site_id, page_view_id, event_type, event_name, event_value, lead_quality, quality_value, upload_status, created_at')
     .eq('site_id', siteId)
     .gte('created_at', dateFrom)
     .lte('created_at', dateTo)
@@ -253,14 +230,15 @@ async function handleGetConversions(siteId: string, params: Record<string, strin
 }
 
 /**
- * GET /sites/{id}/heatmaps - Click/scroll heatmap points (heatmap_data). IP is not exposed.
+ * GET /sites/{id}/heatmaps - Click/scroll heatmap points (heatmap_data). IP and element selector are not exposed;
+ * url is a masked path. page_url still filters on the full stored URL.
  */
 async function handleGetHeatmaps(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo, limit, offset } = getWindow(params);
 
   let query = supabase
     .from('heatmap_data')
-    .select('id, site_id, url, interaction_type, device_type, x_coordinate, y_coordinate, grid_x, grid_y, viewport_width, viewport_height, element_selector, created_at')
+    .select('id, site_id, url, interaction_type, device_type, x_coordinate, y_coordinate, grid_x, grid_y, viewport_width, viewport_height, created_at')
     .eq('site_id', siteId)
     .gte('created_at', dateFrom)
     .lte('created_at', dateTo);
@@ -274,15 +252,15 @@ async function handleGetHeatmaps(siteId: string, params: Record<string, string>,
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  return data;
+  return (data ?? []).map((r: any) => ({ ...r, url: urlPath(r.url) }));
 }
 
 /**
- * Resolve the route segments after the function name.
- * Supabase passes the pathname WITH the function name (e.g. "/public-api/sites"),
- * so strip an optional "functions/v1" prefix, the "public-api" segment, and an
- * optional legacy "api/v1" (or "v1") prefix. "/public-api/sites" and
- * "/public-api/api/v1/sites" both resolve to ["sites"].
+ * Resolve the route segments from the pathname after the function name.
+ * Supabase passes the pathname WITH the function name (e.g. "/public-api/sites/s1/pages"), so
+ * strip an optional "functions/v1" prefix, the "public-api" segment, and an optional legacy
+ * "api/v1" (or "v1") prefix. What remains is the documented route shape: ["sites"] for
+ * GET /sites, or ["sites", siteId, resource] for GET /sites/{siteId}/{resource}.
  */
 function resolveRoute(pathname: string): string[] {
   let parts = pathname.split('/').filter(p => p);
@@ -293,7 +271,9 @@ function resolveRoute(pathname: string): string[] {
   return parts;
 }
 
-function jsonError(status: number, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
+const RECORD_RESOURCES = new Set(['visits', 'pages', 'agents', 'conversions', 'heatmaps']);
+
+function json(status: number, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extraHeaders }
@@ -312,86 +292,106 @@ serve(async (req) => {
   }
 
   if (req.method !== 'GET') {
-    return jsonError(405, { error: 'Method not allowed' }, { 'Allow': 'GET, OPTIONS' });
+    return json(405, { error: 'Method not allowed' }, { 'Allow': 'GET, OPTIONS' });
   }
 
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  );
+
   try {
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    );
+    // Shared MCP key auth (spec §5.1–5.2): Bearer-only, no x-api-key fallback.
+    const auth = await authenticate(req, supabase);
+    if ('error' in auth) {
+      return json(
+        auth.error === 'auth_unavailable' ? 503 : 401,
+        { error: auth.error === 'auth_unavailable' ? 'Service unavailable' : 'Invalid or missing API key' }
+      );
+    }
+    const { principal } = auth;
 
-    // Validate API key
-    const authHeader = req.headers.get('authorization');
-    const apiKey = await validateApiKey(authHeader, supabase);
-
-    if (!apiKey) {
-      return jsonError(401, { error: 'Invalid or missing API key' });
+    if (!principal.permissions.has('analytics:read')) {
+      return json(403, { error: 'Forbidden' });
     }
 
-    // Check rate limit
-    const withinLimit = await checkRateLimit(apiKey.api_key_id, apiKey.rate_limit, supabase);
-    if (!withinLimit) {
-      return jsonError(429, { error: 'Rate limit exceeded', retry_after: 3600 }, {
-        'X-RateLimit-Limit': apiKey.rate_limit.toString(),
+    // Atomic, fail-closed rate limit (spec §5.3) in place of the old check_rate_limit read-then-log.
+    const rate = await consumeRateLimit(supabase, principal.keyId, 1, principal.rateLimit);
+    if (rate === 'rate_limited') {
+      return json(429, { error: 'Rate limit exceeded', retry_after: 3600 }, {
+        'X-RateLimit-Limit': principal.rateLimit.toString(),
         'Retry-After': '3600'
       });
     }
+    if (rate !== 'ok') {
+      return json(503, { error: 'Service unavailable' });
+    }
 
-    // Parse URL and route
+    // Parse URL and route. The site always comes from the key (principal.primarySiteId); the
+    // {siteId} path segment and an explicit ?site_id= must both agree with it, or the request
+    // is rejected — never silently rescoped, never echoed back in the error.
     const url = new URL(req.url);
-    const pathParts = resolveRoute(url.pathname);
     const params = getQueryParams(req.url);
     const format = params.format || 'json';
 
-    let data: any;
+    if (params.site_id !== undefined && params.site_id !== principal.primarySiteId) {
+      return json(403, { error: 'Forbidden' });
+    }
+
+    const pathParts = resolveRoute(url.pathname);
     const endpoint = url.pathname;
 
+    let data: any;
     if (pathParts.length === 1 && pathParts[0] === 'sites') {
-      // GET /sites
-      data = await handleGetSites(apiKey, supabase);
+      data = await handleGetSites(principal.primarySiteId, supabase);
     } else if (pathParts.length === 3 && pathParts[0] === 'sites') {
-      const siteId = pathParts[1];
+      // pathParts[1] (the path's {siteId}) is used only for this comparison — every handler
+      // below is always called with principal.primarySiteId, never the path segment.
+      if (pathParts[1] !== principal.primarySiteId) {
+        return json(403, { error: 'Forbidden' });
+      }
       const resource = pathParts[2];
-
-      // Keys are scoped to exactly one site
-      if (!apiKey.site_id || siteId !== apiKey.site_id) {
-        return jsonError(404, { error: 'Site not found or access denied' });
+      // One row per session, page view, agent session, conversion or click cannot be suppressed like a group, so
+      // these need records:read, which dashboard-created keys never get (MCP spec §5.5).
+      if (RECORD_RESOURCES.has(resource) && !principal.permissions.has('records:read')) {
+        return json(403, { error: 'Forbidden', reason: 'records_read_required' });
       }
 
       switch (resource) {
         case 'visits':
-          data = await handleGetVisits(siteId, params, supabase);
+          data = await handleGetVisits(principal.primarySiteId, params, supabase);
           break;
         case 'pages':
-          data = await handleGetPages(siteId, params, supabase);
+          data = await handleGetPages(principal.primarySiteId, params, supabase);
           break;
         case 'referrers':
-          data = await handleGetReferrers(siteId, params, supabase);
+          data = await handleGetReferrers(principal.primarySiteId, params, supabase);
           break;
         case 'agents':
-          data = await handleGetAgents(siteId, params, supabase);
+          data = await handleGetAgents(principal.primarySiteId, params, supabase);
           break;
         case 'conversions':
-          data = await handleGetConversions(siteId, params, supabase);
+          data = await handleGetConversions(principal.primarySiteId, params, supabase);
           break;
         case 'heatmaps':
-          data = await handleGetHeatmaps(siteId, params, supabase);
+          data = await handleGetHeatmaps(principal.primarySiteId, params, supabase);
           break;
         default:
-          return jsonError(404, { error: 'Unknown resource: ' + resource });
+          return json(404, { error: 'Unknown resource' });
       }
     } else {
-      return jsonError(404, { error: 'Invalid API endpoint' });
+      return json(404, { error: 'Unknown resource' });
     }
 
-    // Log usage (only successful requests are logged and counted toward the rate limit)
+    // Log usage. Every authenticated request that passes the permission check consumes
+    // rate-limit quota (even if it later 404s or fails); only successful (2xx) requests are
+    // logged here via log_api_usage.
     const responseTime = Date.now() - startTime;
-    const requestIp = req.headers.get('x-forwarded-for') || 'unknown';
+    const requestIp = null;                                   // M8: the raw x-forwarded-for is never stored
     const userAgent = req.headers.get('user-agent') || 'unknown';
 
     await logUsage(
-      apiKey.api_key_id,
+      principal.keyId,
       endpoint,
       req.method,
       200,
@@ -403,7 +403,7 @@ serve(async (req) => {
 
     const commonHeaders = {
       ...corsHeaders,
-      'X-RateLimit-Limit': apiKey.rate_limit.toString(),
+      'X-RateLimit-Limit': principal.rateLimit.toString(),
       'X-Response-Time': responseTime.toString()
     };
 
@@ -425,11 +425,6 @@ serve(async (req) => {
 
   } catch (error) {
     console.error('Public API error:', error);
-
-    return jsonError(500, {
-      error: 'Internal server error',
-      // PostgrestError is a plain object with .message, not an Error instance
-      message: (error as { message?: string })?.message ?? String(error)
-    });
+    return json(500, { error: 'Internal server error' });
   }
 });

@@ -3,7 +3,7 @@ Contributors: cortiq
 Tags: analytics, ai-tracking, heatmap, cookie-free, gdpr, chatgpt, ai-bots
 Requires at least: 5.6
 Tested up to: 6.8
-Stable tag: 5.5.25
+Stable tag: 5.5.28
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -87,8 +87,20 @@ The tracking script is loaded with `defer` so it does not block rendering.
 
 == Changelog ==
 
-= 5.5.25 =
+= 5.5.28 =
 * Each event says whether the visit is kept for the browser tab or only for the current page, so funnel reports can leave out visits that restart on every page load.
+
+= 5.5.27 =
+* Consent banners (CortIQ banner and the built-in WordPress banner): when aggregate measurement is on, the banner says that visits are counted in daily totals even without consent, that nothing is stored on the device, and that turning off Statistics stops it (the right to object, all 13 languages). The line is left out when the browser sends Global Privacy Control.
+* Install snippet: the CortIQ banner tag gets data-aggregate="true" when aggregate measurement is on.
+
+= 5.5.26 =
+* Built-in consent banner, full mode: the statistics text now uses CortIQ's own banner wording, which says what is measured, that browser and device information is used to recognise returning visits, and who processes the data (all 13 languages).
+* Built-in consent banner: links to the site's privacy policy when one is set in Settings → Privacy.
+* Built-in consent banner: the intro now says the choice can be changed or withdrawn at any time with the 🍪 button at the bottom left (all 13 languages).
+
+= 5.5.25 =
+* Paths in "Exclude paths" are now skipped for heatmap clicks and scroll depth, interaction clicks, form analytics, content views and link counts too, not only for page views. Single-page apps that move from a public page into an excluded area no longer send heatmap data from there.
 
 = 5.5.24 =
 * The built-in consent banner sends the language it was shown in with each answer (as CortIQ's own banner has done since 5.5.19), so acceptance can be compared per language.

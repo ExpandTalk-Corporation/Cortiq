@@ -6,6 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { Sparkles, Globe, FileText, TrendingUp, Info, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface Props {
   siteId: string;
@@ -42,6 +43,7 @@ export function GSCAIPerformanceSection({ siteId, onNavigateToIntegrations }: Pr
           <CardDescription>
             Impressions from AI Overviews, AI Mode, and Discover AI — fetched automatically via your GSC connection.
           </CardDescription>
+          <VendorDaysNote source="gsc" />
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-start gap-3 rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">

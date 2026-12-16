@@ -304,9 +304,7 @@ user-lifetime-value     -- LTV calculation
 
 #### Integration Functions (10)
 ```
-geolocation-lookup     -- IP to location
 send-export-email      -- Email exports
-sitekit-sync           -- Google SiteKit sync
 ...
 ```
 
@@ -314,7 +312,6 @@ sitekit-sync           -- Google SiteKit sync
 ```
 consent-check          -- Check cookie consent
 cookie-scanner         -- Scan site cookies
-data-retention         -- Data cleanup
 ...
 ```
 

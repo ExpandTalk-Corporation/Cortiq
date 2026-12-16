@@ -36,8 +36,7 @@ export function useKeyPageVisits(siteId: string, from: string, to: string) {
     enabled: !!siteId,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      // RPC is newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_key_page_visits', { p_site_id: siteId, p_from: from, p_to: to });
+      const { data, error } = await supabase.rpc('get_key_page_visits', { p_site_id: siteId, p_from: from, p_to: to });
       if (error) throw error;
       const rows = ((data ?? []) as { category: KeyPageCategory; path: string; views: number | string; visits: number | string }[])
         .map((r) => ({ category: r.category, path: r.path, views: Number(r.views), visits: Number(r.visits) }));

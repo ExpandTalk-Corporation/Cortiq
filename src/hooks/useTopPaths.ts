@@ -11,8 +11,7 @@ export function useTopPaths(siteId: string, from: string, to: string) {
     enabled: !!siteId,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      // RPC is newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_top_paths', {
+      const { data, error } = await supabase.rpc('get_top_paths', {
         p_site_id: siteId, p_from: from, p_to: to, p_limit: 30,
       });
       if (error) throw error;

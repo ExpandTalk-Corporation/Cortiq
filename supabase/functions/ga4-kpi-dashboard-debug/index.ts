@@ -1,6 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
-import { requireSiteAccess } from "../_shared/site-access.ts";
+import { requirePlatformAdmin } from "../_shared/site-access.ts";
+import {
+  GA4Error, GA4_ERROR_MESSAGES, type GA4ErrorCode, inGA4Bounds, parseServiceAccount, upstreamError,
+} from "../_shared/ga4-guard.ts";
+import { validRange } from "../_shared/report-range.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -29,8 +33,14 @@ function ok(body: unknown, debugId: string, status = 200) {
   });
 }
 
-function fail(debugId: string, step: Step, status: number, message: string, details?: unknown, tips?: string[]) {
-  return ok({ ok: false, debugId, error: { step, status, message, details, tips } }, debugId, status);
+/**
+ * Platform admins only. Failures carry the step, a fixed error code, the HTTP status and Google's
+ * status word, never Google's response body, request bodies or site settings.
+ */
+type Upstream = { httpStatus: number; googleStatus: string | null };
+function fail(debugId: string, step: Step, status: number, code: GA4ErrorCode | "unauthorized", upstream?: Upstream) {
+  const message = code === "unauthorized" ? "Unauthorized" : GA4_ERROR_MESSAGES[code];
+  return ok({ ok: false, debugId, error: { step, status, code, message, ...(upstream ? { upstream } : {}) } }, debugId, status);
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, tag: string): Promise<T> {
@@ -45,8 +55,8 @@ function str2ab(str: string) {
   return buf;
 }
 
-async function getGoogleAccessToken(serviceAccountKey: string) {
-  const key = JSON.parse(serviceAccountKey);
+async function getGoogleAccessToken(serviceAccountKey: string | undefined) {
+  const key = parseServiceAccount(serviceAccountKey);
   const now = Math.floor(Date.now() / 1000);
   const payload = {
     iss: key.client_email,
@@ -81,8 +91,14 @@ async function getGoogleAccessToken(serviceAccountKey: string) {
     }),
   });
 
+  if (!resp.ok) {
+    const err = await upstreamError(resp, "ga4-kpi-dashboard-debug token");
+    const authErr = new GA4Error("ga4_auth_failed", 502);
+    authErr.upstream = err.upstream;
+    throw authErr;
+  }
   const json = await resp.json();
-  if (!resp.ok) throw new Error(`Token error ${resp.status}: ${JSON.stringify(json)}`);
+  if (!json?.access_token) throw new GA4Error("ga4_auth_failed", 502);
   return json.access_token as string;
 }
 
@@ -228,13 +244,8 @@ async function ga4(token: string, propertyId: string, body: any): Promise<any> {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const text = await resp.text();
-  let json: any;
-  try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
-  if (!resp.ok) {
-    throw { status: resp.status, statusText: resp.statusText, body: json, url, requestBody: body };
-  }
-  return json;
+  if (!resp.ok) throw await upstreamError(resp, "ga4-kpi-dashboard-debug section");
+  return await resp.json();
 }
 
 // ---------- Serve ----------
@@ -247,8 +258,6 @@ serve(async (req) => {
 
   let step: Step = "parse_request";
   try {
-    console.log(`[${debugId}] ▶ KPI debug start ${startedAt}`);
-
     const body = await req.json().catch(() => ({}));
     const {
       siteId,
@@ -260,24 +269,7 @@ serve(async (req) => {
       sectionTimeoutMs, // optional override
     } = body ?? {};
 
-    console.log(`[${debugId}] input`, {
-      siteId, startDate, endDate, comparisonStartDate, comparisonEndDate, sections,
-    });
-
-    // Validate
-    step = "validate_input";
-    if (!isUUID(siteId)) {
-      return fail(debugId, step, 400, "Invalid or missing siteId", { received: siteId }, [
-        "Skicka ett giltigt UUID från tabellen sites.",
-      ]);
-    }
-    if (!startDate || !endDate) {
-      return fail(debugId, step, 400, "Missing startDate or endDate", { startDate, endDate }, [
-        "Skicka ISO-datum (YYYY-MM-DD) för startDate och endDate.",
-      ]);
-    }
-
-    // Caller must be signed in and have access to the site (RLS on sites).
+    // Platform admins only, checked before anything is read with the service role.
     step = "authorize";
     const authorization = req.headers.get("Authorization");
     const userClient = createClient(
@@ -285,111 +277,105 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_ANON_KEY") || "",
       { global: { headers: { Authorization: authorization ?? "" } } },
     );
-    const access = await requireSiteAccess(userClient, authorization, siteId);
-    if (!access.ok) return fail(debugId, step, access.status, access.error);
+    const access = await requirePlatformAdmin(userClient, authorization);
+    if (!access.ok) return fail(debugId, step, access.status, access.status === 401 ? "unauthorized" : "forbidden");
 
-    // Init Supabase
+    step = "validate_input";
+    if (!isUUID(siteId)) return fail(debugId, step, 400, "invalid_request");
+    const range = validRange(startDate, endDate);
+    if (!range || !inGA4Bounds(range)) return fail(debugId, step, 400, "invalid_date_range");
+    const comparisonGiven = comparisonStartDate != null || comparisonEndDate != null;
+    const comparison = comparisonGiven ? validRange(comparisonStartDate, comparisonEndDate) : null;
+    if (comparisonGiven && !inGA4Bounds(comparison)) return fail(debugId, step, 400, "invalid_date_range");
+    const { startDate: s, endDate: e } = range;
+    const cs = comparison?.startDate;
+    const ce = comparison?.endDate;
+
     step = "init_supabase";
     const url = Deno.env.get("SUPABASE_URL") || "";
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-    if (!url || !key) {
-      return fail(debugId, step, 500, "Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
-    }
+    if (!url || !key) return fail(debugId, step, 500, "internal_error");
     const supabase = createClient(url, key);
 
-    // Load site
     step = "load_site";
     const { data: site, error: siteError } = await supabase
       .from("sites")
-      .select("ga_property_id, ga_integration_enabled, site_name")
+      .select("ga_property_id, ga_integration_enabled")
       .eq("id", siteId)
-      .single();
+      .maybeSingle();
+    if (siteError || !site) return fail(debugId, step, 404, "site_not_found");
 
-    console.log(`[${debugId}] site`, { siteError, site });
-
-    if (siteError || !site) {
-      return fail(debugId, step, 404, "Site not found", siteError);
-    }
-
-    // Check GA4
     step = "check_site_ga4";
-    if (!site.ga_integration_enabled || !site.ga_property_id) {
-      return fail(debugId, step, 400, "Google Analytics integration not enabled or missing propertyId", { site });
-    }
-
-    // Service key
-    step = "get_service_key";
-    const sak = Deno.env.get("GA4_SERVICE_ACCOUNT_KEY");
-    if (!sak) {
-      return fail(debugId, step, 500, "GA4 service account key not configured");
-    }
+    if (!site.ga_integration_enabled || !site.ga_property_id) return fail(debugId, step, 400, "ga4_not_configured");
 
     // Token (with timeout)
     step = "get_access_token";
     let token = "";
-    const tTok0 = performance.now();
     try {
-      token = await withTimeout(getGoogleAccessToken(sak), TOKEN_TIMEOUT_MS, "token");
-      console.log(`[${debugId}] token ok in ${(performance.now() - tTok0).toFixed(0)}ms`);
-    } catch (e) {
-      return fail(debugId, step, 502, "Failed to mint Google access token", String(e), [
-        "Kontrollera servicekontots GA4-behörigheter och nyckelns giltighet.",
-      ]);
+      token = await withTimeout(getGoogleAccessToken(Deno.env.get("GA4_SERVICE_ACCOUNT_KEY")), TOKEN_TIMEOUT_MS, "token");
+    } catch (err) {
+      if (err instanceof GA4Error) return fail(debugId, step, err.status, err.code, err.upstream);
+      console.error(`[${debugId}] token failed`, (err as Error)?.name ?? "Error");
+      return fail(debugId, step, 502, "ga4_auth_failed");
     }
 
-    // Build selected sections
     step = "fetch_sections";
     const sel: SectionKey[] = Array.isArray(sections) && sections.length
       ? sections.filter((k: string): k is SectionKey => DEFAULT_SECTIONS.includes(k as SectionKey))
       : DEFAULT_SECTIONS;
 
     const pid = site.ga_property_id as string;
-    const timeout = typeof sectionTimeoutMs === "number" ? Math.max(1000, sectionTimeoutMs) : SECTION_TIMEOUT_MS;
+    const timeout = typeof sectionTimeoutMs === "number"
+      ? Math.min(Math.max(1000, sectionTimeoutMs), 20000)
+      : SECTION_TIMEOUT_MS;
 
-    // Map of section -> request body builder
     const builders: Record<SectionKey, () => any> = {
-      overall: () => rq_overall(pid, startDate, endDate, comparisonStartDate, comparisonEndDate),
-      channels: () => rq_channels(pid, startDate, endDate, comparisonStartDate, comparisonEndDate),
-      paid: () => rq_paid(pid, startDate, endDate, comparisonStartDate, comparisonEndDate),
-      social: () => rq_social(pid, startDate, endDate, comparisonStartDate, comparisonEndDate),
-      ai: () => rq_ai(pid, startDate, endDate, comparisonStartDate, comparisonEndDate),
-      newsletter: () => rq_newsletter(pid, startDate, endDate, comparisonStartDate, comparisonEndDate),
-      newsletter_events: () => rq_newsletter_events(pid, startDate, endDate, comparisonStartDate, comparisonEndDate),
+      overall: () => rq_overall(pid, s, e, cs, ce),
+      channels: () => rq_channels(pid, s, e, cs, ce),
+      paid: () => rq_paid(pid, s, e, cs, ce),
+      social: () => rq_social(pid, s, e, cs, ce),
+      ai: () => rq_ai(pid, s, e, cs, ce),
+      newsletter: () => rq_newsletter(pid, s, e, cs, ce),
+      newsletter_events: () => rq_newsletter_events(pid, s, e, cs, ce),
     };
 
-    // Execute each section individually with its own timeout, do NOT throw on failure
-    const results: Record<string, any> = {};
-    const errors: Record<string, any> = {};
+    // Each section runs on its own with its own timeout. Only row counts and error codes are
+    // returned: the reports themselves are in the KPI view.
+    const results: Record<string, { ok: true; rowCount: number }> = {};
+    const errors: Record<string, { ok: false; code: GA4ErrorCode | "timeout"; upstream?: Upstream }> = {};
 
     await Promise.all(sel.map(async (k) => {
-      const tS = performance.now();
       try {
-        const body = builders[k]();
-        const data = await withTimeout(ga4(token, pid, body), timeout, `ga4:${k}`);
-        results[k] = { ok: true, rowCount: data.rowCount || 0, data };
-        console.log(`[${debugId}] ${k} ok in ${(performance.now() - tS).toFixed(0)}ms rows=${data.rowCount || 0}`);
-      } catch (e: any) {
-        errors[k] = { ok: false, error: e?.status ? e : String(e) };
-        console.warn(`[${debugId}] ${k} fail in ${(performance.now() - tS).toFixed(0)}ms`, e);
+        const data = await withTimeout(ga4(token, pid, builders[k]()), timeout, `ga4:${k}`);
+        results[k] = { ok: true, rowCount: Number(data?.rowCount ?? 0) || 0 };
+      } catch (err) {
+        if (err instanceof GA4Error) {
+          errors[k] = { ok: false, code: err.code, ...(err.upstream ? { upstream: err.upstream } : {}) };
+        } else {
+          const timedOut = err instanceof Error && err.message.startsWith("Timeout after");
+          if (!timedOut) console.error(`[${debugId}] ${k} failed`, (err as Error)?.name ?? "Error");
+          errors[k] = { ok: false, code: timedOut ? "timeout" : "internal_error" };
+        }
       }
     }));
 
-    // Response
     step = "format_response";
     const elapsed = (performance.now() - t0).toFixed(0) + "ms";
-    const bodyOut = {
+    return ok({
       ok: Object.keys(errors).length === 0,
       debugId,
-      site: { id: siteId, name: site.site_name, property: pid },
-      input: { startDate, endDate, comparisonStartDate, comparisonEndDate, sections: sel, sectionTimeoutMs: timeout },
+      input: {
+        siteId, startDate: s, endDate: e,
+        comparisonStartDate: cs ?? null, comparisonEndDate: ce ?? null,
+        sections: sel, sectionTimeoutMs: timeout,
+      },
       results,
-      errors, // per-sektion fel, med GA4-status/body om tillgängligt
+      errors,
       meta: { startedAt, finishedAt: iso(), elapsed },
-    };
-    return ok(bodyOut, debugId);
-  } catch (e: any) {
+    }, debugId);
+  } catch (err) {
     const elapsed = (performance.now() - t0).toFixed(0) + "ms";
-    console.error(`[${debugId}] ✖ unhandled after ${elapsed}`, e?.stack || e?.message || String(e));
-    return fail(debugId, "format_response", 500, "Internal server error", String(e));
+    console.error(`[${debugId}] unhandled at ${step} after ${elapsed}`, (err as Error)?.name ?? "Error");
+    return fail(debugId, step, 500, "internal_error");
   }
 });

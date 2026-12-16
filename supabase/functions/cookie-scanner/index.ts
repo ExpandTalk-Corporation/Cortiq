@@ -1,5 +1,9 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
+import { safeFetch } from "../_shared/safe-fetch.ts";
+import { sameRegistrableDomain } from "../_shared/registrable-domain.ts";
+import { cookieEntry } from "../_shared/cookie-registry.ts";
+import { vendorById } from "../_shared/tracking-vendors.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -32,32 +36,6 @@ interface DetectedScript {
   purpose: string;
   detected_cookies: string[];
 }
-
-// Cookie and script database for automatic categorization
-const COOKIE_DATABASE: Record<string, Partial<DetectedCookie>> = {
-  // WordPress Core
-  'wordpress_*': { category: 'necessary', provider: 'WordPress', purpose: 'Core functionality and user sessions' },
-  'wp-settings-*': { category: 'necessary', provider: 'WordPress', purpose: 'User interface customization' },
-  'PHPSESSID': { category: 'necessary', provider: 'PHP', purpose: 'Session management' },
-  
-  // Analytics
-  '_ga': { category: 'analytics', provider: 'Google Analytics', purpose: 'Distinguish users' },
-  '_ga_*': { category: 'analytics', provider: 'Google Analytics 4', purpose: 'Session and campaign data' },
-  '_gid': { category: 'analytics', provider: 'Google Analytics', purpose: 'Distinguish users' },
-  '_gat': { category: 'analytics', provider: 'Google Analytics', purpose: 'Throttle request rate' },
-  '_gtag': { category: 'analytics', provider: 'Google Analytics', purpose: 'Google Analytics tracking' },
-  'heatmap_*': { category: 'analytics', provider: 'CortIQ Analytics (Expandtalk Corporation AB)', purpose: 'User behavior tracking' },
-  
-  // Marketing
-  '_fbp': { category: 'marketing', provider: 'Facebook', purpose: 'Facebook browser tracking' },
-  '_fbc': { category: 'marketing', provider: 'Facebook', purpose: 'Facebook conversion tracking' },
-  'fr': { category: 'marketing', provider: 'Facebook', purpose: 'Advertisement delivery' },
-  'IDE': { category: 'marketing', provider: 'Google Ads', purpose: 'Ad targeting and measurement' },
-  
-  // Preferences
-  'cookieconsent_status': { category: 'preferences', provider: 'Cookie Consent', purpose: 'Remember cookie preferences' },
-  'heatmap_consent': { category: 'preferences', provider: 'Heatmap Analytics', purpose: 'Cookie consent status' },
-};
 
 const SCRIPT_DATABASE: Record<string, Partial<DetectedScript>> = {
   // Google Analytics
@@ -93,23 +71,41 @@ const supabase = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 );
 
-async function scanWebsite(url: string): Promise<{ cookies: DetectedCookie[], scripts: DetectedScript[] }> {
+// Thrown when the URL, or where it redirected to, is off the site's own domain — a 400, not a 500.
+export class OffDomainError extends Error {}
+
+async function scanWebsite(url: string, siteDomain: string): Promise<{ cookies: DetectedCookie[], scripts: DetectedScript[] }> {
   console.log(`Scanning website: ${url}`);
-  
+
+  let html: string;
   try {
-    // Fetch the website HTML
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-      }
+    // SSRF guard + timeout + response-size cap on every hop (safeFetch), not a bare fetch.
+    const r = await safeFetch(url, {
+      maxHops: 5,
+      maxBytes: 2_000_000,
+      timeoutMs: 10000,
+      headers: () => ({
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+      }),
     });
-    
-    if (!response.ok) {
-      throw new Error(`Failed to fetch website: ${response.status}`);
+    // safeFetch follows redirects; a chain that ends up off the site's own domain must be rejected
+    // too, or the pre-fetch domain check in the handler could be bypassed with a same-site URL that
+    // redirects away (same reasoning as form-detector).
+    if (!sameRegistrableDomain(siteDomain, r.finalUrl)) {
+      throw new OffDomainError("URL must be on the site's own domain");
     }
-    
-    const html = await response.text();
-    
+    if (r.status < 200 || r.status >= 300) {
+      throw new Error(`Failed to fetch website: ${r.status}`);
+    }
+    html = r.body;
+  } catch (error) {
+    if (error instanceof OffDomainError) throw error;
+    // Never echo the raw fetch/SSRF error (e.g. "Blocked host", a timeout, "Too many redirects") to the caller.
+    console.error('Error fetching website for cookie scan:', error);
+    throw new Error('FETCH_FAILED');
+  }
+
+  try {
     // Extract scripts from HTML
     const scriptMatches = html.match(/<script[^>]*src="([^"]+)"[^>]*>/gi) || [];
     const inlineScripts = html.match(/<script[^>]*>([^<]+)<\/script>/gi) || [];
@@ -205,6 +201,15 @@ async function scanWebsite(url: string): Promise<{ cookies: DetectedCookie[], sc
           detected_cookies: ['heatmap_session', 'heatmap_consent']
         };
         detectedScripts.push(script);
+
+        // Each cookie gets its own registry category: heatmap_consent stores the consent choice (necessary).
+        script.detected_cookies.forEach(cookieName => {
+          let hostname = 'unknown';
+          try { hostname = new URL(url).hostname; } catch { /* keep 'unknown' */ }
+          const cookie = categorizeCookie(cookieName, hostname);
+          cookie.script_source = 'Inline Script';
+          detectedCookies.push(cookie);
+        });
       }
     }
     
@@ -309,48 +314,15 @@ function categorizeScript(scriptUrl: string): DetectedScript | null {
   return null;
 }
 
-function categorizeCookie(cookieName: string, domain: string): DetectedCookie | null {
-  // Check for exact match first
-  if (COOKIE_DATABASE[cookieName]) {
-    const config = COOKIE_DATABASE[cookieName];
-    return {
-      name: cookieName,
-      domain: domain,
-      category: config.category || 'necessary',
-      purpose: config.purpose || 'Unknown purpose',
-      provider: config.provider || domain,
-      is_third_party: false, // Will be determined properly later
-      ...config
-    };
+function categorizeCookie(cookieName: string, domain: string): DetectedCookie {
+  const entry = cookieEntry(cookieName);
+  // Legacy row contract (detected_cookies): an unknown cookie is stored as 'necessary' with a manual-categorisation
+  // note. The registry itself never defaults an unknown name to 'necessary'.
+  if (!entry) {
+    return { name: cookieName, domain, category: 'necessary', purpose: 'Unknown purpose - manual categorization needed', provider: domain, is_third_party: false };
   }
-  
-  // Check for pattern matches
-  for (const [pattern, config] of Object.entries(COOKIE_DATABASE)) {
-    if (pattern.includes('*')) {
-      const regex = new RegExp(pattern.replace(/\*/g, '.*'));
-      if (regex.test(cookieName)) {
-        return {
-          name: cookieName,
-          domain: domain,
-          category: config.category || 'necessary',
-          purpose: config.purpose || 'Unknown purpose',
-          provider: config.provider || domain,
-      is_third_party: !domain.includes(domain.replace(/^https?:\/\//, '').split('/')[0]),
-          ...config
-        };
-      }
-    }
-  }
-  
-  // Default categorization
-  return {
-    name: cookieName,
-    domain: domain,
-    category: 'necessary',
-    purpose: 'Unknown purpose - manual categorization needed',
-    provider: domain,
-    is_third_party: false
-  };
+  const provider = (entry.vendorId ? vendorById(entry.vendorId)?.name : entry.provider) ?? domain;
+  return { name: cookieName, domain, category: entry.category, purpose: entry.description ?? 'Unknown purpose', provider, is_third_party: false };
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -360,7 +332,7 @@ const handler = async (req: Request): Promise<Response> => {
 
   try {
     const { site_id, url }: CookieScanRequest = await req.json();
-    
+
     if (!site_id || !url) {
       return new Response(
         JSON.stringify({ error: "Missing site_id or url" }),
@@ -368,7 +340,40 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    // Rate limiting: Max 3 scans per hour per site
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: 'Missing authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Resolve the site through the caller's (RLS-bound) client: an unknown or foreign site id never
+    // reaches a fetch or a service-role write. A URL outside the site's own domain (or www/subdomain
+    // of it) is rejected too, so this function can never be used to probe or scrape an arbitrary
+    // third-party URL — same pattern as form-detector.
+    const userClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const { data: site } = await userClient.from('sites').select('domain').eq('id', site_id).maybeSingle();
+    if (!site) {
+      return new Response(
+        JSON.stringify({ error: 'Site not found' }),
+        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    if (!sameRegistrableDomain(site.domain, url)) {
+      return new Response(
+        JSON.stringify({ error: "URL must be on the site's own domain" }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Rate limiting: Max 3 scans per hour per site. Runs only after the ownership/domain gate above,
+    // same reasoning as the service-role writes below.
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const { count } = await supabase
       .from('detected_cookies')
@@ -378,10 +383,10 @@ const handler = async (req: Request): Promise<Response> => {
 
     if (count && count >= 3) {
       return new Response(
-        JSON.stringify({ 
+        JSON.stringify({
           error: "För många skanningar. Försök igen senare.",
           message: "Du kan skanna max 3 gånger per timme. Försök igen om en stund."
-        }), 
+        }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 429 }
       );
     }
@@ -389,7 +394,24 @@ const handler = async (req: Request): Promise<Response> => {
     console.log(`Starting cookie scan for site ${site_id} at ${url}`);
 
     // Scan the website
-    const { cookies, scripts } = await scanWebsite(url);
+    let cookies: DetectedCookie[];
+    let scripts: DetectedScript[];
+    try {
+      ({ cookies, scripts } = await scanWebsite(url, site.domain));
+    } catch (error) {
+      if (error instanceof OffDomainError) {
+        return new Response(
+          JSON.stringify({ error: "URL must be on the site's own domain" }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      // Never echo the raw fetch/SSRF error to the caller — fixed string only.
+      console.error('Error scanning website:', error);
+      return new Response(
+        JSON.stringify({ error: 'Could not fetch page HTML' }),
+        { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     // Save detected cookies to database
     if (cookies.length > 0) {
@@ -465,10 +487,10 @@ const handler = async (req: Request): Promise<Response> => {
   } catch (error: any) {
     console.error("Error in cookie-scanner function:", error);
     return new Response(
-      JSON.stringify({ error: error.message }),
-      { 
-        status: 500, 
-        headers: { "Content-Type": "application/json", ...corsHeaders } 
+      JSON.stringify({ error: "Internal server error" }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...corsHeaders }
       }
     );
   }

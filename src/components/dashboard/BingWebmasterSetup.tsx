@@ -22,89 +22,76 @@ export function BingWebmasterSetup({ selectedSite }: BingWebmasterSetupProps) {
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
 
-  // Load saved API key from database
+  // The key never comes back to the browser: the Edge Function only reports whether one is set.
   useEffect(() => {
-    const loadSavedCredentials = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('site_integrations')
-          .select('encrypted_credentials')
-          .eq('site_id', selectedSite.id)
-          .eq('integration_type', 'bing_webmaster')
-          .eq('is_active', true)
-          .maybeSingle();
-
-        if (data && !error) {
-          setApiKey(data.encrypted_credentials);
-          setIsConnected(true);
-        }
-      } catch (err) {
-        console.error('Failed to load Bing credentials:', err);
-      } finally {
-        setIsLoading(false);
-      }
+    let cancelled = false;
+    setIsLoading(true);
+    setIsConnected(false);
+    supabase.functions
+      .invoke('bing-webmaster-data', { body: { action: 'status', site_id: selectedSite.id } })
+      .then(({ data, error }) => {
+        if (!cancelled && !error && data?.connected) setIsConnected(true);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
-
-    loadSavedCredentials();
   }, [selectedSite.id]);
 
   const handleConnect = async () => {
     if (!apiKey.trim()) {
       toast({
-        title: "❌ API key missing",
+        title: "API key missing",
         description: "Enter your Bing Webmaster Tools API key to continue"
       });
       return;
     }
 
     setIsVerifying(true);
-    
     try {
-      // Test the API key by making a simple request
-      const response = await fetch('https://ssl.bing.com/webmaster/api.svc/json/GetUrlsInfo', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `ApiKey ${apiKey}`,
-        },
-        body: JSON.stringify({
-          siteUrl: selectedSite.domain
-        })
+      // Bing checks the key server-side; it is stored sealed and never returned.
+      const { data, error } = await supabase.functions.invoke('bing-webmaster-data', {
+        body: { action: 'connect', site_id: selectedSite.id, api_key: apiKey.trim() },
       });
-
-      if (response.ok) {
-        // Save to database instead of localStorage
-        const { error } = await supabase
-          .from('site_integrations')
-          .upsert({
-            site_id: selectedSite.id,
-            integration_type: 'bing_webmaster',
-            encrypted_credentials: apiKey,
-            is_active: true
-          }, {
-            onConflict: 'site_id,integration_type'
-          });
-
-        if (error) {
-          throw new Error('Failed to save API key securely');
+      if (error || !data?.connected) {
+        let message = 'Check the API key and that the site is verified in Bing Webmaster Tools';
+        try {
+          const ctx = (error as { context?: Response } | null)?.context;
+          const body = ctx ? await ctx.json() : null;
+          if (body?.error) message = body.error;
+        } catch {
+          // keep the generic message
         }
-
-        setIsConnected(true);
-        toast({
-          title: "🔗 Connected!",
-          description: "Bing Webmaster Tools API key verified and saved securely"
-        });
-      } else {
-        throw new Error('Invalid API key or website not verified in Bing Webmaster Tools');
+        throw new Error(message);
       }
+      setApiKey('');
+      setIsConnected(true);
+      toast({
+        title: "Connected",
+        description: "Bing Webmaster Tools API key verified and stored encrypted"
+      });
     } catch (error) {
       toast({
-        title: "❌ Connection failed",
+        title: "Connection failed",
         description: error instanceof Error ? error.message : "Check the API key and try again"
       });
     } finally {
       setIsVerifying(false);
     }
+  };
+
+  const handleDisconnect = async () => {
+    const { error } = await supabase.functions.invoke('bing-webmaster-data', {
+      body: { action: 'disconnect', site_id: selectedSite.id },
+    });
+    if (error) {
+      toast({ title: "Could not disconnect", description: "Try again in a moment" });
+      return;
+    }
+    setIsConnected(false);
   };
 
   if (isLoading) {
@@ -120,7 +107,7 @@ export function BingWebmasterSetup({ selectedSite }: BingWebmasterSetupProps) {
   }
 
   if (isConnected) {
-    return <BingWebmasterDashboard selectedSite={selectedSite} apiKey={apiKey} />;
+    return <BingWebmasterDashboard selectedSite={selectedSite} onDisconnect={handleDisconnect} />;
   }
 
   return (
@@ -291,7 +278,7 @@ export function BingWebmasterSetup({ selectedSite }: BingWebmasterSetupProps) {
               </div>
 
               <div className="text-xs text-muted-foreground">
-                <strong>Security:</strong> The API key is stored securely in our database and is never exposed to the client.
+                <strong>Security:</strong> The key is checked against Bing on our server and stored encrypted. It is never sent back to the browser.
               </div>
             </div>
           </div>
@@ -301,11 +288,8 @@ export function BingWebmasterSetup({ selectedSite }: BingWebmasterSetupProps) {
             <h4 className="font-semibold text-blue-900 dark:text-blue-200 mb-2">📊 What you get access to from Bing REST API:</h4>
             <ul className="text-sm text-blue-800 dark:text-blue-300 space-y-1">
               <li>• <strong>Search performance:</strong> Clicks, impressions, CTR and position in Bing</li>
-              <li>• <strong>Indexing status:</strong> How many pages are indexed</li>
-              <li>• <strong>Crawling data:</strong> Crawl statistics and errors</li>
-              <li>• <strong>Website health:</strong> Technical issues and SEO improvements</li>
               <li>• <strong>Top queries:</strong> Which keywords lead to your website</li>
-              <li>• <strong>Link data:</strong> Inbound links and link popularity</li>
+              <li>• <strong>Crawling data:</strong> Pages crawled, crawl errors and pages in the index</li>
             </ul>
           </div>
 

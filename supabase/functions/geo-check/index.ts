@@ -3,7 +3,7 @@
 // EEA/UK/CH consent zone. Fail-safe: unknown country => in scope (show the banner).
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { createClient } from '../_shared/supabase.ts';
-import { decide, PURPOSES } from '../_shared/jurisdiction/index.ts';
+import { decide, COLLECTOR_PURPOSES } from '../_shared/jurisdiction/index.ts';
 import { loadSitePolicy, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
 
 const corsHeaders = {
@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
     if (!rlError && allowed !== false) {
       const policy = await loadSitePolicy(supabase, site);
       const outcomes: Record<string, string> = {};
-      for (const purpose of PURPOSES) {
+      for (const purpose of COLLECTOR_PURPOSES) {
         outcomes[purpose] = decide({
           visitor: visitorFrom(geo), purpose,
           signals: signalsFrom(null, { trackerGate: [], gpcHeader: req.headers.get('sec-gpc') === '1' }),

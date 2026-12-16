@@ -28,10 +28,12 @@ test('copy rules: disclaimer shown, forbidden phrases absent, relaxing is not of
   assert.doesNotMatch(read('TightenControls.tsx'), /allowed_unless_opt_out|'allowed'/);
 });
 
-test('CMPDashboard registers the tab', () => {
+test('Rules by market lives on the Markets tab; the old CMP sub-tab points there (spec 2026-12-04)', () => {
   const src = readFileSync(new URL('../../src/components/dashboard/CMPDashboard.tsx', import.meta.url), 'utf8');
   assert.match(src, /<TabsTrigger value="rules">Rules by market<\/TabsTrigger>/);
-  assert.match(src, /<RulesByMarketTab selectedSite=\{selectedSite\} \/>/);
+  assert.match(src, /n\.set\('tab', 'markets'\)/);
+  const markets = readFileSync(new URL('../../src/components/dashboard/tabs/MarketsTab.tsx', import.meta.url), 'utf8');
+  assert.match(markets, /<RulesByMarketTab selectedSite=\{selectedSite\} \/>/);
 });
 
 test('Off applies now, opt-in and market rules are recorded only; Stopped column explains what it counts', () => {

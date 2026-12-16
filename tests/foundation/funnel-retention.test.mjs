@@ -17,6 +17,11 @@ CREATE SCHEMA auth;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
 CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL, domain text,
   aggregate_measurement boolean NOT NULL DEFAULT false, session_timeout_minutes integer);
+-- Same as 20261231200012_site_timezone.sql.
+ALTER TABLE public.sites ADD COLUMN timezone text NOT NULL DEFAULT 'UTC';
+CREATE FUNCTION public.site_tz(p_site_id uuid) RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $tz$
+  SELECT coalesce((SELECT s.timezone FROM public.sites s WHERE s.id = p_site_id), 'UTC')
+$tz$;
 CREATE TABLE public.tracking_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid, session_id text,
   started_at timestamptz DEFAULT now(), last_activity timestamptz, page_views integer DEFAULT 1);
 CREATE TABLE public.funnels (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -29,9 +34,9 @@ CREATE TABLE public.api_key_usage (id bigserial PRIMARY KEY, endpoint text, requ
                                    created_at timestamptz DEFAULT now());
 CREATE TABLE public.tracking_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid, event_name text,
                                      created_at timestamptz DEFAULT now());
-${migration('20261218000001_session_events.sql')}
-${migration('20261218000002_funnel_engine.sql')}
-${migration('20261218000003_funnel_retention.sql')}
+${migration('20261231200028_session_events.sql')}
+${migration('20261231200029_funnel_engine.sql')}
+${migration('20261231200030_funnel_retention.sql')}
 
 -- s1: no settings row → 365 d. s2: 30 d. s3: 730 d (the longest, until phase 2 lowers it).
 INSERT INTO sites (id, user_id) VALUES ('11111111-1111-4111-8111-111111111111', gen_random_uuid()),

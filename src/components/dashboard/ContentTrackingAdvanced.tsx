@@ -7,6 +7,8 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { dayInZone, todayInZone } from '@/lib/siteTime';
 import {
   Card,
   CardContent,
@@ -71,13 +73,13 @@ interface HeatmapPoint {
 
 interface ContentTrackingAdvancedProps {
   siteId: string;
-  dateRange: { from: string; to: string };
 }
 
 export function ContentTrackingAdvanced({
   siteId,
-  dateRange,
 }: ContentTrackingAdvancedProps) {
+  // The global range as UTC instants (local midnights in the site's zone; end exclusive).
+  const { bounds, timeZone } = useDashboardFilters();
   const [contentPerformance, setContentPerformance] = useState<ContentPerformance[]>([]);
   const [formAnalytics, setFormAnalytics] = useState<FormAnalytics[]>([]);
   const [heatmapData, setHeatmapData] = useState<HeatmapPoint[]>([]);
@@ -91,7 +93,7 @@ export function ContentTrackingAdvanced({
 
   useEffect(() => {
     loadData();
-  }, [siteId, dateRange]);
+  }, [siteId, bounds.start, bounds.end, timeZone]);
 
   useEffect(() => {
     if (selectedPage) {
@@ -108,8 +110,8 @@ export function ContentTrackingAdvanced({
         .from('page_views')
         .select('id, url, viewed_at')
         .eq('site_id', siteId)
-        .gte('viewed_at', dateRange.from)
-        .lte('viewed_at', dateRange.to)
+        .gte('viewed_at', bounds.start)
+        .lt('viewed_at', bounds.end)
         .limit(500);
 
       const pvIds = (pvData || []).map(p => p.id);
@@ -132,7 +134,7 @@ export function ContentTrackingAdvanced({
               element_id: elemId,
               element_type: ia.element_tag || 'element',
               page_url: pageUrl,
-              date: ia.created_at.split('T')[0],
+              date: dayInZone(ia.created_at, timeZone),
               views: 0, clicks: 0, ctr: 0,
               hover_rate: 0, avg_view_duration: 0, engagement_score: 0,
             });
@@ -165,7 +167,7 @@ export function ContentTrackingAdvanced({
           form_name: f.form_id,
           field_name: f.field_name,
           field_type: f.field_type || 'text',
-          date: new Date().toISOString().split('T')[0],
+          date: todayInZone(timeZone),
           impressions: f.total_interactions + f.total_skips,
           interactions: f.total_interactions,
           completed: f.total_interactions - f.total_errors,
@@ -192,8 +194,8 @@ export function ContentTrackingAdvanced({
         .eq('site_id', siteId)
         .eq('url', selectedPage)
         .eq('interaction_type', selectedInteractionType)
-        .gte('created_at', dateRange.from)
-        .lte('created_at', dateRange.to)
+        .gte('created_at', bounds.start)
+        .lt('created_at', bounds.end)
         .limit(500);
 
       setHeatmapData((data || []).map(p => ({

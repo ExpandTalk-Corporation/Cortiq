@@ -1,5 +1,7 @@
 // src/lib/dashboard/filters.ts
-// Dashboard filter state. Pure and dependency-free so node --test can import it directly.
+// Dashboard filter state. Pure so node --test can import it directly.
+// "Today" and timestamp bounds follow the site's timezone (sites.timezone, default UTC).
+import { rangeBoundsInZone, todayInZone } from '../../../supabase/functions/_shared/site-time.ts';
 
 export interface DashboardFilters {
   from: string; // YYYY-MM-DD, inclusive
@@ -20,10 +22,11 @@ const parseIso = (s: string | null): Date | null => {
   return Number.isNaN(d.getTime()) || toIso(d) !== s ? null : d;
 };
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
-const utcDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+/** The calendar day `today` falls on in `tz`, as a UTC-midnight Date for day arithmetic. */
+const localDay = (today: Date, tz: string) => new Date(`${todayInZone(tz, today)}T00:00:00Z`);
 
-export function defaultFilters(today: Date): DashboardFilters {
-  const end = utcDay(today);
+export function defaultFilters(today: Date, tz = 'UTC'): DashboardFilters {
+  const end = localDay(today, tz);
   return { from: toIso(addDays(end, -(DEFAULT_DAYS - 1))), to: toIso(end), path: null, segmentId: null };
 }
 
@@ -37,9 +40,9 @@ export function normalizePath(input: string): string | null {
   return noQuery.startsWith('/') ? noQuery : `/${noQuery}`;
 }
 
-export function parseFilters(params: URLSearchParams, today: Date): DashboardFilters {
-  const fallback = defaultFilters(today);
-  const end = utcDay(today);
+export function parseFilters(params: URLSearchParams, today: Date, tz = 'UTC'): DashboardFilters {
+  const fallback = defaultFilters(today, tz);
+  const end = localDay(today, tz);
   const from = parseIso(params.get('from'));
   let to = parseIso(params.get('to'));
   let range = { from: fallback.from, to: fallback.to };
@@ -102,11 +105,12 @@ export function rangeDays(from: string, to: string): number {
 }
 
 /**
- * UTC timestamp bounds for an inclusive date range: start of `from`, and the start of
- * the day after `to` (exclusive). Use as `.gte(col, start).lt(col, end)`.
+ * UTC timestamp bounds for an inclusive date range of site-local days: local midnight of
+ * `from`, and local midnight of the day after `to` (exclusive), both as UTC ISO strings.
+ * Use as `.gte(col, start).lt(col, end)`.
  */
-export function rangeBounds(from: string, to: string): { start: string; end: string } {
-  return { start: `${from}T00:00:00.000Z`, end: `${toIso(addDays(parseIso(to)!, 1))}T00:00:00.000Z` };
+export function rangeBounds(from: string, to: string, tz = 'UTC'): { start: string; end: string } {
+  return rangeBoundsInZone(from, to, tz);
 }
 
 const shiftYear = (s: string, years: number): string => {
@@ -183,9 +187,9 @@ export const DATE_PRESETS: { id: DatePresetId; label: string }[] = [
   { id: 'lastMonth', label: 'Last month' },
 ];
 
-/** Inclusive range for a preset; "last N days" includes today (UTC). */
-export function presetRange(id: DatePresetId, today: Date): { from: string; to: string } {
-  const end = utcDay(today);
+/** Inclusive range for a preset; "last N days" includes today in the site's timezone. */
+export function presetRange(id: DatePresetId, today: Date, tz = 'UTC'): { from: string; to: string } {
+  const end = localDay(today, tz);
   const y = end.getUTCFullYear();
   const m = end.getUTCMonth();
   switch (id) {

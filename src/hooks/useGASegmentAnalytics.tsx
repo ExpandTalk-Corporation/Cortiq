@@ -154,17 +154,19 @@ export function useGASegmentAnalytics(siteId: string | null, range: { from: stri
 
   const loadFallbackSegmentData = async (siteId: string) => {
     // First-party fallback, counted in the database (get_segment_stats).
-    const { data, error } = await (supabase as any).rpc('get_segment_stats', {
+    const { data, error } = await supabase.rpc('get_segment_stats', {
       p_site_id: siteId, p_from: startDate, p_to: endDate,
     });
-    const totalSessions = Number(data?.total_sessions ?? 0);
+    // jsonb RPC: the shape is defined by get_segment_stats.
+    const stats = data as unknown as { total_sessions?: number; devices?: unknown[] } | null;
+    const totalSessions = Number(stats?.total_sessions ?? 0);
 
     if (error || totalSessions === 0) {
       setSegmentMetrics([]);
       return;
     }
 
-    const deviceSegments: GASegment[] = (data.devices ?? []).map((d: {
+    const deviceSegments: GASegment[] = (stats.devices ?? []).map((d: {
       key: string; sessions: number; converting_sessions: number; duration_seconds: number;
     }) => {
       const sessions = Number(d.sessions);

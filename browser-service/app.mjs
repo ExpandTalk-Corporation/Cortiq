@@ -1,6 +1,6 @@
 // Minimal self-hosted replacement for the two Browserless v2 endpoints CortIQ uses:
 //   POST /function?token=…&timeout=…   body { code, context } → runs `export default async function ({ page, context })`
-//   POST /screenshot?token=…&timeout=… body { url, options, viewport, gotoOptions, waitForTimeout } → image bytes
+//   POST /screenshot?token=…&timeout=… body { url, options, viewport, gotoOptions, addStyleTag, waitForTimeout } → image bytes
 // The browser launcher is injected so the HTTP layer can be tested without Chromium.
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
@@ -77,6 +77,10 @@ async function runScreenshot(launch, body, timeoutMs) {
   const payload = await withBrowser(launch, timeoutMs, async (page) => {
     if (body.viewport) await page.setViewport(body.viewport);
     await page.goto(url.href, { waitUntil: 'networkidle2', timeout: 45_000, ...(body.gotoOptions ?? {}) });
+    // Browserless addStyleTag, inline CSS only (a `url` would make the browser fetch another host).
+    for (const tag of Array.isArray(body.addStyleTag) ? body.addStyleTag.slice(0, 5) : []) {
+      if (typeof tag?.content === 'string') await page.addStyleTag({ content: tag.content.slice(0, 20_000) });
+    }
     if (Number(body.waitForTimeout) > 0) await new Promise((r) => setTimeout(r, Math.min(Number(body.waitForTimeout), 10_000)));
     return Buffer.from(await page.screenshot(options));
   });

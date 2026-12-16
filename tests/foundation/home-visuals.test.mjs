@@ -113,16 +113,52 @@ test('the TollBit figure links to its full source in the AI traffic section', ()
   assert.match(ai, /<p id=\{AI_TRAFFIC_SOURCE_ID\}[^>]*>\s*Source: TollBit, State of the Bots H1 2026, median European publisher site on its network \(North America: 1 in 93\)\. Self-identified bots only\./);
 });
 
-test('each hero card links to a section that carries its anchor', () => {
-  assert.match(read(HOME + 'HeroSection.tsx'), /HERO_QUESTIONS\.map/);
+test('the hero has no card row; beta sits in the trust row; it fills the first screen', () => {
+  const hero = read(HOME + 'HeroSection.tsx');
+  assert.doesNotMatch(hero, /HERO_QUESTIONS|<Badge/);
+  assert.doesNotMatch(read(HOME + 'copy.ts'), /HERO_QUESTIONS/);
+  assert.match(hero, /<li[^>]*>[\s\S]{0,200}Free during beta<\/li>/);
+  assert.match(hero, /min-h-\[calc\(100svh-4rem\)\]/);
+  assert.match(hero, /<h1 className="[^"]*font-display[^"]*xl:text-\[4rem\]/);
+  // anchors stay on the sections for nav and external links
   assert.match(read(HOME + 'AiTrafficSection.tsx'), /<section id=\{AI_TRAFFIC_ID\}/);
   assert.match(read(HOME + 'AttributionSection.tsx'), /<section id=\{CONVERSIONS_ID\}/);
   assert.match(read(HOME + 'ConsentSection.tsx'), /<section id=\{CONSENT_ID\}/);
-  const copy = read(HOME + 'copy.ts');
-  for (const id of ['AI_TRAFFIC_ID', 'CONVERSIONS_ID', 'CONSENT_ID']) assert.match(copy, new RegExp(`href: \`#\\$\\{${id}\\}\``));
 });
 
 test('reviewed legal text sits in details, measurement modes keep their full text', () => {
   assert.match(read(HOME + 'LegalSection.tsx'), /<Faq\b/);
   assert.match(read(HOME + 'ModesSection.tsx'), /<details\b[\s\S]*\{m\.text\}/);
+});
+
+test('section heads use the display face at ~52 px', () => {
+  for (const f of ['SectionHeader.tsx', 'ClosingCta.tsx']) {
+    assert.match(read(HOME + f), /<h2 className="[^"]*md:text-\[3\.25rem\][^"]*font-display/, f);
+  }
+});
+
+test('AI traffic figures are set in mono at display size (data is always mono)', () => {
+  const ai = read(HOME + 'AiTrafficSection.tsx');
+  assert.match(ai, /<div className="[^"]*font-mono[^"]*text-5xl[^"]*tabular[^"]*">\{r\.value\}<\/div>/);
+});
+
+test('measurement modes live inside the consent section', () => {
+  assert.match(read(HOME + 'ConsentSection.tsx'), /<MeasurementModes \/>/);
+  assert.doesNotMatch(read(HOME + 'ModesSection.tsx'), /<section/);
+  assert.doesNotMatch(read('src/pages/Index.tsx'), /ModesSection/);
+});
+
+test('rules, markets and legal share one section; every panel stays in the HTML', () => {
+  const src = read(HOME + 'RulesMarketsSection.tsx');
+  assert.match(src, /<section id=\{ROUTING_ID\}/);
+  for (const v of ['engine', 'markets', 'legal']) assert.match(src, new RegExp(`<TabsContent value="${v}" forceMount`));
+  assert.match(src, /data-\[state=inactive\]:hidden/);
+  assert.match(src, /<LegalPanel onShowRouting=/);
+  for (const f of ['RoutingSection.tsx', 'LegalSection.tsx']) assert.doesNotMatch(read(HOME + f), /<section/, f);
+});
+
+test('the routing link in Legal moves keyboard focus to the engine tab, not to <body>', () => {
+  const src = read(HOME + 'RulesMarketsSection.tsx');
+  assert.match(src, /<TabsTrigger ref=\{engineTab\} value="engine">/);
+  assert.match(src, /engineTab\.current\?\.focus\(\{ preventScroll: true \}\)/);
 });

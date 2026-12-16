@@ -60,6 +60,7 @@ All Edge Functions live in `supabase/functions/`. They use `Deno.env.get()` for 
 
 ### Database
 All tables have Row Level Security enabled. Company isolation is enforced at the DB level — never rely solely on application-layer filtering. Use `site_id` and `company_id` consistently.
+New migration versions come from `node scripts/next-migration.mjs [name]` (today UTC, after the latest) — never "latest + 1 day"; `tests/foundation/migration-dates.test.mjs` rejects invalid or duplicate versions and, from 2027, future-dated ones (the applied chain up to 2026-12-31 is never renamed).
 
 ### Environment variables
 Frontend vars are prefixed `VITE_`. Only the anon/publishable key goes in the browser — the service role key is Edge Function only.
@@ -143,7 +144,13 @@ Upload function: `google-ads-quality-upload` — requires a Google Ads connectio
 | `form_registry` | Auto-discovered forms with provider GUIDs and user-assigned labels |
 | New columns on `unified_visitors` | `gclid`, `fbclid`, `msclkid`, `ttclid`, `li_fat_id`, `click_id_consent_given` |
 | New columns on `conversion_events` | `gclid`, `hashed_email`, `lead_quality`, `quality_value`, `upload_status` |
-| New columns on `sites` | `hubspot_webhook_secret`, `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` |
+| New columns on `sites` | `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` (the webhook secret is sealed in `site_secrets`) |
+
+### GA4 import target (2026-12-16)
+`ga4-import` writes `external_conversions_daily` (one row per GA4 day = vendor day, event, source/medium, device,
+masked path) through `replace_external_conversions`: a re-import replaces its day range. Runs are logged in
+`external_import_runs`. `conversion_events` refuses `event_type = 'ga4_import'` (CHECK); `ga4-import-target.test.mjs`
+fails if any code mentions it. Retention: `measurement_intel_retention()` (site cutoff; runs 400 days).
 
 ### RLS convention
 All new tables use: `site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid())`. Edge Function writes use `SUPABASE_SERVICE_ROLE_KEY` (bypasses RLS).
@@ -165,7 +172,12 @@ Spec: `docs/superpowers/specs/2026-10-29-aggregate-measurement-and-pixel-readine
 - **Engagement (GA4 definitions):** the beacon sends `{kind:'engagement', ms}` (foreground time) at 10 s, on hide/pagehide
   and before SPA views. Engaged visit = ≥10 s, ≥2 page views or a conversion → `aggregate_sources_daily.engaged_visits`
   and `engagement_ms`. Rate = engaged/visits, per visitor = engaged/visitors, avg time = engagement_ms/visitors.
-  Salts and `aggregate_visitors` are deleted when the UTC day ends (`aggregate_retention`, hourly cron).
+  Day key = salt day = visitor-hash day = the site's local day (`site_day`, `20261231200014`): one salt per site and
+  day in `aggregate_site_salts` (`aggregate_site_salt()`; a UTC site reuses the legacy `aggregate_salts` value). Salts
+  and `aggregate_visitors` are deleted once that local day has ended (`aggregate_retention`, cron every 15 min); a
+  timezone change deletes the site's salts and visitor rows at once; rows hashed with a legacy UTC salt
+  (`aggregate_visitors.utc_salt`) go when the UTC day ends. Copy says "when the day ends", never a local
+  midnight claim.
 - **Reads:** `get_aggregate_summary(site, from, to)` (RLS, SECURITY INVOKER). Overview shows it when enabled.
 - **Pixel readiness:** `src/lib/pixelReadiness.ts` + `PixelReadinessCard` (Ads → Attribution, Conversion Goals).
   Effective conversions = aggregate (consent-free) conversions × banner acceptance; conversions counted from
@@ -214,6 +226,10 @@ Spec: `docs/superpowers/specs/2026-11-12-cookieless-session-stitching.md`.
 - Never cookies or localStorage in cookieless mode; click IDs stay marketing-gated (off in cookieless).
 - Copy: "sessionStorage after consent" — never "nothing stored" for cookieless, never "no consent needed".
 - Phase 2 (not built): daily-salted server hash, consent-only, after jurist review + DPA 1.6.
+- **Owner of the mode: `sites.tracking_mode`.** The server enforces it (visitor-identification and record-conversion
+  refuse, track-event skips the reported-channel config for `cookieless`). The snippet's `data-cookieless` and the WP
+  plugin's `tracking_mode` option are client copies: the snippet setup writes `sites.tracking_mode` when the policy is
+  confirmed; the WP option is not synced yet (the tracker does not report its mode, so a mismatch is not detected).
 
 ---
 
@@ -305,6 +321,85 @@ Spec: `docs/superpowers/specs/2026-11-18-jurisdiction-aware-measurement-design.m
 
 ---
 
+## Privacy Intelligence engine (added 2026-12-03)
+
+Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-design.md` §7 (branch `docs/privacy-intelligence-spec`).
+
+- Purposes `ad_measurement` and `ad_personalization` (= v2 `retargeting`) are report-only: no collector uses them, so
+  `COLLECTOR_PURPOSES` (tighten controls, geo-check, market pages) lists the five wired ones. Enhanced Conversions is
+  method `hashed_contact`, never a purpose; `isEnhancedConversions()` needs hashed_contact evidence (AC9).
+- `METHODS` (`_shared/jurisdiction/methods.ts`): a method-scoped law rule applies only when the caller names the method.
+- Vendor terms: `VENDOR_TERMS_PACK` (`vendor-terms.ts`, five Google drafts), never relaxable; `decideLayers()` returns
+  `{ law, vendorTerms, recommendations, result, decidingLayer }`. UK/CH consent signals = "CortIQ recommendation".
+- `assessRoom()` (§7.7 preconditions) and `selectRequirements()` (§7.6 catalogue) are report only; runtime `decide()`
+  is unchanged and nothing is relaxed. Room wording is provisional until lawyer question L3.
+- `PURPOSES` and `METHODS` reach SQL through `scripts/gen-ontology-sql.mjs` (purpose CHECKs, `is_jurisdiction_method()`).
+
+---
+
+## Privacy Intelligence registries (added 2026-12-03)
+
+Spec: `docs/superpowers/specs/2026-12-02-privacy-intelligence-fact-registry-design.md` (§4, §5.4, §6, §13a). Pure code, no SQL yet.
+
+- **Cookie registry** `_shared/cookie-registry.ts` is the only cookie list: `tracking-vendors.ts` reads each vendor's
+  `cookies` from it (`cookiePatterns`) and cookie-scanner looks names up in it. First match wins (vendor order). Unknown
+  name = `null`, never `necessary` (cookie-scanner alone keeps its legacy "manual categorization needed" row).
+  `documented` = vendor's own published lifetime with source + checked date, else null. Identity = `cookieKey()`
+  (name@domain+path[#partitioned]); name-only matching is for lookup only.
+- **Vendor privacy** `Vendor.privacy` (§6.4): null = unknown, shown as unknown; only verified values. `ipProcessing`
+  lists purposes per date/market and an optional `condition` (GA4: `google_ads_link`; counted only when the caller
+  passes it as met) (`ipProcessingPurposes`); Google's mirrors `google.ip_based_ads` (test keeps them equal).
+- **Attribute catalogue** `_shared/privacy-intel/attributes.ts`: source/subject kinds, value types, `shareable`,
+  `contextKey`. PR 3 generates the `privacy_facts` CHECKs from it.
+- **Comparison** `_shared/privacy-intel/differences.ts`: `compareFacts` → match / expected_difference (catalogued rule
+  with source) / configuration_mismatch / conflict / not_comparable (`different_context`: same cookie in another state,
+  market or browser is never a conflict). No precedence order; drafts never pick a value.
+- **CMP categories** `_shared/cmp-categories.ts`: site configuration decides which categories exist; default-map entries
+  are labelled (`default_mapping`). A custom group whose name hits the literal en/sv keyword map gets those purposes as a
+  guess (`mapping: 'group_name'`, always `checkManually`); a default group whose name suggests other purposes is also
+  flagged `checkManually`. Only a group with no keyword hit gets no purpose (`unknown`). `bundledChoices` = "Several
+  purposes under one choice — needs review" (PTS source), never a verdict.
+- **Policy terms** `_shared/privacy-intel/policy-terms.ts`: sv + en aliases, literal whole-word matching, weak aliases
+  and other languages → `check_manually`. Every `requiredConcepts()` id must resolve (test).
+
+---
+
+## Context privacy risk (added 2026-12-12)
+
+Spec: `docs/superpowers/specs/2026-12-12-context-privacy-risk-design.md`. Phase 2 (probe fields + public report
+section) and phase 3 (logged-in view, gated to test sites) built.
+
+- Two axes: observation class (`preexisting_cookie` 1, `unknown_identifier` 2, `request_before_consent` 3,
+  `tracking_before_consent` 4, `sensitive_transfer`) × context (page sensitivity, `VendorPrivacy.recipientRole`,
+  identifier). `privacy-intel/risk.ts` `assessRisk()` is the only level function; `RISK_RULES_VERSION` travels with
+  every assessment. Unknown role = own purposes; consent never lowers `sensitive_transfer` (art. 6 ≠ art. 9(2)(a)).
+- `privacy-intel/sensitivity-terms.ts`: literal sv+en art. 9 terms on path/title/h1; strong = suggestion (customer
+  confirms), weak or other language = check manually; `sites.sensitive_industry` preset (phase 3) confirms all pages.
+  No party or religious community names.
+- `privacy-intel/observation-classes.ts` `assessPage()`: page leak = the vendor's sourced `pageParams` in the request,
+  or a full-URL referrer policy; no `pageParams` = "cannot determine", never "not sent". Evidence never holds values.
+- The probe records `pageMeta` (title/h1 ≤200 chars, masked; lang; effective referrer policy) and per-state
+  `identifiers` (`{longLived, highEntropy}` only — values never leave the probe). Both sanitisers call
+  `makeSanitiser().sanitisePageMeta`; the parity test keeps them equal.
+- Public Tracking Check: `summary.risk` (`tracking-check/risk-section.ts`, `RiskSectionView`) shows levels 1–4 only.
+  Sensitivity, level 5, terms and categories never reach it (`tracking-check-risk-section.test.mjs`).
+- Partial consent states count the category not accepted as "without consent"; a first-party `/g/collect?tid=G-…`
+  is GA4 (server-side tagging).
+- Copy: "CortIQ's technical risk assessment" + `RISK_DISCLAIMER`; never a legal verdict.
+- Phase 3 (logged-in): `sites.sensitive_industry` (preset), `site_sensitive_paths` (customer decisions + CortIQ term
+  suggestions; customers insert only confirmed/rejected, the trigger stamps `decided_by`/`decided_at`; a rejected row is
+  never re-suggested), `tracking_check_owner_risk` (one row per run, owner-only, never in `summary`). The worker links a
+  run to a site by `user_id` + host (`site-match.ts`, exactly one match). Owner UI: Setup → Sensitive pages and the
+  section under the report on the signed-in run page; never in the shared report (`owner-risk-boundaries.test.mjs`).
+- **Gate until lawyer L14/L15/L16:** all of it only for sites in `privacy_risk_test_sites` (admin, via SQL:
+  `insert into privacy_risk_test_sites (site_id) values ('<uuid>')`); `privacy_risk_enabled()` guards RLS and the UI.
+- Event names: GA4 `en` only (`EVENT_NAME_PARAM`); Meta `ev` is masked by the sanitiser and not checked (needs a term
+  matcher in the probe). Only `eventName: true` + category is stored, never the name.
+- Copy in `privacy-intel/owner-copy.ts`; required scope line "N pages tested. Sensitive pages not tested are not
+  included."; never "no sensitive transfers".
+
+---
+
 ## Measurement health & conversion alerts (added 2026-11-19)
 
 Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
@@ -316,8 +411,52 @@ Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
   `site_uptime.snippet_version`; the UI compares it with `src/lib/sri-manifest.json`.
 - `conversion_alerts`: `goal_silent`, `form_zero_completions`, `form_abandon_spike`, run hourly from `pipeline-freshness`
   via `check_conversion_alerts()`. Thresholds in SQL and `_shared/conversion-alerts.ts` (test keeps them equal).
+- Missing data is never shown as zero (2026-12-07, `20261231200017_measurement_gaps.sql`): aggregate sites get the
+  `aggregate_engagement` check (≥ 50 visits in 7 days, else `unknown`; no engagement time = `warning` with
+  `confidence` `suspected`, or `confirmed` only when `snippet_version` < 5.5.9; `measured_since` = method change date).
+  `get_aggregate_summary` returns `source_days`/`engagement_days` → "Not measured" / partly measured in
+  AggregateOverview. AI visits with no source in the period (no server hits, no consented visits) → "Not measured" /
+  "Not comparable" (`src/lib/aiMeasurement.ts`).
+- Adaptive traffic baseline (2026-12-07, spec `2026-12-07-adaptive-traffic-baseline-design.md`, shadow mode, pilot
+  sites in `traffic_baseline_pilot_sites` only, ids inserted by hand, never committed): nightly `traffic-baseline`
+  function → `traffic_baseline_daily` (versioned key, `METHOD_VERSION` in `_shared/traffic-baseline/model.ts`). Labels
+  are estimates; raw numbers never change. Bot pageviews on aggregate sites count as `bot:<class>` in
+  `aggregate_filtered_daily` (`filtered_hits` stays burst only). GPC is never a model input (T13).
 - AI insights cite server facts as `{{mN}}` (`_shared/insight-facts.ts`); `validateInsight` rejects bare digits,
   one retry, then the insight is dropped (`agent_runs.data_snapshot.rejected`). Facts are in `data_snapshot.facts`.
+
+---
+
+## Measurement Intelligence (added 2026-12-16)
+
+Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Plans: `docs/superpowers/plans/2026-12-16-measurement-intelligence-*.md`.
+
+- **Change log:** `site_change_log`, written only by triggers (`log_site_setting_changes(cols…)` on `sites`,
+  `gdpr_settings`, `site_uptime.snippet_version`; `log_jurisdiction_tighten_change` on `site_jurisdiction_tighten`).
+  A new setting worth explaining a data change = add it to the trigger's column list and argument list, and to
+  `CHANGE_SERIES` in `_shared/measurement-intel/series.ts` (`site-change-log.test.mjs`). Goals are logged as a diff,
+  never selector values; never log contact emails, URLs, IDs or free text.
+- **Read path:** `site_changes` view (SECURITY INVOKER) = the change log + `ga_property_changes` (time only; owners
+  have a column grant on `site_id, changed_at`), legal profile (country/markets, never answers), policy confirmations
+  (never the URL), server log imports (never the file name), `external_import_runs`, `aggregate_enabled_at`,
+  `reported_channel_enabled_at`. The diagnosis and tools read only this view.
+- **Series:** `get_measurement_series(site, series, from, to, subject)` → `(day, value, denominator, coverage)` per
+  site day. `coverage`: `measured` / `not_measured` / `unknown`; value is null unless measured, never a stand-in 0.
+  Keys = `SERIES_KEYS` (test). A down alert makes a day `not_measured` only when it covers the whole local day.
+- **Quality periods:** `measurement_quality_periods` (service role writes; owner reports never `confirmed_fault`).
+- **Evidence:** one shape, `_shared/measurement-intel/evidence.ts`; inferred evidence is never `confirmed`.
+- Retention: `measurement_intel_retention()` (cron `25 4 * * *`): change log site cutoff but ≥ 400 days; quality
+  periods and external conversions at the site cutoff.
+- **Import run contract (PR 1b):** one `running` row per site and source (`external_import_runs_one_running`;
+  ga4-import answers 409 `import_running`). A truncated run must pass `p_through` (`replaceThrough`: the day before the
+  range when nothing is complete); `complete_through` records it. An older run never overwrites days a newer finished
+  run covers (`skipped_days`, status `superseded`). `get_import_coverage(site, source, from, to)` = vendor days.
+- **Coverage per collector:** `SERIES[k].collector` (`series.ts`) = the `v_collector` CASE in `get_measurement_series`
+  (test). "Another signal" counts only the series' own collector; banner and server-hit zero days are always
+  `unknown`; the server adapter ignores `snippet_missing`, a whole-day `down` stops every collector.
+- **API key ownership:** `validate_api_key` returns a key only while `sites.user_id = api_keys.created_by`.
+- **Evidence v2:** `subject.collector/page/checkKey`, `direct` only for `DIRECT_EVIDENCE_RULES` (observed + confirmed);
+  `page` is a path without query or fragment (`evidence-contract.test.mjs`).
 
 ---
 
@@ -352,7 +491,7 @@ Plan: `docs/superpowers/plans/2026-11-20-attribution-layer-1-5.md`.
 
 ---
 
-## Funnel engine (added 2026-12)
+## Funnel engine (added 2026-12-17)
 
 Spec: `docs/superpowers/specs/2026-11-29-funnel-engine-design.md`. Plan: `docs/superpowers/plans/2026-11-29-funnel-engine.md`.
 Runbook: `docs/runbooks/funnel-engine.md`.
@@ -361,22 +500,72 @@ Runbook: `docs/runbooks/funnel-engine.md`.
   and `ecommerce-tracking`, in the background and only after the parent write succeeded (consent, Off and the
   jurisdiction gate already applied). No grants to anon/authenticated on `session_events` or `funnel_daily`.
 - Reads only through RPCs: `get_funnel_report` / `explore_funnel` (owner check, exploration ≤ 31 days),
-  `funnel_report_core` (service role, MCP with the key's site id), `get_form_funnel`, `get_ecommerce_summary`.
+  `funnel_report_core` (service role; MCP through the pipeline's site-bound `services.funnelReport`), `get_form_funnel`, `get_ecommerce_summary`.
   `tests/foundation/funnel-boundaries.test.mjs` fails on a direct `from('session_events'|'funnel_daily')`.
 - `props`: one cleaner, `_shared/session-event-props.js` (flat, keys `^[a-z0-9_]{1,40}$`, ≤ 1 kB, identifying values →
   `:id`, blocked keys never stored, ecommerce allowlist). Never a second copy.
-- A visit = one `tracking_sessions` row. `session_scope = 'page'` (memory-only installs, tracker 5.5.25+) is left out
+- A visit = one `tracking_sessions` row. `session_scope = 'page'` (memory-only installs, tracker 5.5.28+) is left out
   of every funnel and counted on the page-scope line; `null` (older trackers) counts as `tab`.
 - `funnel_daily` is filled by pg_cron `funnels-hourly` (yesterday + today) and `funnels-nightly` (partitions, last 3
   days, backfill of `backfill_pending` funnels; commits right after creating the partitions, then once per funnel).
   Editing steps bumps `steps_version` and marks the funnel `backfill_pending`; reports read only the current version
   and `run_data_retention()` deletes rows of older versions.
+- Days are site days (`site_tz`): reports, exploration, form funnel and e-commerce summary; `funnels-hourly` uses
+  each site's local today, `funnels-nightly` a UTC today and recomputes the 3 days before (covers every zone).
+  Migrations `20261231200028`–`200032`.
 - Retention: `run_data_retention()` deletes per site and drops a partition only after the longest retention of any site.
 - `funnel-analyzer` and `funnel_analytics` are gone; `form_field_analytics` has no writer (drop is a separate change).
 - Copy: "visits with consent", "within the same visit", "estimate" for acceptance-rate coverage. Never "all visitors",
-  "complete" or "100 %". Legal texts: Privacy §5, GDPR.md, DPA 1.8 (jurist review in `docs/legal/`).
+  "complete" or "100 %". Legal texts: Privacy 6.4, GDPR.md, DPA 1.9 (jurist review in `docs/legal/`).
 - Release gate: no deploy until the foundation tests are green, the branch load test in the runbook is all PASS and the
   jurist review is on file.
+
+---
+
+## Site time zone (added 2026-12-04)
+
+Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
+
+- `sites.timezone` (IANA, default `UTC`, trigger rejects abbreviations/offsets) sets report days, like a GA4 property
+  zone. Setup → Site settings → "Report time zone"; new sites default to the browser zone.
+- **Read RPCs:** header `SET "TimeZone" = 'UTC'` + first initialiser `v_site_tz text := public.use_site_timezone(p_site_id);`
+  — then `::date`, `date_trunc('day')` and `p_from::timestamptz` are local. Copy this pattern when redefining any RPC
+  in `20261231200013`; `tests/foundation/site-timezone.test.mjs` fails otherwise.
+- **TS:** `_shared/site-time.ts` (`dayInZone`, `todayInZone`, `rangeBoundsInZone`, `windowInZone`, `siteTimeZone`),
+  reused by `src/lib/siteTime.ts` and the dashboard filters (`timeZone`, `bounds` in the filters context). Never cut
+  `toISOString()` to a day in `supabase/functions` for a report day — `site-day-static.test.mjs` has an allow-list
+  (vendor API dates, UTC-by-design rollups).
+- Aggregate rollups, salts, `aggregate_visitors` and `link_click_counts` use local days since `20261231200014`
+  (phase 2); rows written before it are UTC days and are not shifted. Still UTC days by design: Cloudflare,
+  GA4/GSC/Ads imports.
+- MCP tool windows (`_shared/mcp/tools/common.ts` `windowOf`) and the dashboard files listed in the spec take site days;
+  `site-day-frontend.test.mjs` fails on a browser `dateRange` instant or a UTC day cut there. Vendor days
+  (GA4/GSC/Bing/Ads, Cloudflare) are labelled with `VendorDaysNote` wherever they are shown.
+- A sum of daily uniques is labelled "Daily visitors (sum)", never "unique visitors" (`visitor-labels.test.mjs`).
+
+---
+
+## Sealed secrets (added 2026-12-04)
+
+- Secrets that must be recovered later are stored AES-256-GCM sealed (`_shared/sealed-secret.ts`, `v1:` + base64,
+  purpose bound as AAD) under `SECRETS_SEAL_KEY` (32 bytes, base64): GSC refresh tokens
+  (`site_google_credentials.refresh_token_sealed`; access tokens are not stored), HubSpot webhook secrets
+  (`site_secrets`, service only; the wizard sends the secret to `hubspot-lead-webhook` `_configure`, never returned) and
+  Anthropic BYOK keys (`company_secrets.anthropic_api_key_sealed` + `_last4`). Google Ads keeps `GOOGLE_ADS_TOKEN_KEY`.
+- Account keys are looked up by `companies.api_key_hash` (`_shared/account-key.ts`); `issue_company_api_key()` hands a
+  new key out once.
+- The plaintext columns were sealed by a one-off sweep and dropped on 2026-12-10
+  (`20261231200010_drop_plaintext_secrets.sql`, `20261231200011_drop_plaintext_secrets_2.sql`). The helpers read
+  only the sealed columns; `tests/foundation/sealed-secrets.test.mjs` fails if code names a dropped column again.
+- Second round (`20261231200009`): the Bing Webmaster key is sealed in `site_secrets.bing_api_key_sealed` and only the
+  `bing-webmaster-data` function (status/connect/data/disconnect, owner check) touches it — the browser never sees it;
+  `site_integrations` is service role only. `company_integrations` secrets are one sealed JSON in `secrets_sealed`
+  (authenticated reads non-secret columns only). `remarketing_settings.meta_access_token` is dropped.
+- Compare-only tokens are stored as SHA-256 hex (`_shared/token-hash.ts`, same as SQL
+  `encode(sha256(convert_to(x,'UTF8')),'hex')`): Tracking Check `share_token_hash` (the link is shown once; replace or
+  revoke) and `canary_hits.token_hash`. `agent-telemetry` replaces credential-like span attributes with `sha256:` + hex
+  (`_shared/redact-attributes.ts`; token counts stay). The plaintext token columns were
+  dropped by `20261231200011` (`tests/foundation/hashed-tokens.test.mjs`).
 
 ---
 

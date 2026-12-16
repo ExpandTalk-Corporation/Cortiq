@@ -15,10 +15,14 @@
 // apply_reported_channel_hubspot (marketing-consented rows under the site's policy version).
 // The raw value is never stored, logged or sent to an LLM. Unmatched contacts are dropped: no
 // queue, no retry. This path never reads quality_classified_at and never touches upload_status.
+//
+// Webhook secret: sealed in site_secrets (_shared/hubspot-secret.ts). The setup wizard stores it
+// through the `_configure` call below (owner's JWT); it is never returned to any client.
 
 import { createClient } from '../_shared/supabase.ts';
 import { cleanChannelMap, mapReportedChannel } from '../_shared/reported-channel.ts';
 import { gpcStop } from '../_shared/gpc-stop.ts';
+import { loadHubSpotSecret, MAX_HUBSPOT_SECRET_LENGTH, storeHubSpotSecret } from '../_shared/hubspot-secret.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -129,6 +133,62 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Setup from the wizard: store the webhook secret sealed and turn the loop on. The secret
+    // is write-only: the response never contains it.
+    if (body._configure === true) {
+      const authHeader = req.headers.get('Authorization') ?? '';
+      const userClient = createClient(
+        Deno.env.get('SUPABASE_URL') ?? '',
+        Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+        { global: { headers: { Authorization: authHeader } } },
+      );
+      const { data: { user } } = await userClient.auth.getUser();
+      if (!user) {
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+          status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const targetSite = typeof body.site_id === 'string' ? body.site_id : '';
+      const { data: owned } = await userClient
+        .from('sites')
+        .select('id')
+        .eq('id', targetSite)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (!owned) {
+        return new Response(JSON.stringify({ error: 'Site not found or access denied' }), {
+          status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const newSecret = typeof body.secret === 'string' ? body.secret.trim() : '';
+      const property = typeof body.quality_property === 'string' && body.quality_property.trim()
+        ? body.quality_property.trim() : 'lead_quality';
+      if (!newSecret || newSecret.length > MAX_HUBSPOT_SECRET_LENGTH || property.length > 100) {
+        return new Response(JSON.stringify({ error: 'A webhook secret (max 512 characters) is required' }), {
+          status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      try {
+        await storeHubSpotSecret(supabase, targetSite, newSecret);
+      } catch (_) {
+        return new Response(JSON.stringify({ error: 'Could not store the webhook secret' }), {
+          status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const { error: configError } = await supabase
+        .from('sites')
+        .update({ hubspot_quality_property: property, hubspot_lead_webhook_enabled: true })
+        .eq('id', targetSite);
+      if (configError) {
+        return new Response(JSON.stringify({ error: 'Could not save the configuration' }), {
+          status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const effectiveSiteId = resolvedSiteId || siteId;
     if (!effectiveSiteId) {
       return new Response(JSON.stringify({ error: 'Missing site_id' }), {
@@ -137,10 +197,10 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Fetch site config (webhook secret + property name)
+    // Fetch site config (property name); the secret is read sealed below.
     const { data: site, error: siteError } = await supabase
       .from('sites')
-      .select('id, hubspot_webhook_secret, hubspot_quality_property')
+      .select('id, hubspot_quality_property')
       .eq('id', effectiveSiteId)
       .single();
 
@@ -153,7 +213,7 @@ Deno.serve(async (req) => {
 
     // Verify HubSpot signature. A missing secret means the site never completed
     // setup — reject rather than accepting unsigned writes (site_id is guessable).
-    const secret = (site as any).hubspot_webhook_secret;
+    const secret = await loadHubSpotSecret(supabase, effectiveSiteId);
     if (!secret) {
       return new Response(JSON.stringify({ error: 'Webhook not configured' }), {
         status: 403,

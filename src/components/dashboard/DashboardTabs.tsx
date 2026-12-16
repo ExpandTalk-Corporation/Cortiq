@@ -20,9 +20,9 @@ const FormAnalyticsTab         = lazy(() => import('./tabs/FormAnalyticsTab').th
 const AITab                    = lazy(() => import('./tabs/AITab').then(m => ({ default: m.AITab })));
 const AIBotTab                 = lazy(() => import('./tabs/AIBotTab').then(m => ({ default: m.AIBotTab })));
 const KPITab                   = lazy(() => import('./tabs/KPITab').then(m => ({ default: m.KPITab })));
-const KPICatalogTab            = lazy(() => import('./tabs/KPICatalogTab').then(m => ({ default: m.KPICatalogTab })));
 const SegmentsTab              = lazy(() => import('./tabs/SegmentsTab').then(m => ({ default: m.SegmentsTab })));
 const SetupTab                 = lazy(() => import('./tabs/SetupTab').then(m => ({ default: m.SetupTab })));
+const MarketsTab               = lazy(() => import('./tabs/MarketsTab').then(m => ({ default: m.MarketsTab })));
 const ExternalIntegrationsTab  = lazy(() => import('./tabs/ExternalIntegrationsTab').then(m => ({ default: m.ExternalIntegrationsTab })));
 const CookiefreeAnalyticsTab   = lazy(() => import('./tabs/CookiefreeAnalyticsTab').then(m => ({ default: m.CookiefreeAnalyticsTab })));
 const ApiKeysTab               = lazy(() => import('./tabs/ApiKeysTab').then(m => ({ default: m.ApiKeysTab })));
@@ -63,8 +63,8 @@ const RealTimeWidget               = lazy(() => import('./RealTimeWidget').then(
 const DATE_AWARE = new Set([
   'analytics', 'geolocation', 'campaigns', 'content-performance', 'content-tracking', 'navigation',
   'click-fraud', 'cookiefree', 'heatmap', 'forms', 'agent-ops', 'ip-segments',
-  'server-logs', 'ai-bots', 'ai', 'ai-visibility', 'zero-click-risk', 'kpi-catalog', 'segments',
-  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution', 'funnels',
+  'server-logs', 'ai-bots', 'ai', 'ai-visibility', 'zero-click-risk', 'segments',
+  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution', 'google-search', 'user-ltv', 'funnels',
 ]);
 
 // Tabs whose RPCs also apply the URL and segment filters (public.session_matches_filters).
@@ -91,6 +91,7 @@ const FILTER_NOTES: Record<string, FilterScopeNotes> = {
     segment: 'Click fraud scores every paid visit against the Google Ads clicks for the period; a subset would read as missing visits.',
   },
   'content-performance': { partial: 'Tagged blocks use the date range only; scroll depth is hidden while a segment is selected.' },
+  'google-search': { date: 'Search Console data is stored per month, so the date range is rounded out to whole months.' },
   attribution: { partial: 'Pixel readiness always covers the last 30 days without filters. AI influence uses the date range only.' },
   funnels: { partial: 'Funnels use the date range only: a funnel follows whole visits, so URL and segment filters would cut visits in two.' },
 };
@@ -99,7 +100,7 @@ const FILTER_NOTES: Record<string, FilterScopeNotes> = {
 // no "does not apply the filter" notice.
 const NO_FILTER_NOTICE = new Set([
   'overview', 'realtime', 'alerts',
-  'setup', 'consent', 'integrations', 'cortiq-api', 'api-keys', 'gdpr', 'notifications', 'tag-manager',
+  'setup', 'consent', 'markets', 'integrations', 'cortiq-api', 'api-keys', 'gdpr', 'notifications', 'tag-manager',
   'utm-segments', 'agent-macros', 'agent-registry', 'conversion-goals', 'report-builder',
 ]);
 
@@ -161,7 +162,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="ai" className="space-y-6">
         <TabErrorBoundary tabName="AI Traffic">
-          <AITab selectedSite={selectedSite} />
+          <AITab selectedSite={selectedSite} onNavigate={setActiveTab} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -173,16 +174,17 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="agent-ops" className="space-y-6">
         <TabErrorBoundary tabName="Agent Ops">
-          <AgentOpsTab
-            companyId={selectedSite.user_id ?? null}
-            dateRange={dateRange}
-          />
+          <AgentOpsTab companyId={selectedSite.user_id ?? null} />
         </TabErrorBoundary>
       </TabsContent>
 
       <TabsContent value="google-search" className="space-y-6">
         <TabErrorBoundary tabName="Google Search">
-          <GSCVisibilitySection siteId={selectedSite.id} onNavigateToIntegrations={() => setActiveTab('integrations')} />
+          <GSCVisibilitySection
+            siteId={selectedSite.id}
+            startDate={filters.from}
+            endDate={filters.to}
+            onNavigateToIntegrations={() => setActiveTab('integrations')} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -204,12 +206,6 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
       <TabsContent value="kpi" className="space-y-6">
         <TabErrorBoundary tabName="KPI Dashboard">
           <KPITab selectedSite={selectedSite} onNavigate={setActiveTab} onNavigateToIntegrations={() => setActiveTab('integrations')} />
-        </TabErrorBoundary>
-      </TabsContent>
-
-      <TabsContent value="kpi-catalog" className="space-y-6">
-        <TabErrorBoundary tabName="AI KPI Overview">
-          <KPICatalogTab selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -236,7 +232,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="analytics" className="space-y-6">
         <TabErrorBoundary tabName="Analytics">
-          <AnalyticsTab analytics={analytics} dateRange={dateRange} onNavigateToIntegrations={() => setActiveTab('integrations')} />
+          <AnalyticsTab analytics={analytics} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -273,7 +269,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="api-keys" className="space-y-6">
         <TabErrorBoundary tabName="API Keys">
-          <ApiKeysTab siteId={selectedSite.id} />
+          <ApiKeysTab />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -291,7 +287,13 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="setup" className="space-y-6">
         <TabErrorBoundary tabName="Setup">
-          <SetupTab selectedSite={selectedSite} onSiteDeleted={onSiteDeleted} />
+          <SetupTab selectedSite={selectedSite} onSiteDeleted={onSiteDeleted} onSiteUpdated={onSiteUpdated} onNavigate={setActiveTab} />
+        </TabErrorBoundary>
+      </TabsContent>
+
+      <TabsContent value="markets" className="space-y-6">
+        <TabErrorBoundary tabName="Markets & legal rules">
+          <MarketsTab selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -309,8 +311,8 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
       </TabsContent>
 
       <TabsContent value="user-ltv" className="space-y-6">
-        <TabErrorBoundary tabName="User LTV & Cohorts">
-          <UserLTVTab selectedSiteId={selectedSite.id} />
+        <TabErrorBoundary tabName="Customer value">
+          <UserLTVTab selectedSiteId={selectedSite.id} onNavigate={setActiveTab} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -383,13 +385,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="content-tracking" className="space-y-6">
         <TabErrorBoundary tabName="Content Tracking">
-          <ContentTrackingAdvanced
-            siteId={selectedSite.id}
-            dateRange={{
-              from: dateRange?.from?.toISOString() ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-              to: dateRange?.to?.toISOString() ?? new Date().toISOString(),
-            }}
-          />
+          <ContentTrackingAdvanced siteId={selectedSite.id} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -418,13 +414,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="server-logs" className="space-y-6">
         <TabErrorBoundary tabName="Server Logs">
-          <ServerLogAnalytics
-            siteId={selectedSite.id}
-            dateRange={{
-              from: dateRange?.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-              to: dateRange?.to ?? new Date(),
-            }}
-          />
+          <ServerLogAnalytics siteId={selectedSite.id} />
         </TabErrorBoundary>
       </TabsContent>
 

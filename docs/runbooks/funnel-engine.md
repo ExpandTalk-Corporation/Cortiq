@@ -22,7 +22,7 @@ applies 8 s and counts a timeout as a failure.
 
 ## Before `db push`
 
-- **`idx_ecommerce_events_site_created`** (`20261218000005_ecommerce_summary.sql`) is created **without**
+- **`idx_ecommerce_events_site_created`** (`20261231200032_ecommerce_summary.sql`) is created **without**
   `CONCURRENTLY` (migrations run in a transaction), so `ecommerce_events` is locked against writes while it builds and
   `ecommerce-tracking` inserts wait. Check the table size first:
   ```sql
@@ -82,7 +82,7 @@ Branch only. Never production; `run.mjs` refuses any URL containing the producti
 
 What the branch needs:
 
-- The funnel migrations (`20261218000001..05`) pushed, on the same compute size as production (the numbers mean
+- The funnel migrations (`20261231200028..32`) pushed, on the same compute size as production (the numbers mean
   nothing on a smaller one). A fresh branch, not one seeded from production data: the nightly and hourly jobs loop over
   every active funnel on the database, so production funnels on the branch would be timed too.
 - About 10 GB of free disk: ~3M `tracking_sessions` and ~30M `session_events` rows plus four indexes.
@@ -173,7 +173,7 @@ Gate:
 
 Order:
 1. Merge the PR to main.
-2. `supabase db push --remote --yes` (migrations `20261218000001`–`20261218000005`).
+2. `supabase db push --remote --yes` (migrations `20261231200028`–`20261231200032`).
 3. `supabase functions deploy track-event ecommerce-tracking mcp-server`.
 4. `supabase functions delete funnel-analyzer`.
 5. `npm run build`, then FTP `dist/`. The tracker is 5.5.25 and the Funnels tab ships in the same dist.

@@ -13,7 +13,8 @@ import { useSocialMedia, type NetworkStats, type SocialOverview } from '@/hooks/
 import { socialNetworkMeta } from '@/lib/socialNetworks';
 import { useAcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { SetupChecklist } from '../setup/SetupChecklist';
-import { socialSourceStep, trackingStep } from '../setup/acquisitionSteps';
+import { isAggregateOnly, socialSourceStep, trackingStep } from '../setup/acquisitionSteps';
+import { AggregateOnlyNotice } from '../setup/AggregateOnlyNotice';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -361,6 +362,7 @@ export function SocialMediaTab({ selectedSite, onNavigate }: SocialMediaTabProps
   const { totals, networks } = data;
   const hasData = networks.length > 0;
   const hasAggregate = data.aggregate.enabled;
+  const aggregateOnly = !hasData && isAggregateOnly(readiness);
 
   return (
     <div className="space-y-6">
@@ -381,6 +383,7 @@ export function SocialMediaTab({ selectedSite, onNavigate }: SocialMediaTabProps
       </div>
 
       {/* ── Summary cards ── */}
+      {!aggregateOnly && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Social visits', value: fmt(totals.sessions), icon: MousePointer,
@@ -405,9 +408,12 @@ export function SocialMediaTab({ selectedSite, onNavigate }: SocialMediaTabProps
           </Card>
         ))}
       </div>
+      )}
+
+      {aggregateOnly && <AggregateOnlyNotice needs="social visits with their landing pages, engagement and campaigns" onNavigate={onNavigate} />}
 
       {/* ── No data state ── */}
-      {!hasData && (
+      {!hasData && !aggregateOnly && (
         <Card>
           <CardContent className="py-10">
             <div className="text-center mb-5">
@@ -422,7 +428,7 @@ export function SocialMediaTab({ selectedSite, onNavigate }: SocialMediaTabProps
           </CardContent>
         </Card>
       )}
-      {!hasData && readiness && (
+      {!hasData && !aggregateOnly && readiness && (
         <SetupChecklist
           title="How to get social media data"
           steps={[trackingStep(readiness), socialSourceStep(readiness)]}

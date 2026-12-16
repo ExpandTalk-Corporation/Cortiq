@@ -1,5 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import {
+  GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
+} from '../_shared/ga4-guard.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -34,7 +37,13 @@ serve(async (req) => {
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    const { siteId, startDate, endDate }: GASegmentRequest = await req.json();
+    let body: GASegmentRequest;
+    try { body = await req.json(); } catch { throw new GA4Error('invalid_request', 400); }
+    const { siteId } = body ?? ({} as GASegmentRequest);
+    if (!siteId) throw new GA4Error('invalid_request', 400);
+    const range = ga4Range(body.startDate, body.endDate);
+    if (!range) throw new GA4Error('invalid_date_range', 400);
+    const { startDate, endDate } = range;
     console.log(`Fetching segment data for site: ${siteId} from ${startDate} to ${endDate}`);
 
     // Hämta site info och GA property ID
@@ -44,38 +53,17 @@ serve(async (req) => {
       .eq('id', siteId)
       .single();
 
-    console.log('Site query result:', { site, siteError });
-
     if (siteError || !site) {
-      console.error('Site not found:', siteError);
-      return new Response(
-        JSON.stringify({ error: 'Site not found', details: siteError?.message }), 
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+      console.error('[ga4-segment-data] site lookup failed', siteError?.code ?? '');
+      throw new GA4Error('site_not_found', 404);
     }
 
     if (!site.ga_property_id || !site.ga_integration_enabled) {
-      console.error('GA integration not enabled or property ID missing:', site);
-      return new Response(
-        JSON.stringify({ error: 'Google Analytics integration not properly configured' }), 
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+      throw new GA4Error('ga4_not_configured', 400);
     }
 
-    console.log(`Found site: ${site.site_name} GA Property ID: ${site.ga_property_id}`);
-    
-    // Hämta Google service account key
-    const serviceAccountKey = Deno.env.get('GA4_SERVICE_ACCOUNT_KEY');
-    if (!serviceAccountKey) {
-      console.error('GA4 service account key not found');
-      return new Response(
-        JSON.stringify({ error: 'GA4 service account key not configured' }), 
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Få access token
-    const accessToken = await getGoogleAccessToken(serviceAccountKey);
+    // Access token (the service account key is never echoed in an error)
+    const accessToken = await getGoogleAccessToken(Deno.env.get('GA4_SERVICE_ACCOUNT_KEY'));
     
     // GA4 Data API request för segment data (inkl. geografisk och användarbeteende)
     const gaRequest = {
@@ -114,17 +102,10 @@ serve(async (req) => {
       }
     );
 
-    if (!gaResponse.ok) {
-      const errorText = await gaResponse.text();
-      console.error('GA API error:', gaResponse.status, errorText);
-      return new Response(
-        JSON.stringify({ error: 'GA API request failed', details: errorText }), 
-        { status: gaResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+    if (!gaResponse.ok) throw await upstreamError(gaResponse, 'ga4-segment-data runReport');
 
     const gaData = await gaResponse.json();
-    console.log('GA segment data received:', JSON.stringify(gaData, null, 2));
+    console.log('GA segment data received:', gaData?.rowCount ?? 0, 'rows');
 
     // Processera segmentdata
     const deviceSegments = new Map();
@@ -285,16 +266,16 @@ serve(async (req) => {
     );
 
   } catch (error) {
-    console.error('Error in ga4-segment-data function:', error);
+    const { code, status } = toClientError(error, 'ga4-segment-data');
     return new Response(
-      JSON.stringify({ error: error.message }), 
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      JSON.stringify(ga4ErrorBody(code)),
+      { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
 });
 
-async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> {
-  const key = JSON.parse(serviceAccountKey);
+async function getGoogleAccessToken(serviceAccountKey: string | undefined): Promise<string> {
+  const key = parseServiceAccount(serviceAccountKey);
   
   const now = Math.floor(Date.now() / 1000);
   const payload = {
@@ -317,7 +298,12 @@ async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> 
     }),
   });
 
+  if (!response.ok) {
+    await upstreamError(response, 'ga4-segment-data token');
+    throw new GA4Error('ga4_auth_failed', 502);
+  }
   const data = await response.json();
+  if (!data?.access_token) throw new GA4Error('ga4_auth_failed', 502);
   return data.access_token;
 }
 

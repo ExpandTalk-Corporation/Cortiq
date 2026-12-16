@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
+import { dayInZone, siteTimeZone } from '../_shared/site-time.ts';
 import { sanitizeInteraction } from '../_shared/interaction.js';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { jurisdictionGate, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
@@ -398,7 +399,7 @@ async function handleInteraction(event: any, siteId: string, sessionId: string) 
         p_grid_x: clampedGridX,
         p_grid_y: clampedGridY,
         p_type: data.type,
-        p_date: new Date().toISOString().split('T')[0],
+        p_date: dayInZone(new Date(), await siteTimeZone(supabase, siteId)),
         p_viewport_width: viewportWidth,
         p_viewport_height: viewportHeight
       });

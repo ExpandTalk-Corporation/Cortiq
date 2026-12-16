@@ -2,6 +2,9 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from '../_shared/supabase.ts'
 import { requireSiteAccess } from '../_shared/site-access.ts'
 import { mergeDateRangeRows, resolveRange, sameRangeLastYear, validRange } from '../_shared/report-range.ts'
+import {
+  GA4Error, ga4ErrorBody, inGA4Bounds, parseServiceAccount, toClientError, upstreamError,
+} from '../_shared/ga4-guard.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,8 +41,9 @@ serve(async (req) => {
     try {
       body = await req.json();
     } catch {
-      return json({ error: 'Invalid JSON body' }, 400);
+      return json(ga4ErrorBody('invalid_request'), 400);
     }
+    if (!body || typeof body !== 'object') return json(ga4ErrorBody('invalid_request'), 400);
     const { siteId } = body;
 
     // Caller must be signed in and have access to the site (RLS on sites).
@@ -54,9 +58,15 @@ serve(async (req) => {
 
     // startDate/endDate (or the legacy `year`) pick the period; the comparison period
     // defaults to the same dates one year earlier.
-    const range = resolveRange(body, new Date());
-    if (!range) return json({ error: 'Provide startDate and endDate (YYYY-MM-DD, max 366 days) or year' }, 400);
-    const comparison = validRange(body.comparisonStartDate, body.comparisonEndDate) ?? sameRangeLastYear(range);
+    // Both periods must be dates GA4 can answer for (2015-08-14 .. tomorrow); a comparison
+    // that is given but invalid is rejected instead of silently replaced.
+    const today = new Date();
+    const range = resolveRange(body, today);
+    if (!range || !inGA4Bounds(range, today)) return json(ga4ErrorBody('invalid_date_range'), 400);
+    const comparisonGiven = body.comparisonStartDate != null || body.comparisonEndDate != null;
+    const explicitComparison = validRange(body.comparisonStartDate, body.comparisonEndDate);
+    if (comparisonGiven && !inGA4Bounds(explicitComparison, today)) return json(ga4ErrorBody('invalid_date_range'), 400);
+    const comparison = explicitComparison ?? sameRangeLastYear(range);
     const { startDate, endDate } = range;
     const { startDate: comparisonStartDate, endDate: comparisonEndDate } = comparison;
 
@@ -75,27 +85,16 @@ serve(async (req) => {
       .single();
 
     if (siteError || !site) {
-      console.error('Site query error:', siteError);
-      throw new Error('Site not found');
+      console.error('[ga4-kpi-dashboard] site lookup failed', siteError?.code ?? '');
+      throw new GA4Error('site_not_found', 404);
     }
-
-    console.log(`Found site: ${site.site_name} (ID: ${siteId}) GA Property ID: ${site.ga_property_id}`);
 
     if (!site.ga_integration_enabled || !site.ga_property_id) {
-      throw new Error('Google Analytics integration not enabled for this site');
+      throw new GA4Error('ga4_not_configured', 400);
     }
 
-    // Get GA4 service account key
-    const serviceAccountKey = Deno.env.get('GA4_SERVICE_ACCOUNT_KEY');
-    if (!serviceAccountKey) {
-      console.error('GA4 service account key not found');
-      throw new Error('GA4 service account key not configured');
-    }
-
-    console.log('GA4 Service Account Key available:', !!serviceAccountKey);
-
-    // Get access token
-    const accessToken = await getGoogleAccessToken(serviceAccountKey);
+    // Get access token (the key is never echoed in an error)
+    const accessToken = await getGoogleAccessToken(Deno.env.get('GA4_SERVICE_ACCOUNT_KEY'));
     console.log('Access token generated:', !!accessToken);
 
     const propertyId = site.ga_property_id;
@@ -143,23 +142,12 @@ serve(async (req) => {
     );
 
   } catch (error) {
-    console.error('KPI Dashboard error:', {
-      message: error.message,
-      stack: error.stack,
-      name: error.name
-    });
-    
-    // Return more specific error information
-    const errorResponse = {
-      error: error.message,
-      type: 'KPI_DASHBOARD_ERROR',
-      timestamp: new Date().toISOString()
-    };
-    
+    // Fixed code only; details (redacted) stay in the function log.
+    const { code, status } = toClientError(error, 'ga4-kpi-dashboard');
     return new Response(
-      JSON.stringify(errorResponse),
-      { 
-        status: 500,
+      JSON.stringify({ ...ga4ErrorBody(code), type: 'KPI_DASHBOARD_ERROR', timestamp: new Date().toISOString() }),
+      {
+        status,
         headers: { 
           ...corsHeaders, 
           'Content-Type': 'application/json' 
@@ -556,26 +544,7 @@ async function makeGA4Request(token: string, requestBody: any, type: string) {
     body: JSON.stringify(requestBody),
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error(`GA4 API error for ${type}:`, {
-      status: response.status,
-      statusText: response.statusText,
-      error: errorText,
-      url: response.url,
-      requestBody: JSON.stringify(requestBody, null, 2)
-    });
-    
-    // Try to parse error details
-    try {
-      const errorJson = JSON.parse(errorText);
-      console.error('GA4 API detailed error:', errorJson);
-    } catch {
-      console.error('GA4 API raw error:', errorText);
-    }
-    
-    throw new Error(`GA4 API request failed for ${type}: ${response.status} - ${errorText}`);
-  }
+  if (!response.ok) throw await upstreamError(response, `ga4-kpi-dashboard ${type}`);
 
   const data = await response.json();
   console.log(`${type} data received:`, data.rowCount || 0, 'rows');
@@ -673,8 +642,8 @@ function calculateKPIs(metrics: any) {
   return calculated;
 }
 
-async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> {
-  const key = JSON.parse(serviceAccountKey);
+async function getGoogleAccessToken(serviceAccountKey: string | undefined): Promise<string> {
+  const key = parseServiceAccount(serviceAccountKey);
   
   const now = Math.floor(Date.now() / 1000);
   const payload = {
@@ -697,7 +666,12 @@ async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> 
     }),
   });
 
+  if (!response.ok) {
+    await upstreamError(response, 'ga4-kpi-dashboard token');
+    throw new GA4Error('ga4_auth_failed', 502);
+  }
   const data = await response.json();
+  if (!data?.access_token) throw new GA4Error('ga4_auth_failed', 502);
   return data.access_token;
 }
 

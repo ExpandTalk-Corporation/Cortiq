@@ -12,7 +12,6 @@ export function OperationsSection() {
     <section className="py-20 px-4">
       <div className="container mx-auto max-w-6xl">
         <SectionHeader
-          eyebrow="Built to run"
           title="Measurement that tells you when it breaks"
           intro="Installed once, then watched: CortIQ checks the site and its own snippet, and the scripts can be pinned so they never change under you."
         />
@@ -35,8 +34,10 @@ export function OperationsSection() {
               const Icon = OPERATION_ICONS[o.id];
               return (
                 <div key={o.id} className="rounded-lg border p-4">
-                  <Icon className="mb-2 h-5 w-5 text-primary" aria-hidden="true" />
-                  <h3 className="mb-1 font-semibold">{o.title}</h3>
+                  <h3 className="mb-1 flex items-center gap-2 font-semibold">
+                    <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                    {o.title}
+                  </h3>
                   <p className="text-sm text-muted-foreground">{o.text}</p>
                 </div>
               );

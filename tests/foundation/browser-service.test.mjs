@@ -10,6 +10,7 @@ function fakeLaunch(log = []) {
     const page = {
       setViewport: async (v) => log.push(['viewport', v]),
       goto: async (url, opts) => log.push(['goto', url, opts]),
+      addStyleTag: async (opts) => log.push(['style', opts]),
       screenshot: async (opts) => { log.push(['screenshot', opts]); return Buffer.from('PNG'); },
     };
     return { newPage: async () => page, close: async () => log.push(['close']) };
@@ -70,6 +71,19 @@ test('/screenshot passes viewport and goto options and never writes to disk', as
     assert.equal(log[1][1], 'https://example.com/');
     assert.equal(log[2][1].path, undefined);
     assert.deepEqual(log.at(-1), ['close']);
+  } finally { await s.close(); }
+});
+
+test('/screenshot adds inline style tags only', async () => {
+  const log = [];
+  const s = await serve({ launch: fakeLaunch(log) });
+  try {
+    const res = await fetch(`${s.base}/screenshot?token=${TOKEN}`, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://example.com/', addStyleTag: [{ content: '#x{display:none}' }, { url: 'https://evil.example/x.css' }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(log.filter((e) => e[0] === 'style'), [['style', { content: '#x{display:none}' }]]);
   } finally { await s.close(); }
 });
 

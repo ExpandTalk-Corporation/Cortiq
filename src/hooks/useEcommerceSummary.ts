@@ -26,9 +26,9 @@ export type EcommerceSummary = {
 
 /** Ecommerce totals for the global date filter, counted in the database (get_ecommerce_summary): no 1000-row cap. */
 export function useEcommerceSummary(siteId: string | null) {
-  const { filters } = useDashboardFilters();
+  const { filters, timeZone } = useDashboardFilters();
   return useQuery({
-    queryKey: ['ecommerce-summary', siteId, filters.from, filters.to],
+    queryKey: ['ecommerce-summary', siteId, filters.from, filters.to, timeZone],
     queryFn: async (): Promise<EcommerceSummary> => {
       // Newer than the generated types; cast at the boundary.
       const { data, error } = await (supabase as any).rpc('get_ecommerce_summary', {

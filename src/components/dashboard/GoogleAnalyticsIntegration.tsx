@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { ExternalLink, TrendingUp, BarChart3, Users, Target, TestTube } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { ga4ErrorCode, ga4ErrorMessage } from '@/lib/ga4Errors';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface Site {
   id: string;
@@ -98,9 +100,13 @@ export function GoogleAnalyticsIntegration({ selectedSite }: GoogleAnalyticsInte
         description: `Measurement ID ${measurementId} saved. Heatmap data will now be sent to Google Analytics when the tracking script loads on your website.`
       });
     } catch (error) {
+      const locked = String((error as { message?: string })?.message ?? '').includes('ga_property_id_locked');
       toast({
-        title: "❌ Error",
-        description: "Could not save GA configuration. Please try again."
+        variant: locked ? "destructive" : undefined,
+        title: locked ? "GA4 property is set by CortIQ support" : "❌ Error",
+        description: locked
+          ? "For now the GA4 property ID can only be set or changed by CortIQ support, so no site can read a property it does not own. Email info@expandtalk.se with the property ID."
+          : "Could not save GA configuration. Please try again."
       });
     } finally {
       setIsSaving(false);
@@ -133,10 +139,11 @@ export function GoogleAnalyticsIntegration({ selectedSite }: GoogleAnalyticsInte
 
       if (error) {
         console.error('GA4 test error:', error);
-        let errorMessage = error.message || 'Unknown error';
+        const code = await ga4ErrorCode(error, data);
+        let errorMessage = ga4ErrorMessage(code, error.message || 'Unknown error');
 
         // Provide specific guidance for permission errors
-        if (errorMessage.includes('permission') || errorMessage.includes('403')) {
+        if (code === 'ga4_permission_denied') {
           errorMessage = `❌ Missing access to GA4 Property ${propertyId || measurementId}.
 
 🔧 Solution:
@@ -158,15 +165,17 @@ This is why the same data appears for both sites.`;
       console.log('GA4 test result:', data);
 
       if (data.success) {
+        const d = data.data;
         toast({
           title: "✅ Test complete!",
-          description: `GA4 data fetched: ${data.data.sessions} sessions, ${data.data.events} events, ${data.data.conversions} conversions`
+          description: `GA4: ${d.conversions} conversions on ${d.days} GA4 days stored for the last 7 days.`
+            + (d.status === 'truncated' ? ' GA4 returned more rows than one import reads; the newest days may be incomplete.' : ''),
         });
       } else {
         toast({
           variant: "destructive",
           title: "❌ Test failed",
-          description: data.error || 'Unknown error from GA4 API'
+          description: ga4ErrorMessage(data.error ?? null, 'Unknown error from GA4 API')
         });
       }
 
@@ -193,6 +202,7 @@ This is why the same data appears for both sites.`;
         <CardDescription>
           Combine traditional analytics with detailed heatmap data
         </CardDescription>
+        <VendorDaysNote source="ga4" />
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Connection Setup */}
@@ -233,6 +243,9 @@ This is why the same data appears for both sites.`;
                   value={propertyId}
                   onChange={(e) => setPropertyId(e.target.value)}
                 />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Set or changed by CortIQ support until Google sign-in is available. Email info@expandtalk.se with the property ID.
+                </p>
               </div>
 
               <Button 

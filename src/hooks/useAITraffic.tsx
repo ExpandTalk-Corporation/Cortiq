@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { ga4ErrorText } from '@/lib/ga4Errors';
+import { addDays, browserTimeZone, todayInZone } from '@/lib/siteTime';
 
 interface AITrafficData {
   totalSessions: number;
@@ -49,9 +51,11 @@ export function useAITraffic(siteId: string, period: number | { from: string; to
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const formatDate = (date: Date) => date.toISOString().split('T')[0];
+  // GA4 reads these day labels in the property's own zone; the numeric form counts back
+  // from the viewer's today (not a UTC day).
+  const today = todayInZone(browserTimeZone());
   const { startDate, endDate } = typeof period === 'number'
-    ? { startDate: formatDate(new Date(Date.now() - period * 86_400_000)), endDate: formatDate(new Date()) }
+    ? { startDate: addDays(today, -period), endDate: today }
     : { startDate: period.from, endDate: period.to };
 
   const fetchAITraffic = async () => {
@@ -71,8 +75,7 @@ export function useAITraffic(siteId: string, period: number | { from: string; to
       });
 
       if (functionError) {
-        console.error('AI Traffic function error:', functionError);
-        throw new Error(functionError.message || 'Failed to fetch AI traffic data');
+        throw new Error(await ga4ErrorText(functionError, aiData, 'Failed to fetch AI traffic data'));
       }
 
       console.log('AI traffic data received:', aiData);

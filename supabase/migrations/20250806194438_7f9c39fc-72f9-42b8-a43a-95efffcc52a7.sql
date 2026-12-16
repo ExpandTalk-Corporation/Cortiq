@@ -15,20 +15,31 @@ CREATE TABLE IF NOT EXISTS public.security_audit_log (
 -- Enable RLS on audit log
 ALTER TABLE public.security_audit_log ENABLE ROW LEVEL SECURITY;
 
--- Only admins can view audit logs
-CREATE POLICY "Admin users can view audit logs" ON public.security_audit_log
-FOR SELECT TO authenticated
-USING (
-    EXISTS (
-        SELECT 1 FROM public.user_roles 
-        WHERE user_id = auth.uid() AND role = 'admin'
-    )
-);
+-- Local-replay neutralisation (owner ruling, MCP foundation task 1 -- "superseded by a later
+-- migration" category): on a from-zero replay, public.user_roles does not exist yet here (it is
+-- only created 96 seconds later, in 20250806194534), so this policy fails with
+-- "relation \"public.user_roles\" does not exist", aborting this whole migration file (incl. the
+-- sites/cookie_consents/rate_limits changes below it, which are not recreated anywhere else).
+-- 20250806194534 recreates this exact policy, same name/table, fixed to use public.has_role()
+-- instead of the inline user_roles subquery. The next policy below ("System can insert audit
+-- logs") is also recreated verbatim there, so it is neutralised too to avoid a duplicate-policy
+-- error once 20250806194534 runs. Neither statement leaves anything behind if skipped here --
+-- the later migration establishes both, so the resulting schema is unchanged.
+-- CREATE POLICY "Admin users can view audit logs" ON public.security_audit_log
+-- FOR SELECT TO authenticated
+-- USING (
+--     EXISTS (
+--         SELECT 1 FROM public.user_roles
+--         WHERE user_id = auth.uid() AND role = 'admin'
+--     )
+-- );
 
 -- System can insert audit logs (no user restriction)
-CREATE POLICY "System can insert audit logs" ON public.security_audit_log
-FOR INSERT TO authenticated
-WITH CHECK (true);
+-- Neutralised for the same reason as the policy above: recreated verbatim by 20250806194534,
+-- which would otherwise fail with "policy already exists" on this table.
+-- CREATE POLICY "System can insert audit logs" ON public.security_audit_log
+-- FOR INSERT TO authenticated
+-- WITH CHECK (true);
 
 -- Create function to log security events
 CREATE OR REPLACE FUNCTION public.log_security_event(

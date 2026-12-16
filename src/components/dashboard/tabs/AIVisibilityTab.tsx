@@ -153,6 +153,8 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
         return [{ url: data.audit.url, overall_score: data.audit.overall_score, freshness_score: data.audit.freshness_score, page_last_modified: data.audit.page_last_modified, created_at: data.audit.created_at }, ...updated];
       });
       toast.success('AI Visibility audit complete');
+      // The audit itself never depends on the AI note; say why it is missing instead of hiding it.
+      if (data.ai?.error) toast.warning(`AI citability note: ${data.ai.error}`);
     } catch (err) {
       toast.error((err as Error).message);
     } finally {

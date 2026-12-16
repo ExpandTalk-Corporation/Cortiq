@@ -108,7 +108,7 @@ const sealedRefresh = await sealToken('refresh-1', tokenKey);
 
 for (const [name, consent] of [['withdrawn', { ...active, consent_given: false }], ['expired', { ...active, expires_at: '2000-01-01' }], ['active', active]]) {
   test(`queued Google Ads export checks ${name} consent again`, async () => {
-    const row = { id: 'conversion-1', gclid: 'click-1', quality_value: 100, created_at: '2026-09-17T00:00:00Z', form_data: { tracking_session_id: session } };
+    const row = { id: 'conversion-1', gclid: 'click-1', quality_value: 100, created_at: new Date(Date.now() - 86_400_000).toISOString(), form_data: { tracking_session_id: session } };
     const db = mockDatabase(op => {
       if (op.table === 'google_ads_connections') {
         return op.columns?.includes('time_zone')

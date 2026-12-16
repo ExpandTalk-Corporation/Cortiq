@@ -92,8 +92,9 @@ export function clientIp(headers) {
 }
 
 /**
- * SHA-256 hex of salt|site|ip|ua. The salt changes every UTC day and is deleted afterwards, so a
- * hash cannot be recomputed or linked across days.
+ * SHA-256 hex of salt|site|ip|ua. The salt is per site and per day in the site's time zone
+ * (aggregate_site_salt) and is deleted once that day has ended, so a hash cannot be recomputed or
+ * linked across days.
  */
 export async function visitorHash(salt, siteId, ip, ua) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([salt, siteId, ip, ua].join('|')));

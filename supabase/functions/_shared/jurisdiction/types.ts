@@ -1,8 +1,14 @@
 // supabase/functions/_shared/jurisdiction/types.ts
 // Spec 2026-11-18 phase 3. Pure data types for the rule engine. Erasable TS only (node --test strips types).
+import type { Method } from './methods.ts';
 
-export const PURPOSES = ['statistics', 'conversion', 'attribution', 'ad_platform_sharing', 'agent_measurement'] as const;
+// ad_measurement and ad_personalization: spec 2026-12-02 §7.2 (ad_personalization = v2's retargeting, PR #214).
+// Enhanced Conversions is not a purpose: it is method hashed_contact serving ad_measurement.
+export const PURPOSES = ['statistics', 'conversion', 'attribution', 'ad_platform_sharing', 'agent_measurement', 'ad_measurement', 'ad_personalization'] as const;
 export type Purpose = typeof PURPOSES[number];
+// Purposes a CortIQ collector processes today. The two ad purposes are report-only until a collector is wired to
+// them, so tighten controls, geo-check and the market pages list only these.
+export const COLLECTOR_PURPOSES: readonly Purpose[] = ['statistics', 'conversion', 'attribution', 'ad_platform_sharing', 'agent_measurement'];
 
 export const OUTCOMES = ['allowed', 'allowed_unless_opt_out', 'needs_opt_in', 'blocked'] as const;
 export type Outcome = typeof OUTCOMES[number];
@@ -48,6 +54,9 @@ export interface ApprovedException {
 
 export interface RuleSource { title: string; ref: string; checked: string }
 export interface RuleApproval { approvedBy: string; approvedAt: string; reviewDue: string }
+export type RuleKind = 'law' | 'vendor_terms';
+// A check against observed behaviour (vendor terms), not an outcome.
+export interface RuleRequirement { id: string; text: string }
 export interface Rule {
   id: string; version: number; markets: readonly Market[]; purposes: readonly Purpose[];
   technique: Technique;          // the most invasive technique this rule covers
@@ -57,6 +66,12 @@ export interface Rule {
   requiredLegalBasis: string | null;
   sources: readonly RuleSource[]; uncertainties: readonly string[]; assessment: string;
   effectiveFrom: string; approval: RuleApproval | null;
+  kind?: RuleKind;                            // absent = 'law'
+  methods?: readonly Method[];                // absent = every method (spec §7.2)
+  vendor?: string;                            // vendor_terms only: terms owner (vendor-signals.ts TERMS_OWNERS)
+  requirements?: readonly RuleRequirement[];  // vendor_terms only
+  preconditions?: readonly string[];          // spec §7.7 catalogue (preconditions.ts); report only, never runtime
+  lawyerQuestions?: readonly string[];        // spec §12 ids, e.g. 'L7'
 }
 export interface Pack { version: string; rules: readonly Rule[] }
 
@@ -64,7 +79,7 @@ export type Reason = 'allowed' | 'opt_out' | 'gpc' | 'consent_missing' | 'consen
 export type Fallback = 'unknown_geo' | 'no_profile' | null;
 
 export interface DecideInput {
-  visitor: Visitor; customer: CustomerProfile | null; purpose: Purpose; signals: Signals; technique: Technique;
+  visitor: Visitor; customer: CustomerProfile | null; purpose: Purpose; signals: Signals; technique: Technique; method?: Method;
   exceptions: readonly ApprovedException[]; tighten?: Partial<Record<Purpose, string>>;
   testSite?: boolean; now?: Date; pack?: Pack;
 }

@@ -33,7 +33,7 @@ test('the form funnel reads get_form_funnel on the global date filter, never for
 test('the ecommerce tab reads get_ecommerce_summary on the global date filter', () => {
   const hook = read('../../src/hooks/useEcommerceSummary.ts');
   assert.match(hook, /rpc\('get_ecommerce_summary'/);
-  assert.match(hook, /queryKey: \['ecommerce-summary', siteId, filters\.from, filters\.to\]/);
+  assert.match(hook, /queryKey: \['ecommerce-summary', siteId, filters\.from, filters\.to, timeZone\]/);
   assert.match(read('../../src/components/dashboard/tabs/EcommerceTab.tsx'), /useEcommerceSummary\(selectedSiteId\)/);
 });
 

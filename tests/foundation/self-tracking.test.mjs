@@ -39,7 +39,23 @@ test('index.html carries the injection marker and vite wires the plugin', () => 
 
 test('tracker skips page views on excludePaths, not only bot detection', () => {
   const src = readFileSync(`${ROOT}/public/spa-tracking.js`, 'utf8');
-  assert.match(src, /function trackPageView\(\) \{\s*\/\/[^\n]*\n\s*if \(isExcludedPath\(\)\) return;/);
+  assert.match(src, /function trackPageView\(\) \{\s*(\/\/[^\n]*\n\s*)*if \(isExcludedPath\(\)\) return;/);
+});
+
+// cortiq.se kept sending heatmap clicks from /dashboard: the tracker loads on a public page and the
+// SPA moves into the app, so every behavioural capture must check the path when it fires.
+test('behavioural captures check excludePaths when they fire', () => {
+  const src = readFileSync(`${ROOT}/public/spa-tracking.js`, 'utf8');
+  const body = (name) => {
+    const from = src.indexOf(`\n  function ${name}(`);
+    assert.ok(from > 0, name);
+    const next = src.indexOf('\n  function ', from + 1);
+    return src.slice(from, next > 0 ? next : undefined);
+  };
+  for (const fn of ['setupClickHeatmap', 'setupScrollTracking', 'setupInteractionTracking', 'setupClickTracking',
+    'setupAggregateLinkCounter', 'setupFormAnalytics', 'setupContentTracking']) {
+    assert.match(body(fn), /isExcludedPath\(\)/, fn);
+  }
 });
 
 test('aggregate self-tracking inlines the beacon only when VITE_CORTIQ_AGGREGATE=true', () => {

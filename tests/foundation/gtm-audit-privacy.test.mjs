@@ -1,24 +1,27 @@
-// P-a/b/c: the GTM container audit privacy blurb must live in its own subsection (not inside 3B's server/edge
+// P-a/b/c: the GTM container audit privacy blurb must live in its own section (not inside the server/edge
 // logs section, which is about a different data flow), must mention the audit engine version, and must say
 // where counters are untouched rather than implying nothing about the request is ever logged anywhere.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const src = readFileSync(new URL('../../src/pages/Privacy.tsx', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../../src/content/privacy.ts', import.meta.url), 'utf8');
 
-test('the GTM container audit has its own subsection after 3B/3C', () => {
-  const i3B = src.indexOf('3B. Server');
-  const i3C = src.indexOf('3C. Aggregate Measurement');
-  const i3D = src.indexOf('3D.');
-  const i4 = src.indexOf('4. First-Party Data from Logged-In Users');
-  assert.ok(i3B > 0 && i3C > i3B && i3D > i3C && i4 > i3D, 'expected order 3B < 3C < 3D < 4');
+const LOGS = "heading: '6.2 Server and edge logs";
+const TOOLS = "heading: '7. Public tools'";
+const NEXT = "heading: '8. ";
+
+test('the GTM container audit has its own section after the server logs', () => {
+  const iLogs = src.indexOf(LOGS);
+  const iTools = src.indexOf(TOOLS);
+  const iNext = src.indexOf(NEXT);
+  assert.ok(iLogs > 0 && iTools > iLogs && iNext > iTools, 'expected order 6.2 < 7 < 8');
   const gtmBox = src.indexOf('GTM container audit');
-  assert.ok(gtmBox > i3D && gtmBox < i4, 'GTM container audit box must be inside the new 3D section');
+  assert.ok(gtmBox > iTools && gtmBox < iNext, 'GTM container audit text must be inside section 7');
 });
 
 test('the GTM container audit box names the audit engine version and the counters', () => {
-  const box = src.slice(src.indexOf('GTM container audit'), src.indexOf('4. First-Party Data from Logged-In Users'));
+  const box = src.slice(src.indexOf('GTM container audit'), src.indexOf(NEXT));
   assert.match(box, /audit engine version/);
   assert.match(box, /are stored\s+in the counters/);
 });

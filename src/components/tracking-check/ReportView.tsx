@@ -10,6 +10,7 @@ import { MATRIX_MANUAL_NOTE, MATRIX_NOTE, ORIGIN_SHORT, OWNER_LABEL, SCRIPTS_NOT
 import type { DiffItem, RunDiff } from '../../../supabase/functions/_shared/tracking-check/diff.ts';
 import type { FindingRow } from '@/hooks/useTrackingCheck';
 import { ConsentJourney } from './ConsentJourney';
+import { RiskSectionView } from './RiskSectionView';
 import { CATEGORY_STYLE, STATUS } from './status';
 
 const anchor = (checkKey: string) => `finding-${checkKey.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -49,7 +50,7 @@ export function ReportView({ summary, findings, mode, baselineUrl, targetUrl, fi
           {summary.commitments && (
             <p className="text-sm text-muted-foreground">
               {summary.commitments.length
-                ? <>Checked against: {summary.commitments.join('; ')}. A problem breaks one of these commitments, or a consent rule that always applies, such as nothing stored on the device before the visitor chooses.</>
+                ? <>Checked against: {summary.commitments.join('; ')}. A problem breaks one of these commitments, or a consent rule CortIQ checks on every site, such as nothing stored on the device before the visitor chooses unless it is strictly necessary.</>
                 : 'No commitments were ticked: findings show what the site does, not whether it meets a policy.'}
             </p>
           )}
@@ -84,6 +85,8 @@ export function ReportView({ summary, findings, mode, baselineUrl, targetUrl, fi
       {summary.scripts && summary.scripts.length > 0 && (
         <ScriptTable rows={summary.scripts} findingKeys={new Set(findings.map((f) => f.checkKey))} onShow={showFix} />
       )}
+
+      {summary.risk && <RiskSectionView section={summary.risk} />}
 
       <Collapsible open={listOpen} onOpenChange={setListOpen}>
         <CollapsibleTrigger asChild>

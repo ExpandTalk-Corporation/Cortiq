@@ -23,9 +23,7 @@ import type { Site } from '@/types/dashboard';
 
 const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 
-// site_google_credentials is not in the generated Supabase types yet.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const credentials = () => (supabase as unknown as { from: (table: string) => any }).from('site_google_credentials');
+const credentials = () => supabase.from('site_google_credentials');
 
 interface Property {
   id: string;

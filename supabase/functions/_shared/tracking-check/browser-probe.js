@@ -3,6 +3,8 @@
 // toString() and run inside the tested page, so they must not reference anything outside
 // their own body. observeState/probeMain run in Browserless' Node context with Puppeteer.
 
+import { makeSanitiser } from './url-sanitise.js';
+
 /** in-page: which consent management platform is on the page. */
 export function inPageDetectCmp() {
   const w = window;
@@ -299,12 +301,95 @@ export function joinScripts(urls, tags, hashes) {
   });
 }
 
+/**
+ * The referrer policy in force for the page's own requests (spec 2026-12-12 §4.2): the last valid token of the
+ * Referrer-Policy header, overridden by each <meta name="referrer"> in document order (last valid one wins). Legacy
+ * meta keywords are mapped as the HTML standard does. null = none valid (browser default, which sends only the origin
+ * cross-site). Serialised into the probe: must not reference anything outside its body.
+ */
+export function effectiveReferrerPolicy(header, metas) {
+  const VALID = ['no-referrer', 'no-referrer-when-downgrade', 'origin', 'origin-when-cross-origin',
+    'same-origin', 'strict-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
+  const LEGACY = { never: 'no-referrer', default: 'strict-origin-when-cross-origin', always: 'unsafe-url', 'origin-when-crossorigin': 'origin-when-cross-origin' };
+  const lastValid = (raw, legacy, splitOn) => {
+    let found = null;
+    for (const part of String(raw || '').split(splitOn)) {
+      const t = part.trim().toLowerCase();
+      if (VALID.includes(t)) found = t;
+      else if (legacy && LEGACY[t]) found = LEGACY[t];
+    }
+    return found;
+  };
+  // Puppeteer/CDP joins repeated response headers (incl. Referrer-Policy sent twice) with '\n', not ','.
+  let policy = lastValid(header, false, /[,\n]/);
+  for (const m of metas || []) { const v = lastValid(m, true, ','); if (v) policy = v; }
+  return policy;
+}
+
+/**
+ * Verdict on one stored value (spec 2026-12-12 §2.1): long-lived = 30 days or more (null = session cookie,
+ * Infinity = localStorage); high entropy = a UUID, or an alphanumeric run of 16+ characters with letters and digits
+ * and at least 3 bits of Shannon entropy per character. Digit-only values (timestamps, counters) never count.
+ * Only the two booleans leave the probe, never the value. Serialised: must not reference anything outside its body.
+ */
+export function identifierVerdict(value, lifetimeSec) {
+  const LONG_LIVED_SEC = 30 * 24 * 3600;
+  const longLived = typeof lifetimeSec === 'number' && lifetimeSec >= LONG_LIVED_SEC;
+  let s = typeof value === 'string' ? value : '';
+  try { s = decodeURIComponent(s); } catch (e) { /* keep raw */ }
+  s = s.slice(0, 4096);
+  const entropy = (t) => {
+    const n = {};
+    for (const ch of t) n[ch] = (n[ch] || 0) + 1;
+    let h = 0;
+    for (const k of Object.keys(n)) { const p = n[k] / t.length; h -= p * Math.log2(p); }
+    return h;
+  };
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(s);
+  const highEntropy = uuid || s.split(/[^A-Za-z0-9]+/).some((t) => t.length >= 16 && /\d/.test(t) && /[A-Za-z]/.test(t) && entropy(t) >= 3);
+  return { longLived, highEntropy };
+}
+
+/** in-page: the page's title, first h1, lang and <meta name="referrer"> contents, raw (sanitised before it leaves the
+ * probe). A DOM that throws gives nulls, never an error. */
+export function inPagePageMeta() {
+  const d = window.document || {};
+  const text = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 1000) : '');
+  let h1 = '';
+  try { const el = d.querySelector('h1'); h1 = el ? text(el.textContent) : ''; } catch (e) { /* DOM not readable */ }
+  let lang = '';
+  try { lang = text(d.documentElement.getAttribute('lang')); } catch (e) { /* no lang */ }
+  const metaReferrer = [];
+  try {
+    const metas = d.getElementsByTagName('meta');
+    for (let i = 0; i < metas.length && metaReferrer.length < 20; i++) {
+      if (String(metas[i].getAttribute('name') || '').toLowerCase() === 'referrer') metaReferrer.push(String(metas[i].getAttribute('content') || ''));
+    }
+  } catch (e) { /* DOM not readable */ }
+  return { title: text(d.title) || null, h1: h1 || null, lang: lang || null, metaReferrer };
+}
+
+/** in-page: identifier verdicts for localStorage keys (sessionStorage is not persistent). Uses window.__tc.verdict. */
+export function inPageStorageVerdicts() {
+  const out = [];
+  try {
+    const ls = window.localStorage;
+    for (let i = 0; i < ls.length && out.length < 150; i++) {
+      const name = ls.key(i);
+      const v = window.__tc.verdict(ls.getItem(name), Infinity);
+      out.push({ name, domain: null, kind: 'local_storage', longLived: v.longLived, highEntropy: v.highEntropy });
+    }
+  } catch (e) { /* storage blocked */ }
+  return out;
+}
+
 async function observeState(browser, state, context, inPageSource) {
   const ctx = await (browser.createBrowserContext ? browser.createBrowserContext() : browser.createIncognitoBrowserContext());
   const p = await ctx.newPage();
-  const out = { state, method: state === 'none' ? 'not_needed' : 'not_automated', status: 0, requests: [], cookies: [], keptCookies: [], storageKeys: [], frameStorage: [], cspViolations: [], consentCommands: [], enhancedConversions: false, challenge: false, error: null, bannerSeen: false, bannerAfterChoice: null };
+  const out = { state, method: state === 'none' ? 'not_needed' : 'not_automated', status: 0, requests: [], cookies: [], keptCookies: [], storageKeys: [], frameStorage: [], cspViolations: [], consentCommands: [], enhancedConversions: false, challenge: false, error: null, bannerSeen: false, bannerAfterChoice: null, identifiers: [] };
   let cmp = null;
   let html = '';
+  let pageMeta = null;
   const userData = /[?&;]em=|"em"\s*:|user_data/;
   // Enhanced Conversions data only counts on requests to Google (inlined: this function is serialised).
   const googleHost = /(^|\.)(google\.([a-z]{2,3}|com?\.[a-z]{2})|doubleclick\.net|googlesyndication\.com|googleadservices\.com|google-analytics\.com|googletagmanager\.com)$/;
@@ -377,6 +462,14 @@ async function observeState(browser, state, context, inPageSource) {
       })().catch(() => {}));
     });
   }
+  // Some sites delay scripts until the first user interaction (WP Rocket "Delay JavaScript execution"
+  // loads GTM on mousemove/keydown/touch). A real visitor triggers that at once, so move the mouse after
+  // every load. Never scroll or click here: some cookie banners treat scrolling as consent.
+  const interact = async () => {
+    await p.mouse.move(200, 200);
+    await p.mouse.move(420, 360, { steps: 5 });
+    await p.waitForNetworkIdle({ idleTime: 1500, timeout: 10000 }).catch(() => {});
+  };
   p.on('request', (r) => {
     const url = r.url();
     if (out.requests.length >= 2000 || !/^https?:/.test(url)) return;
@@ -405,15 +498,21 @@ async function observeState(browser, state, context, inPageSource) {
     });
     const res = await p.goto(context.url, { waitUntil: 'load', timeout: 30000 });
     await p.waitForNetworkIdle({ idleTime: 1500, timeout: 10000 }).catch(() => {});
+    await interact();
     await p.evaluate(inPageSource);
     const status = res ? res.status() : 0;
     out.status = status;
     const text = await p.evaluate(() => document.title + ' ' + (document.body ? document.body.innerText.slice(0, 3000) : ''));
     if ([403, 429, 503].includes(status) && /just a moment|attention required|captcha|verify you are human|errors\.edgesuite\.net/i.test(text)) {
       out.challenge = true;
-      return { out, cmp, html };
+      return { out, cmp, html, pageMeta };
     }
     cmp = await p.evaluate(() => window.__tc.detect());
+    // Page text and referrer policy of the first load (spec 2026-12-12 §4.1–4.2); sanitised in sanitiseProbeOutput.
+    // Optional fields: a destroyed execution context must not fail the whole state.
+    const meta = await p.evaluate(() => window.__tc.pageMeta()).catch(() => null);
+    const policyHeader = res && typeof res.headers === 'function' ? (res.headers() || {})['referrer-policy'] : null;
+    pageMeta = meta ? { title: meta.title, h1: meta.h1, lang: meta.lang, referrerPolicy: effectiveReferrerPolicy(policyHeader, meta.metaReferrer) } : null;
     // A consent choice only counts as automated if a banner was observed before the action: visibly
     // (generically or via this CMP's own markup), or as a hidden/shadow/iframe CMP signal. Otherwise
     // the method is `not_automated`, never `adapter`/`text`, even when the click or API call "succeeds".
@@ -448,6 +547,7 @@ async function observeState(browser, state, context, inPageSource) {
         const reloaded = await p.reload({ waitUntil: 'load', timeout: 30000 });
         out.status = reloaded ? reloaded.status() : 0;
         await p.waitForNetworkIdle({ idleTime: 1500, timeout: 10000 }).catch(() => {});
+        await interact();
         await p.evaluate(inPageSource);
       }
     }
@@ -459,6 +559,14 @@ async function observeState(browser, state, context, inPageSource) {
     const fresh = cookies.filter((c) => !before.has(cookieKey(c)));
     out.cookies = cookies.filter((c) => !kept(c)).map((c) => ({ name: c.name, domain: c.domain }));
     out.keptCookies = cookies.filter(kept).map((c) => ({ name: c.name, domain: c.domain }));
+    // Identifier verdicts: the value and expiry are read here and never leave the probe (spec 2026-12-12 §2.1).
+    const nowSec = Date.now() / 1000;
+    const lifetime = (c) => (c.session || !(c.expires > 0) ? null : c.expires - nowSec);
+    const cookieVerdicts = cookies.slice(0, 150).map((c) => {
+      const v = identifierVerdict(c.value, lifetime(c));
+      return { name: c.name, domain: c.domain, kind: 'cookie', longLived: v.longLived, highEntropy: v.highEntropy };
+    });
+    out.identifiers = [...cookieVerdicts, ...(await p.evaluate(() => window.__tc.storageVerdicts()).catch(() => []))].slice(0, 300);
     out.storageKeys = collected.storageKeys.filter((k) => !beforeKeys.has(k));
     out.frameStorage = [...new Set(await frameKeys())].filter((k) => !beforeFrameKeys.has(k)).map((k) => {
       const i = k.indexOf('|');
@@ -491,30 +599,54 @@ async function observeState(browser, state, context, inPageSource) {
   } finally {
     await ctx.close().catch(() => {});
   }
-  return { out, cmp, html };
+  return { out, cmp, html, pageMeta };
+}
+
+/** Node context: strips query values, emails and identifiers before the observation leaves the browser service.
+ * The per-state field list here mirrors sanitiseState in sanitise-observation.ts — kept separate because this
+ * one must stay self-contained (serialised with toString() into the probe); the two are checked for parity in
+ * tracking-check-sanitise-observation.test.mjs. Keep both in sync when a state field changes.
+ * `identifiers` carries booleans unchanged, but `name` (I-2: a cookie/storage key, published verbatim on the
+ * public risk section) goes through `sanitiseIdentifierName` on both sides; `pageMeta` goes through
+ * `makeSanitiser().sanitisePageMeta` on both sides. */
+export function sanitiseProbeOutput(data, s) {
+  const st = (x) => ({
+    ...x,
+    error: x.error == null ? x.error : s.sanitiseText(x.error),
+    requests: x.requests.map((r) => ({ ...r, url: s.sanitiseUrl(r.url), ...(r.initiator && r.initiator !== 'page' ? { initiator: s.sanitiseUrl(r.initiator) } : {}) })),
+    cspViolations: x.cspViolations.map((v) => ({ ...v, blockedUrl: s.sanitiseUrl(v.blockedUrl) })),
+    ...(x.scripts ? { scripts: x.scripts.map((y) => ({ ...y, url: s.sanitiseUrl(y.url) })) } : {}),
+    ...(x.identifiers ? { identifiers: x.identifiers.map((k) => ({ ...k, name: s.sanitiseIdentifierName(k.name) ?? '' })) } : {}),
+  });
+  return { ...data, url: s.sanitiseUrl(data.url), states: data.states.map(st), ...('pageMeta' in data ? { pageMeta: s.sanitisePageMeta(data.pageMeta) } : {}) };
 }
 
 async function probeMain({ page, context, inPageSource }) {
   const browser = page.browser();
   const results = await Promise.all(context.states.map((s) => observeState(browser, s, context, inPageSource)));
   return {
-    data: {
+    data: sanitiseProbeOutput({
       url: context.url,
       cmp: results.map((r) => r.cmp).find(Boolean) || null,
+      pageMeta: results.map((r) => r.pageMeta).find(Boolean) || null,
       states: results.map((r) => r.out),
       html: results.map((r) => r.html).find(Boolean) || '',
-    },
+    }, makeSanitiser()),
     type: 'application/json',
   };
 }
 
 export function buildProbeSource() {
-  const inPage = `window.__tc = { detect: ${inPageDetectCmp}, apply: ${inPageApplyAdapter}, candidates: ${inPageCandidates}, click: ${inPageClickCandidate}, bannerVisible: ${inPageBannerVisible}, adapterBannerVisible: ${inPageAdapterBannerVisible}, pick: ${pickConsentButton}, collect: ${inPageCollect}, cmpSignal: ${cmpSignal}, cmpPresent: ${inPageCmpPresent}, consentSignal: ${consentSignal}, storedConsent: ${inPageConsentSignal} };`;
+  const inPage = `window.__tc = { detect: ${inPageDetectCmp}, apply: ${inPageApplyAdapter}, candidates: ${inPageCandidates}, click: ${inPageClickCandidate}, bannerVisible: ${inPageBannerVisible}, adapterBannerVisible: ${inPageAdapterBannerVisible}, pick: ${pickConsentButton}, collect: ${inPageCollect}, cmpSignal: ${cmpSignal}, cmpPresent: ${inPageCmpPresent}, consentSignal: ${consentSignal}, storedConsent: ${inPageConsentSignal}, pageMeta: ${inPagePageMeta}, storageVerdicts: ${inPageStorageVerdicts}, verdict: ${identifierVerdict} };`;
   return [
     `const IN_PAGE = ${JSON.stringify(inPage)};`,
     requestOrigin.toString(),
     joinScripts.toString(),
+    effectiveReferrerPolicy.toString(),
+    identifierVerdict.toString(),
     observeState.toString(),
+    makeSanitiser.toString(),
+    sanitiseProbeOutput.toString(),
     probeMain.toString(),
     'export default async function ({ page, context }) { return probeMain({ page, context, inPageSource: IN_PAGE }); }',
   ].join('\n');

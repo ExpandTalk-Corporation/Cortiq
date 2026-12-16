@@ -7,6 +7,7 @@
 *.ts text eol=lf
 *.tsx text eol=lf
 *.json text eol=lf
+*.mjs text eol=lf
 
 # CSS
 *.css text eol=lf

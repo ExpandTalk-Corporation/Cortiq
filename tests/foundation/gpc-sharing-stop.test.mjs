@@ -107,7 +107,7 @@ test('gpcStop: reads every consent row, not only the latest (a later row without
 const tokenKey = Buffer.alloc(32, 7).toString('base64');
 const sealedRefresh = await sealToken('refresh-1', tokenKey);
 const env = { GOOGLE_ADS_UPLOAD_SECRET: 's', GOOGLE_ADS_DEVELOPER_TOKEN: 'dev', GOOGLE_ADS_TOKEN_KEY: tokenKey };
-const ROW = { id: 'c1', gclid: 'g-1', hashed_email: HASH, quality_value: 300, created_at: '2026-11-01T10:00:00Z', form_data: { tracking_session_id: 'sess-1' } };
+const ROW = { id: 'c1', gclid: 'g-1', hashed_email: HASH, quality_value: 300, created_at: new Date(Date.now() - 86_400_000).toISOString(), form_data: { tracking_session_id: 'sess-1' } };
 
 function uploadDb({ gpc = false, gpcError = false } = {}) {
   return mockDatabase((op) => {
@@ -139,7 +139,7 @@ test('upload: a GPC conversion is never sent, is marked skipped_gpc and counted'
   const { body, outbound } = await runUpload(db);
   assert.equal(outbound, 0);
   assert.ok(db.calls.some((c) => c.type === 'update' && c.payload?.upload_status === 'skipped_gpc'));
-  assert.deepEqual(body.results[0].skipped, { gpc: 1, gpc_unverified: 0 });
+  assert.deepEqual(body.results[0].skipped, { gpc: 1, gpc_unverified: 0, click_expired: 0 });
 });
 
 test('upload: a failed GPC lookup fails closed: nothing sent, row back to pending, counted', async () => {
@@ -148,13 +148,13 @@ test('upload: a failed GPC lookup fails closed: nothing sent, row back to pendin
   assert.equal(outbound, 0);
   assert.ok(db.calls.some((c) => c.type === 'update' && c.payload?.upload_status === 'pending' && c.filters.some(([k, v]) => k === 'id' && v === 'c1')));
   assert.ok(!db.calls.some((c) => c.payload?.upload_status === 'uploaded'));
-  assert.deepEqual(body.results[0].skipped, { gpc: 0, gpc_unverified: 1 });
+  assert.deepEqual(body.results[0].skipped, { gpc: 0, gpc_unverified: 1, click_expired: 0 });
 });
 
 test('upload: without GPC the conversion is still sent', async () => {
   const { body, outbound } = await runUpload(uploadDb());
   assert.equal(outbound, 1);
-  assert.deepEqual(body.results[0].skipped, { gpc: 0, gpc_unverified: 0 });
+  assert.deepEqual(body.results[0].skipped, { gpc: 0, gpc_unverified: 0, click_expired: 0 });
 });
 
 test('upload: the GPC stop runs before the jurisdiction gate and does not depend on JURISDICTION_ENFORCE', () => {

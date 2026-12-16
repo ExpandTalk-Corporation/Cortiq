@@ -35,7 +35,6 @@ export function AiTrafficSection() {
     <section id={AI_TRAFFIC_ID} className="py-20 px-4 scroll-mt-16">
       <div className="container mx-auto max-w-6xl">
         <SectionHeader
-          eyebrow="AI traffic"
           title="Not all AI traffic is equal"
           intro="A training crawler and ChatGPT fetching your page for a real user look alike in a server log. CortIQ sorts every AI visit into one of three groups, server-side from the request or in the browser after consent."
         />
@@ -57,11 +56,11 @@ export function AiTrafficSection() {
             return (
               <Card key={category} className="border-t-4" style={{ borderTopColor: CATEGORY_COLORS[category].hex }}>
                 <CardHeader>
-                  <div className="flex items-center justify-between mb-2">
-                    <Icon className={`h-6 w-6 ${CATEGORY_COLORS[category].text}`} aria-hidden="true" />
-                    <Badge variant="secondary">{style.tag}</Badge>
-                  </div>
-                  <CardTitle className="text-xl">{BOT_CATEGORY_META[category].label}</CardTitle>
+                  <Badge variant="secondary" className="mb-2 self-start">{style.tag}</Badge>
+                  <CardTitle className="flex items-center gap-2 text-xl">
+                    <Icon className={`h-6 w-6 shrink-0 ${CATEGORY_COLORS[category].text}`} aria-hidden="true" />
+                    {BOT_CATEGORY_META[category].label}
+                  </CardTitle>
                   <CardDescription className="text-base">{BOT_CATEGORY_META[category].description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -86,21 +85,22 @@ export function AiTrafficSection() {
           <p className="text-center text-muted-foreground max-w-3xl mx-auto mb-8">
             Europe vs North America, first half of 2026. The lower the first ratio and the higher the others, the worse for the site.
           </p>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <dl className="grid sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x border-y">
             {REGIONS.map((r) => (
-              <Card key={r.label}>
-                <CardContent className="pt-6">
-                  <div className="text-3xl font-black text-foreground">{r.value}</div>
-                  <p className="mt-2 text-sm font-medium text-foreground">{r.label}</p>
+              <div key={r.label} className="px-6 py-8">
+                <dt className="sr-only">{r.label}</dt>
+                <dd>
+                  <div className="font-mono text-4xl md:text-5xl font-medium tracking-tight tabular text-foreground">{r.value}</div>
+                  <p className="mt-3 text-sm font-medium text-foreground" aria-hidden="true">{r.label}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{r.compare}</p>
-                </CardContent>
-              </Card>
+                </dd>
+              </div>
             ))}
-          </div>
-          <p id={AI_TRAFFIC_SOURCE_ID} className="mt-4 text-center text-sm text-muted-foreground max-w-3xl mx-auto scroll-mt-24">
+          </dl>
+          <p id={AI_TRAFFIC_SOURCE_ID} className="mt-4 text-center text-sm text-muted-foreground max-w-prose mx-auto scroll-mt-24">
             Source: TollBit, State of the Bots H1 2026, median European publisher site on its network (North America: 1 in 93). Self-identified bots only.
           </p>
-          <p className="mt-2 text-center text-sm text-muted-foreground max-w-3xl mx-auto">
+          <p className="mt-2 text-center text-sm text-muted-foreground max-w-prose mx-auto">
             Figures above: TollBit, State of the Bots H1 2026, publisher sites on its network. Counts only bots that identify themselves, so the real
             numbers are likely higher. Daily requests from AI agents grew by more than 1,700% in a year (Cloudflare, The Internet has a second
             audience, September 2026).

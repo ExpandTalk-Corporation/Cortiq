@@ -20,11 +20,6 @@ export type IntegrationConfig = {
   ga_property_id?: string;
   ga_enhanced_ecommerce?: boolean;
   
-  // WordPress & CMS
-  sitekit_integration_enabled?: boolean;
-  sitekit_auto_sync?: boolean;
-  sitekit_sync_interval?: number;
-  
   // Analytics
   hotjar_enabled?: boolean;
   hotjar_site_id?: string;

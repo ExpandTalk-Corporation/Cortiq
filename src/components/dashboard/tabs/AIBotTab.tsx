@@ -21,8 +21,8 @@ interface AIBotTabProps {
 }
 
 export const AIBotTab = ({ selectedSite }: AIBotTabProps) => {
-  const { filters } = useDashboardFilters();
-  const range = { from: filters.from, to: filters.to };
+  const { filters, timeZone } = useDashboardFilters();
+  const range = { from: filters.from, to: filters.to, tz: timeZone };
   const { data, isLoading, error } = useAIBotTracking(selectedSite?.id, range, filters.path);
   const { data: journeyData, isLoading: journeyLoading } = useAIAgentJourney(selectedSite?.id, range);
 

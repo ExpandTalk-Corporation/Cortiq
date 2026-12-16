@@ -10,10 +10,10 @@ export function useDataCoverage(siteId: string, from: string, to: string) {
     enabled: !!siteId,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      // RPC is newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_data_coverage', { p_site_id: siteId, p_from: from, p_to: to });
+      const { data, error } = await supabase.rpc('get_data_coverage', { p_site_id: siteId, p_from: from, p_to: to });
       if (error) throw error;
-      return toDataCoverage(data);
+      // jsonb RPC: the shape is defined by get_data_coverage.
+      return toDataCoverage(data as unknown as Parameters<typeof toDataCoverage>[0]);
     },
   });
 }

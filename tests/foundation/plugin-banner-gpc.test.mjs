@@ -96,3 +96,11 @@ test('plugin banner: every language has a GPC note', () => {
   assert.equal((php.match(/'gpc'\s*=>/g) || []).length, langs.length + 1);
   assert.match(php, /'gpc'\s*=> \$t\['gpc'\]/);
 });
+
+test('plugin banner: aggregate note in every language, shown only with aggregate on, hidden under GPC', () => {
+  const langs = [...php.matchAll(/'(en|sv|de|fr|pt|nl|nb|da|fi|pl|it|es|is)' => array\(/g)].map((m) => m[1]);
+  assert.equal((php.match(/^ {12}'aggregate'\s*=>/gm) || []).length, langs.length);
+  assert.match(php, /<\?php if \( ! empty\( \$opts\['aggregate'\] \) \) :[^?]*\?><p id="cq-aggregate-note">/);
+  assert.equal(run({ gpc: true }).els['cq-aggregate-note'].style.display, 'none');
+  assert.equal(run({ gpc: false }).els['cq-aggregate-note']?.style.display, undefined);
+});

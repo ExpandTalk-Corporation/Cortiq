@@ -22,7 +22,7 @@ test('PostgreSQL: session_events storage, funnels, daily aggregates and report R
 // fixture inside one BEGIN...ROLLBACK block, so the procedure itself cannot be CALLed there — these
 // are static source-text checks on the migration instead.
 test('migration: nightly cron calls the committing procedure, which commits inside its loop', () => {
-  const migration = read('../../supabase/migrations/20261218000002_funnel_engine.sql');
+  const migration = read('../../supabase/migrations/20261231200029_funnel_engine.sql');
 
   assert.match(migration, /cron\.schedule\('funnels-nightly',\s*'[^']*',\s*'CALL public\.run_funnels_nightly\(\)'\)/,
     'cron must CALL the committing procedure, not SELECT the function');
@@ -53,8 +53,8 @@ test('migration: nightly cron calls the committing procedure, which commits insi
 // isn't possible at all, so it cannot prove this one way or the other.
 test('PostgreSQL: run_funnels_nightly() CALLs successfully and backfills a pending funnel', async () => {
   const db = new PGlite();
-  const migration1 = read('../../supabase/migrations/20261218000001_session_events.sql');
-  const migration2 = read('../../supabase/migrations/20261218000002_funnel_engine.sql');
+  const migration1 = read('../../supabase/migrations/20261231200028_session_events.sql');
+  const migration2 = read('../../supabase/migrations/20261231200029_funnel_engine.sql');
   try {
     // Minimal stand-ins for the app tables these migrations assume exist (same shape as the main
     // fixture's preamble), plus the roles the migrations' REVOKE/GRANT statements reference.
@@ -64,6 +64,11 @@ test('PostgreSQL: run_funnels_nightly() CALLs successfully and backfills a pendi
       CREATE ROLE service_role;
       CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL, domain text,
         aggregate_measurement boolean NOT NULL DEFAULT false, session_timeout_minutes integer);
+      -- Same as 20261231200012_site_timezone.sql.
+      ALTER TABLE public.sites ADD COLUMN timezone text NOT NULL DEFAULT 'UTC';
+      CREATE FUNCTION public.site_tz(p_site_id uuid) RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $tz$
+        SELECT coalesce((SELECT s.timezone FROM public.sites s WHERE s.id = p_site_id), 'UTC')
+      $tz$;
       CREATE TABLE public.tracking_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid, session_id text,
         started_at timestamptz DEFAULT now(), last_activity timestamptz, page_views integer DEFAULT 1);
       CREATE TABLE public.gdpr_settings (site_id uuid PRIMARY KEY, data_retention_days integer);

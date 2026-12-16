@@ -15,7 +15,7 @@ export function useCustomDimensionList(siteId: string) {
     queryKey: ['custom-dimensions', siteId],
     enabled: !!siteId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from('custom_dimensions')
         .select('id, key, label')
         .eq('site_id', siteId)
@@ -32,7 +32,7 @@ export function useEventPropertyKeys(siteId: string) {
     queryKey: ['event-property-keys', siteId, filters.from, filters.to],
     enabled: !!siteId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('get_event_property_keys', {
+      const { data, error } = await supabase.rpc('get_event_property_keys', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to,
       });
       if (error) throw error;
@@ -47,7 +47,7 @@ export function useCustomDimensionBreakdown(siteId: string, key: string | null) 
     queryKey: ['custom-dimension-breakdown', siteId, key, filters.from, filters.to],
     enabled: !!siteId && !!key,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('get_custom_dimension_breakdown', {
+      const { data, error } = await supabase.rpc('get_custom_dimension_breakdown', {
         p_site_id: siteId, p_key: key, p_from: filters.from, p_to: filters.to, p_limit: 25,
       });
       if (error) throw error;
@@ -64,7 +64,7 @@ export function useCustomDimensionMutations(siteId: string) {
   };
   const register = useMutation({
     mutationFn: async ({ key, label }: { key: string; label: string }) => {
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from('custom_dimensions')
         .insert({ site_id: siteId, key, label: label.trim() || key });
       if (error) throw error;
@@ -73,7 +73,7 @@ export function useCustomDimensionMutations(siteId: string) {
   });
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await (supabase as any).from('custom_dimensions').delete().eq('id', id);
+      const { error } = await supabase.from('custom_dimensions').delete().eq('id', id);
       if (error) throw error;
     },
     onSuccess: invalidate,

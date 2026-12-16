@@ -21,7 +21,7 @@ export function useCampaignBreakdown(siteId: string) {
     queryKey: ['campaign-breakdown', siteId, filters.from, filters.to, fp],
     enabled: !!siteId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('get_campaign_breakdown', {
+      const { data, error } = await supabase.rpc('get_campaign_breakdown', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to, ...fp,
       });
       if (error) throw error;

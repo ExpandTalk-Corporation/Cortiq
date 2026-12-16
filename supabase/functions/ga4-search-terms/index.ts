@@ -2,11 +2,21 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
 import { requireSiteAccess } from "../_shared/site-access.ts";
+import {
+  GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
+} from "../_shared/ga4-guard.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
 
 serve(async (req) => {
   // Handle CORS preflight requests
@@ -15,23 +25,11 @@ serve(async (req) => {
   }
 
   try {
-    console.log('🔍 GA4 Search Terms function started');
-    
-    const requestData = await req.json();
-    console.log('Request data:', requestData);
-    
-    const { siteId, measurementId, startDate, endDate } = requestData;
+    let requestData: any;
+    try { requestData = await req.json(); } catch { return json(ga4ErrorBody('invalid_request'), 400); }
+    const { siteId, startDate, endDate } = requestData ?? {};
 
-    if (!siteId) {
-      console.error('❌ Missing required parameter: siteId');
-      return new Response(
-        JSON.stringify({ error: 'Missing required parameter: siteId' }),
-        { 
-          status: 400, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-        }
-      );
-    }
+    if (!siteId) return json(ga4ErrorBody('invalid_request'), 400);
 
     // Caller must be signed in and have access to the site (RLS on sites).
     const authorization = req.headers.get('Authorization');
@@ -41,82 +39,31 @@ serve(async (req) => {
       { global: { headers: { Authorization: authorization ?? '' } } },
     );
     const access = await requireSiteAccess(userClient, authorization, siteId);
-    if (!access.ok) {
-      return new Response(JSON.stringify({ error: access.error }), {
-        status: access.status,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    if (!access.ok) return json({ error: access.error }, access.status);
+
+    // Missing dates = the last 30 days; anything given must be a valid GA4 range.
+    const range = ga4Range(startDate, endDate, { defaultDays: 30 });
+    if (!range) return json(ga4ErrorBody('invalid_date_range'), 400);
 
     // Initialize Supabase client
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-    // Get site configuration - using same approach as ga4-traffic-sources
     const { data: site, error: siteError } = await supabase
       .from('sites')
       .select('ga_property_id, ga_integration_enabled, site_name')
       .eq('id', siteId)
       .single();
 
-    if (siteError || !site) {
-      console.error('Site query error:', siteError);
-      return new Response(
-        JSON.stringify({ error: 'Site not found' }),
-        { 
-          status: 404, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-        }
-      );
-    }
+    if (siteError || !site) throw new GA4Error('site_not_found', 404);
+    if (!site.ga_integration_enabled || !site.ga_property_id) throw new GA4Error('ga4_not_configured', 400);
 
-    console.log(`Found site: ${site.site_name} (ID: ${siteId}) GA Property ID: ${site.ga_property_id}`);
-
-    if (!site.ga_integration_enabled || !site.ga_property_id) {
-      return new Response(
-        JSON.stringify({ error: 'Google Analytics integration not enabled for this site' }),
-        { 
-          status: 400, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-        }
-      );
-    }
-
-    // Get GA4 service account credentials
-    const serviceAccountKey = Deno.env.get('GA4_SERVICE_ACCOUNT_KEY');
-    console.log('GA4 Service Account Key available:', !!serviceAccountKey);
-    
-    if (!serviceAccountKey) {
-      console.error('❌ GA4 service account key not configured');
-      return new Response(
-        JSON.stringify({ error: 'GA4 service account key not configured' }),
-        { 
-          status: 500, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-        }
-      );
-    }
-
-    // Generate access token using same method as working functions
-    const accessToken = await getGoogleAccessToken(serviceAccountKey);
-    console.log('Access token generated:', !!accessToken);
-
-    // Format dates with fallback to last 30 days
-    const today = new Date();
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    
-    const formattedStartDate = startDate || thirtyDaysAgo.toISOString().split('T')[0];
-    const formattedEndDate = endDate || today.toISOString().split('T')[0];
-    
-    console.log('Formatted dates - Start:', formattedStartDate, 'End:', formattedEndDate);
+    const accessToken = await getGoogleAccessToken(Deno.env.get('GA4_SERVICE_ACCOUNT_KEY'));
 
     const requestBody = {
       property: `properties/${site.ga_property_id}`,
       dateRanges: [{
-        startDate: formattedStartDate,
-        endDate: formattedEndDate
+        startDate: range.startDate,
+        endDate: range.endDate
       }],
       dimensions: [
         { name: 'searchTerm' },
@@ -145,9 +92,6 @@ serve(async (req) => {
       limit: 50
     };
 
-    console.log('Making GA4 API request for property:', site.ga_property_id);
-    console.log('Request payload:', JSON.stringify(requestBody, null, 2));
-
     const gaResponse = await fetch(
       `https://analyticsdata.googleapis.com/v1beta/properties/${site.ga_property_id}:runReport`,
       {
@@ -160,23 +104,7 @@ serve(async (req) => {
       }
     );
 
-    if (!gaResponse.ok) {
-      const errorText = await gaResponse.text();
-      console.error('GA4 API error:', gaResponse.status, errorText);
-      
-      // Return structured error response
-      return new Response(
-        JSON.stringify({ 
-          error: 'Failed to fetch GA4 data',
-          details: errorText,
-          status: gaResponse.status 
-        }),
-        { 
-          status: gaResponse.status, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-        }
-      );
-    }
+    if (!gaResponse.ok) throw await upstreamError(gaResponse, 'ga4-search-terms runReport');
 
     const gaData = await gaResponse.json();
     console.log('GA4 API response received:', gaData.rowCount || 0, 'rows');
@@ -209,23 +137,14 @@ serve(async (req) => {
     );
 
   } catch (error) {
-    console.error('Error in ga4-search-terms function:', error);
-    return new Response(
-      JSON.stringify({ 
-        error: 'Internal server error',
-        details: error.message 
-      }),
-      { 
-        status: 500, 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-      }
-    );
+    const { code, status } = toClientError(error, 'ga4-search-terms');
+    return json(ga4ErrorBody(code), status);
   }
 });
 
 // Use same auth helper as ga4-kpi-dashboard
-async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> {
-  const key = JSON.parse(serviceAccountKey);
+async function getGoogleAccessToken(serviceAccountKey: string | undefined): Promise<string> {
+  const key = parseServiceAccount(serviceAccountKey);
   
   const now = Math.floor(Date.now() / 1000);
   const payload = {
@@ -248,7 +167,12 @@ async function getGoogleAccessToken(serviceAccountKey: string): Promise<string> 
     }),
   });
 
+  if (!response.ok) {
+    await upstreamError(response, 'ga4-search-terms token');
+    throw new GA4Error('ga4_auth_failed', 502);
+  }
   const data = await response.json();
+  if (!data?.access_token) throw new GA4Error('ga4_auth_failed', 502);
   return data.access_token;
 }
 

@@ -6,11 +6,12 @@ import { supabase } from '@/integrations/supabase/client';
 export type UTMField = 'utm_source' | 'utm_medium' | 'utm_campaign' | 'utm_content' | 'utm_term';
 export type UTMOp    = 'eq' | 'contains' | 'starts_with';
 
-export interface UTMFilter {
+// A type alias (not an interface) so a UTMFilter[] is assignable to the jsonb filters column.
+export type UTMFilter = {
   field: UTMField;
   op:    UTMOp;
   value: string;
-}
+};
 
 export interface UTMSegment {
   id:          string;

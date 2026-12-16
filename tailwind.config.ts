@@ -19,9 +19,12 @@ export default {
 		},
 		extend: {
 			fontFamily: {
-				mono: ['JetBrains Mono', 'Monaco', 'Menlo', 'Ubuntu Mono', 'monospace'],
+				display: 'var(--font-display)',
+				sans: 'var(--font-body)',
+				mono: 'var(--font-mono)',
 			},
 			colors: {
+				'hero-surface': 'hsl(var(--hero-surface))',
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
 				ring: 'hsl(var(--ring))',

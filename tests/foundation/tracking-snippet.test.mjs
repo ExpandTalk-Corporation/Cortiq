@@ -115,3 +115,9 @@ test('banner language: a fixed language adds data-lang, auto and unknown codes l
   assert.equal(renderTrackingSnippet({ ...banner, bannerLanguage: 'xx"><script>' }, { loader, beacon }).includes('data-lang'), false);
   assert.equal(renderTrackingSnippet({ ...opts, bannerLanguage: 'sv' }, { loader, beacon }).includes('data-lang'), false, 'own CMP: no banner tag');
 });
+
+test('cortiq-banner with aggregate measurement: the banner tag carries data-aggregate so it can name the right to object', () => {
+  const banner = { ...opts, consentSetup: 'cortiq-banner', company: 'Ex AB', policyUrl: '/p' };
+  assert.match(renderTrackingSnippet({ ...banner, aggregate: true }, { loader, beacon }), /data-aggregate="true"/);
+  assert.doesNotMatch(renderTrackingSnippet(banner, { loader, beacon }), /data-aggregate/);
+});

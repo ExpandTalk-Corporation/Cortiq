@@ -29,6 +29,7 @@ import { useGASegmentAnalytics } from '@/hooks/useGASegmentAnalytics';
 import { CustomSegmentCreator } from '@/components/dashboard/CustomSegmentCreator';
 import { PrioritySegmentConfig } from '@/components/dashboard/PrioritySegmentConfig';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface SegmentsTabProps {
   selectedSite: Site;
@@ -336,6 +337,7 @@ export function SegmentsTab({ selectedSite }: SegmentsTabProps) {
                 <CardDescription>
                   Analyze traffic sources, user behavior, devices, and geography
                 </CardDescription>
+                {hasGAIntegration && gaMetrics.length > 0 && <VendorDaysNote source="ga4" />}
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

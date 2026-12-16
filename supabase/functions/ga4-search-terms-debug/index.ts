@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
-import { requireSiteAccess } from "../_shared/site-access.ts";
+import { requirePlatformAdmin } from "../_shared/site-access.ts";
+import {
+  GA4Error, GA4_ERROR_MESSAGES, type GA4ErrorCode, ga4Range, parseServiceAccount, upstreamError,
+} from "../_shared/ga4-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,26 +29,20 @@ function ok<T>(body: T, debugId: string, extra: Record<string, unknown> = {}) {
   });
 }
 
+/**
+ * Platform admins only. The body carries the failing step, a fixed error code, the HTTP status
+ * and Google's status word — never Google's response body, request bodies or site settings.
+ */
 function fail(
   debugId: string,
   step: Step,
   status: number,
-  message: string,
-  details?: unknown,
-  tips?: string[],
-  extra: Record<string, unknown> = {},
+  code: GA4ErrorCode | "unauthorized",
+  upstream?: { httpStatus: number; googleStatus: string | null },
 ) {
+  const message = code === "unauthorized" ? "Unauthorized" : GA4_ERROR_MESSAGES[code];
   return new Response(
-    JSON.stringify(
-      {
-        ok: false,
-        debugId,
-        error: { step, message, status, details, tips },
-        ...extra,
-      },
-      null,
-      2,
-    ),
+    JSON.stringify({ ok: false, debugId, error: { step, status, code, message, ...(upstream ? { upstream } : {}) } }, null, 2),
     {
       headers: { ...corsHeaders, "Content-Type": "application/json", "X-Debug-Id": debugId },
       status,
@@ -61,8 +58,8 @@ function iso(d = new Date()) {
   return d.toISOString();
 }
 
-async function getGoogleAccessToken(serviceAccountKey: string) {
-  const key = JSON.parse(serviceAccountKey);
+async function getGoogleAccessToken(serviceAccountKey: string | undefined) {
+  const key = parseServiceAccount(serviceAccountKey);
   const now = Math.floor(Date.now() / 1000);
   const payload = {
     iss: key.client_email,
@@ -99,10 +96,14 @@ async function getGoogleAccessToken(serviceAccountKey: string) {
       assertion: jwt,
     }),
   });
-  const json = await resp.json();
   if (!resp.ok) {
-    throw new Error(`Token error ${resp.status}: ${JSON.stringify(json)}`);
+    const err = await upstreamError(resp, "ga4-search-terms-debug token");
+    const authErr = new GA4Error("ga4_auth_failed", 502);
+    authErr.upstream = err.upstream;
+    throw authErr;
   }
+  const json = await resp.json();
+  if (!json?.access_token) throw new GA4Error("ga4_auth_failed", 502);
   return json.access_token as string;
 }
 
@@ -125,23 +126,10 @@ serve(async (req) => {
 
   let step: Step = "parse_request";
   try {
-    console.log(`[${debugId}] start ${startedAt} ${req.method} ${new URL(req.url).pathname}`);
-
-    // 1) Läs & eko request (utan hemligheter)
     const body = await req.json().catch(() => ({}));
-    const { siteId, measurementId, startDate, endDate } = body ?? {};
-    console.log(`[${debugId}] request body`, { siteId, measurementId, startDate, endDate });
+    const { siteId, startDate, endDate } = body ?? {};
 
-    // 2) Validering
-    step = "validate_input";
-    if (!isUUID(siteId)) {
-      return fail(debugId, step, 400, "Invalid or missing siteId", { received: siteId }, [
-        "Skicka ett giltigt UUID i siteId.",
-        "Hämta ett befintligt id från tabellen sites.",
-      ], { startedAt });
-    }
-
-    // Caller must be signed in and have access to the site (RLS on sites).
+    // 1) Platform admins only, checked before anything is read with the service role.
     step = "authorize";
     const authorization = req.headers.get("Authorization");
     const userClient = createClient(
@@ -149,77 +137,46 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_ANON_KEY") || "",
       { global: { headers: { Authorization: authorization ?? "" } } },
     );
-    const access = await requireSiteAccess(userClient, authorization, siteId);
-    if (!access.ok) return fail(debugId, step, access.status, access.error, undefined, undefined, { startedAt });
+    const access = await requirePlatformAdmin(userClient, authorization);
+    if (!access.ok) return fail(debugId, step, access.status, access.status === 401 ? "unauthorized" : "forbidden");
 
-    // 3) Initiera Supabase
+    // 2) Input
+    step = "validate_input";
+    if (!isUUID(siteId)) return fail(debugId, step, 400, "invalid_request");
+    const range = ga4Range(startDate, endDate, { defaultDays: 30 });
+    if (!range) return fail(debugId, step, 400, "invalid_date_range");
+
     step = "init_supabase";
     const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-    if (!supabaseUrl || !supabaseKey) {
-      return fail(debugId, step, 500, "Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY", undefined, [
-        "Sätt miljövariablerna i Edge Function settings.",
-      ], { startedAt });
-    }
+    if (!supabaseUrl || !supabaseKey) return fail(debugId, step, 500, "internal_error");
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // 4) Läs site
     step = "load_site";
     const { data: site, error: siteError } = await supabase
       .from("sites")
-      .select("ga_property_id, ga_integration_enabled, site_name")
+      .select("ga_property_id, ga_integration_enabled")
       .eq("id", siteId)
-      .single();
+      .maybeSingle();
+    if (siteError || !site) return fail(debugId, step, 404, "site_not_found");
 
-    console.log(`[${debugId}] site query`, { siteError, site });
-
-    if (siteError || !site) {
-      return fail(debugId, step, 404, "Site not found", siteError, [
-        "Kontrollera att siteId finns i tabellen sites.",
-      ], { startedAt });
-    }
-
-    // 5) Kolla GA4-konfig
     step = "check_site_ga4";
-    if (!site.ga_integration_enabled || !site.ga_property_id) {
-      return fail(debugId, step, 400, "Google Analytics integration not enabled for this site", { site }, [
-        "Sätt ga_integration_enabled=true och ga_property_id.",
-      ], { startedAt });
-    }
+    if (!site.ga_integration_enabled || !site.ga_property_id) return fail(debugId, step, 400, "ga4_not_configured");
 
-    // 6) Hämta service-nyckel
-    step = "get_service_key";
-    const serviceAccountKey = Deno.env.get("GA4_SERVICE_ACCOUNT_KEY");
-    if (!serviceAccountKey) {
-      return fail(debugId, step, 500, "GA4 service account key not configured", undefined, [
-        "Lägg in GA4_SERVICE_ACCOUNT_KEY (JSON från servicekonto).",
-      ], { startedAt });
-    }
-
-    // 7) Token
     step = "get_access_token";
     let accessToken = "";
     try {
-      const tToken0 = performance.now();
-      accessToken = await getGoogleAccessToken(serviceAccountKey);
-      console.log(`[${debugId}] token ok in ${(performance.now() - tToken0).toFixed(0)}ms`);
+      accessToken = await getGoogleAccessToken(Deno.env.get("GA4_SERVICE_ACCOUNT_KEY"));
     } catch (e) {
-      return fail(debugId, step, 502, "Failed to mint Google access token", String(e), [
-        "Verifiera servicekontots behörighet till GA4-propertyn.",
-        "Kontrollera att JSON-nyckeln är giltig och inte roterad.",
-      ], { startedAt });
+      if (e instanceof GA4Error) return fail(debugId, step, e.status, e.code, e.upstream);
+      console.error(`[${debugId}] token signing failed`, (e as Error)?.name ?? "Error");
+      return fail(debugId, step, 502, "ga4_auth_failed");
     }
 
-    // 8) GA4-anrop
     step = "ga4_fetch";
-    const today = new Date();
-    const d30 = new Date(); d30.setDate(d30.getDate() - 30);
-    const sDate = startDate || d30.toISOString().split("T")[0];
-    const eDate = endDate || today.toISOString().split("T")[0];
-
     const requestBody = {
       property: `properties/${site.ga_property_id}`,
-      dateRanges: [{ startDate: sDate, endDate: eDate }],
+      dateRanges: [{ startDate: range.startDate, endDate: range.endDate }],
       dimensions: [{ name: "searchTerm" }, { name: "date" }],
       metrics: [{ name: "eventCount" }],
       dimensionFilter: {
@@ -232,57 +189,30 @@ serve(async (req) => {
       limit: 50,
     };
 
-    const gaUrl = `https://analyticsdata.googleapis.com/v1beta/properties/${site.ga_property_id}:runReport`;
-    const gaResp = await fetch(gaUrl, {
+    const gaResp = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${site.ga_property_id}:runReport`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(requestBody),
     });
-
-    const rawText = await gaResp.text();
-    let parsed: any = {};
-    try { parsed = rawText ? JSON.parse(rawText) : {}; } catch { /* behåll rawText i fel */ }
-
     if (!gaResp.ok) {
-      // Returnera exakt vad GA svarade
-      return fail(
-        debugId,
-        step,
-        gaResp.status,
-        "GA4 API error",
-        { statusText: gaResp.statusText, body: parsed || rawText, url: gaResp.url, requestBody },
-        [
-          "Kontrollera att servicekontot har åtkomst (Viewer/Analyst) till GA4-propertyn.",
-          "Validera propertyId och datumintervall.",
-        ],
-        { startedAt, site: { id: siteId, name: site.site_name, property: site.ga_property_id } },
-      );
+      const err = await upstreamError(gaResp, `ga4-search-terms-debug ${debugId}`);
+      return fail(debugId, step, err.status, err.code, err.upstream);
     }
 
-    // 9) Formatera
     step = "format_response";
-    const rows = parsed.rows ?? [];
-    const searchTerms = rows.map((row: any) => ({
-      searchTerm: row.dimensionValues?.[0]?.value || "Unknown",
-      eventCount: row.metricValues?.[0]?.value || "0",
-      lastSearched: row.dimensionValues?.[1]?.value,
-    }))
-      .filter((r: any) => r.searchTerm && r.searchTerm !== "Unknown" && r.searchTerm !== "(not set)" && r.searchTerm.length > 1);
-
+    const parsed = await gaResp.json().catch(() => ({}));
+    const rows: any[] = parsed?.rows ?? [];
     const elapsed = (performance.now() - t0).toFixed(0) + "ms";
-    console.log(`[${debugId}] done ${elapsed}, terms=${searchTerms.length}`);
+    console.log(`[${debugId}] done ${elapsed}, rows=${rows.length}`);
 
+    // Counts only: the terms themselves are in the Search terms view.
     return ok(
-      { searchTerms, meta: { startedAt, finishedAt: iso(), elapsed, input: { siteId, startDate: sDate, endDate: eDate } } },
+      { rowCount: Number(parsed?.rowCount ?? rows.length) || 0, meta: { startedAt, finishedAt: iso(), elapsed, input: { siteId, ...range } } },
       debugId,
-      { site: { id: siteId, name: site.site_name, property: site.ga_property_id } },
     );
-  } catch (e: any) {
+  } catch (e) {
     const elapsed = (performance.now() - t0).toFixed(0) + "ms";
-    console.error(`[${debugId}] unhandled error after ${elapsed}`, e?.stack || e?.message || String(e));
-    return fail(debugId, "format_response", 500, "Internal server error", String(e), undefined, {
-      startedAt,
-      elapsed,
-    });
+    console.error(`[${debugId}] unhandled error at ${step} after ${elapsed}`, (e as Error)?.name ?? "Error");
+    return fail(debugId, step, 500, "internal_error");
   }
 });

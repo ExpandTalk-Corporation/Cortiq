@@ -300,3 +300,37 @@ test('no GPC: marketing toggle is a normal choice', () => {
   p.byId.get('crtq-cb-accept').click();
   assert.equal(p.saved().marketing, true);
 });
+
+test('aggregate measurement: the banner names the daily totals and the right to object (Art. 21(4))', () => {
+  const on = page({ htmlLang: 'sv', cortiqConfig: { aggregate: true } }).byId.get('crtq-consent-banner').innerHTML;
+  assert.match(on, /id="crtq-cb-aggregate"/);
+  assert.match(on, /Du har rätt att invända/);
+  assert.match(on, /väljer du bort ”Statistik”/, 'names the category as it is labelled in the banner');
+  const attr = page({ attrs: { 'data-aggregate': 'true' } }).byId.get('crtq-consent-banner').innerHTML;
+  assert.match(attr, /You have the right to object/);
+  assert.doesNotMatch(page().byId.get('crtq-consent-banner').innerHTML, /crtq-cb-aggregate/, 'off by default');
+  assert.doesNotMatch(page({ attrs: { 'data-aggregate': 'false' }, cortiqConfig: { aggregate: true } })
+    .byId.get('crtq-consent-banner').innerHTML, /crtq-cb-aggregate/, 'the attribute overrides the config');
+});
+
+test('aggregate measurement: no line under GPC, which stops the beacon', () => {
+  const p = page({ attrs: { 'data-aggregate': 'true' }, nav: { globalPrivacyControl: true } });
+  assert.doesNotMatch(p.byId.get('crtq-consent-banner').innerHTML, /crtq-cb-aggregate/);
+});
+
+test('aggregate measurement: every language names its own statistics label in the objection line', () => {
+  const T = runInNewContext(`${source.slice(source.indexOf('var T = {'), source.indexOf('var LANG_ALIAS'))}; T`);
+  for (const [lang, tx] of Object.entries(T)) {
+    assert.ok(tx.aggregate.includes(tx.cats.analytics[0]), `${lang}: aggregate text names "${tx.cats.analytics[0]}"`);
+    assert.ok(tx.aggregate.includes('IP'), `${lang}: aggregate text names the IP-derived daily code`);
+  }
+});
+
+test('aggregate measurement: the line names the daily IP code and never claims anonymity or encryption', () => {
+  const T = runInNewContext(`${source.slice(source.indexOf('var T = {'), source.indexOf('var LANG_ALIAS'))}; T`);
+  assert.match(T.sv.aggregate, /IP-adress och webbläsare och raderas dagligen\. Räkningen sparar inget på din enhet\./);
+  assert.match(T.en.aggregate, /IP address and browser, deleted daily\. This counting stores nothing on your device\./);
+  for (const [lang, tx] of Object.entries(T)) {
+    assert.doesNotMatch(tx.aggregate, /anonym|krypter|encrypt|verschlüssel|chiffr|cifr|szyfr|salaa|dulkóð/i, `${lang}`);
+  }
+});

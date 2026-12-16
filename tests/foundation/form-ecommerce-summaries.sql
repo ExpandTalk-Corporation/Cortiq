@@ -1,5 +1,5 @@
 -- Run only in an EMPTY, disposable database. All fixtures roll back.
--- get_form_funnel (20261218000004) and get_ecommerce_summary (20261218000005). Spec 2026-11-29-funnel-engine-design.md §5.
+-- get_form_funnel (20261231200031) and get_ecommerce_summary (20261231200032). Spec 2026-11-29-funnel-engine-design.md §5.
 BEGIN;
 CREATE ROLE anon;
 CREATE ROLE authenticated;
@@ -11,13 +11,18 @@ $$;
 GRANT USAGE ON SCHEMA auth TO authenticated, anon;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, anon;
 CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL);
+-- Same as 20261231200012_site_timezone.sql.
+ALTER TABLE public.sites ADD COLUMN timezone text NOT NULL DEFAULT 'UTC';
+CREATE FUNCTION public.site_tz(p_site_id uuid) RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $tz$
+  SELECT coalesce((SELECT s.timezone FROM public.sites s WHERE s.id = p_site_id), 'UTC')
+$tz$;
 GRANT SELECT ON public.sites TO authenticated;
 CREATE TABLE public.form_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), site_id uuid NOT NULL, session_id text NOT NULL, form_id text NOT NULL,
   form_type text NOT NULL DEFAULT 'custom', started_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz,
   abandoned_at timestamptz, completion_time integer, fields_completed integer DEFAULT 0, total_fields integer DEFAULT 0
 );
-\ir ../../supabase/migrations/20261218000004_form_funnel.sql
+\ir ../../supabase/migrations/20261231200031_form_funnel.sql
 
 INSERT INTO sites VALUES
  ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
@@ -78,7 +83,7 @@ ALTER TABLE public.ecommerce_events ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can view their site ecommerce events" ON public.ecommerce_events FOR SELECT
   USING (site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid()));
 GRANT SELECT ON public.ecommerce_events TO authenticated;
-\ir ../../supabase/migrations/20261218000005_ecommerce_summary.sql
+\ir ../../supabase/migrations/20261231200032_ecommerce_summary.sql
 
 -- More than 1000 rows: the old client fetch stopped at 1000.
 INSERT INTO ecommerce_events (site_id, session_id, event_type, product_id, product_name, product_category, revenue, consent_granted, created_at)

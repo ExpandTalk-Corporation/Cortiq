@@ -52,8 +52,10 @@ const LEGAL_LINKS = [
 
 function Copyright() {
   return (
-    <p className="text-sm text-muted-foreground">
-      © {new Date().getFullYear()} Expandtalk Corporation AB · Reg. no. 559358-8824 · Göteborg
+    <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      <span>© {new Date().getFullYear()} Expandtalk Corporation AB</span>
+      <span>Reg. no. 559358-8824</span>
+      <span>Göteborg</span>
     </p>
   );
 }
@@ -74,7 +76,7 @@ function SignedOutFooter() {
         <div className="md:col-span-2">
           <Link to="/" className="flex items-center gap-3 mb-4">
             <BarChart3 className="h-8 w-8 text-primary" />
-            <span className="font-bold text-xl text-gradient-primary">CortIQ</span>
+            <span className="font-mono font-bold text-xl text-gradient-primary">CortIQ</span>
           </Link>
           <p className="text-muted-foreground leading-relaxed max-w-md">
             AI-agent measurement on your own server; visitor analytics that are consent-first and cookieless.

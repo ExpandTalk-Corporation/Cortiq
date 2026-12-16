@@ -3,9 +3,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { decide, marketOf } from '@/lib/jurisdiction';
 import { assessPixelReadinessByCountry, type CountryAcceptance, type CountryReadinessResult } from '@/lib/pixelReadiness';
 import { useSiteJurisdiction } from '@/hooks/useSiteJurisdiction';
+import { addDays, dayInZone, normalizeTimeZone, todayInZone } from '@/lib/siteTime';
 import type { Site } from '@/types/dashboard';
 
-const DAY = 24 * 60 * 60 * 1000;
 type Goal = { id?: string; name?: string; type?: string; is_primary?: boolean };
 
 export interface CoverageRow { country: string; purpose: string; decisions: number; permitted: number; refused: number; missing: number; gpc: number; blocked: number; enforcedDrops: number }
@@ -26,17 +26,19 @@ export function useCoverageByCountry(selectedSite: Site | null, category: 'analy
   const perCountry = site?.aggregate_measurement === true && (primary?.type === 'page_visit' || primary?.type === 'form_submission');
 
   return useQuery({
-    queryKey: ['coverage-by-country', siteId ?? null, primary?.id ?? null, perCountry, category, j.data?.tighten ?? null, j.data?.customer ?? null],
+    queryKey: ['coverage-by-country', siteId ?? null, site?.timezone ?? null, primary?.id ?? null, perCountry, category, j.data?.tighten ?? null, j.data?.customer ?? null],
     enabled: !!siteId && !j.isLoading,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<CoverageByCountry> => {
-      const now = Date.now();
-      const from = new Date(now - 29 * DAY).toISOString().slice(0, 10);
-      const to = new Date(now).toISOString().slice(0, 10);
-      const args = { p_site_id: siteId!, p_from: from, p_to: to };
+      const now = new Date();
+      // Last 30 days through today. Consent answers and aggregate goal rows are site report days;
+      // jurisdiction_decisions_daily is an operational log keyed by UTC day (spec: it stays UTC).
+      const to = todayInZone(normalizeTimeZone(site?.timezone), now);
+      const from = addDays(to, -29);
+      const utcTo = dayInZone(now, 'UTC');
       const [cov, acc] = await Promise.all([
-        supabase.rpc('coverage_by_country', args),
-        supabase.rpc('consent_acceptance_by_country_lang', args),
+        supabase.rpc('coverage_by_country', { p_site_id: siteId!, p_from: addDays(utcTo, -29), p_to: utcTo }),
+        supabase.rpc('consent_acceptance_by_country_lang', { p_site_id: siteId!, p_from: from, p_to: to }),
       ]);
       if (cov.error) throw new Error(cov.error.message);
       if (acc.error) throw new Error(acc.error.message);

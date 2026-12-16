@@ -29,7 +29,6 @@ export function ToolsSection() {
     <section className="py-20 px-4 bg-muted/30">
       <div className="container mx-auto max-w-6xl">
         <SectionHeader
-          eyebrow="Free tools"
           title="Check any site, with or without CortIQ installed"
           intro="Two tools that answer the questions that come up before an audit, a relaunch or a new tag."
         />

@@ -9,11 +9,11 @@ export function useMeasurementHealth(siteId?: string) {
     queryKey: ['measurement-health', siteId],
     enabled: !!siteId,
     queryFn: async (): Promise<MeasurementHealth> => {
-      // get_measurement_health is newer than the generated types.
-      const { data, error } = await (supabase as unknown as { rpc: (n: string, a: object) => any })
+      const { data, error } = await supabase
         .rpc('get_measurement_health', { p_site_id: siteId });
       if (error) throw error;
-      return data as MeasurementHealth;
+      // jsonb RPC: the shape is defined by get_measurement_health.
+      return data as unknown as MeasurementHealth;
     },
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,

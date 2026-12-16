@@ -31,23 +31,29 @@ export function HeatmapTab({ siteId, selectedSite, dateRange }: HeatmapTabProps)
     loadHeatmapData
   } = useHeatmapData(siteId);
 
+  const dr = dateRange?.from && dateRange?.to ? { from: dateRange.from, to: dateRange.to } : undefined;
+
+  // Device, type and period changes apply at once (the Apply button reloads the same view).
   const handleFiltersChange = (newFilters: HeatmapFiltersType) => {
     setFilters(newFilters);
   };
 
   const handleApplyFilters = () => {
-    const dr = dateRange?.from && dateRange?.to ? { from: dateRange.from, to: dateRange.to } : undefined;
     loadHeatmapData(filters, dr);
   };
 
   const isMobileFilter = filters.deviceType === 'mobile';
 
   React.useEffect(() => {
-    if (dateRange?.from && dateRange?.to) {
-      const dr = { from: dateRange.from, to: dateRange.to };
-      loadHeatmapData(filters, dr);
-    }
-  }, [dateRange?.from?.getTime(), dateRange?.to?.getTime()]);
+    loadHeatmapData(filters, dr);
+    // loadHeatmapData is recreated every render; the inputs below are what decide the query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteId, selectedUrl, filters.deviceType, filters.days, filters.interactionType, dr?.from.getTime(), dr?.to.getTime()]);
+
+  const days = filters.days ?? 365;
+  const periodLabel = days < 365
+    ? `Last ${days} days`
+    : dr ? `${dr.from.toLocaleDateString('sv-SE')} – ${dr.to.toLocaleDateString('sv-SE')}` : 'Last 365 days';
 
   return (
     <div className="space-y-6">
@@ -73,6 +79,7 @@ export function HeatmapTab({ siteId, selectedSite, dateRange }: HeatmapTabProps)
           loading={loading}
           filters={filters}
           siteId={siteId}
+          periodLabel={periodLabel}
         />
       )}
 

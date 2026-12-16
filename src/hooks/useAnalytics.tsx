@@ -44,7 +44,8 @@ export function useAnalytics(siteId: string | null, dateRange?: { from: Date; to
         throw error;
       }
 
-      const s = (data as AnalyticsSummary) ?? ({} as AnalyticsSummary);
+      // jsonb RPC: the shape is defined by get_analytics_summary.
+      const s = (data as unknown as AnalyticsSummary | null) ?? ({} as AnalyticsSummary);
       const totalSessions = s.total_sessions ?? 0;
       const totalPageViews = s.total_page_views ?? 0;
       const avgSessionDuration = s.avg_session_duration ?? 0;

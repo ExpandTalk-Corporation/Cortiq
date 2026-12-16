@@ -183,7 +183,7 @@ export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewPro
       {/* Best/Worst Performers */}
       {bestForm && worstForm && (
         <div className="grid gap-4 md:grid-cols-2">
-          <Card className="border-green-200 bg-green-50">
+          <Card className="border-green-500/30 bg-green-500/10">
             <CardHeader>
               <CardTitle className="text-sm font-medium flex items-center gap-2">
                 <TrendingUp className="h-4 w-4 text-green-600" />
@@ -208,7 +208,7 @@ export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewPro
             </CardContent>
           </Card>
 
-          <Card className="border-red-200 bg-red-50">
+          <Card className="border-red-500/30 bg-red-500/10">
             <CardHeader>
               <CardTitle className="text-sm font-medium flex items-center gap-2">
                 <TrendingDown className="h-4 w-4 text-red-600" />
@@ -305,9 +305,9 @@ export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewPro
                 </div>
 
                 {form.conversion_rate < 50 && (
-                  <div className="mt-3 p-2 bg-yellow-50 border border-yellow-200 rounded flex items-center gap-2">
+                  <div className="mt-3 p-2 bg-yellow-500/10 border border-yellow-500/30 rounded flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                    <p className="text-sm text-yellow-800">
+                    <p className="text-sm text-yellow-800 dark:text-yellow-300">
                       Low conversion — consider analyzing field-specific data for improvement opportunities
                     </p>
                   </div>

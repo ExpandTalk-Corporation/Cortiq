@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
 import { assertSafeUrl } from "../_shared/safe-url.ts";
 import { browserAccess } from "../_shared/browser-access.ts";
+import { CAPTURABLE_VARIANTS, screenshotKey, screenshotRequestExtras, type ScreenshotVariant } from "../_shared/screenshot-variants.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -24,8 +25,15 @@ serve(async (req) => {
 
   try {
     console.log('Function is running');
-    const { url, siteId, deviceType = 'desktop' } = await req.json();
-    console.log('Request data:', { url, siteId, deviceType });
+    const { url, siteId, deviceType = 'desktop', variant = 'clean' } = await req.json();
+    console.log('Request data:', { url, siteId, deviceType, variant });
+
+    if (!CAPTURABLE_VARIANTS.includes(variant)) {
+      return new Response(
+        JSON.stringify({ error: `variant must be one of ${CAPTURABLE_VARIANTS.join(', ')} (logged-in screenshots are uploaded)` }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     if (!url || !siteId) {
       console.log('Missing required fields');
@@ -104,6 +112,7 @@ serve(async (req) => {
         viewport: { width: viewport.width, height: viewport.height },
         gotoOptions: { waitUntil: 'networkidle2', timeout: 45000 },
         waitForTimeout: 1500,
+        ...screenshotRequestExtras(variant as ScreenshotVariant),
       };
       
       console.log(`Calling Browserless API for: ${url}`);
@@ -140,7 +149,7 @@ serve(async (req) => {
     // Generate filename
     const urlHost = new URL(url).hostname;
     const urlPath = new URL(url).pathname.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50);
-    const filename = `${urlHost}${urlPath}_${deviceType}_${Date.now()}.${screenshotSuccess ? 'png' : 'svg'}`;
+    const filename = `${urlHost}${urlPath}_${deviceType}_${variant}_${Date.now()}.${screenshotSuccess ? 'png' : 'svg'}`;
     const filePath = `${siteId}/${filename}`;
 
     // Upload to Supabase Storage
@@ -172,7 +181,8 @@ serve(async (req) => {
       timestamp: new Date().toISOString(),
       viewport_width: viewport.width,
       viewport_height: viewport.height,
-      placeholder: !screenshotSuccess
+      placeholder: !screenshotSuccess,
+      variant
     };
 
     // Update site's screenshot_urls with clean data structure
@@ -189,7 +199,7 @@ serve(async (req) => {
       ...currentScreenshots,
       [url]: {
         ...(currentScreenshots[url] || {}),
-        [deviceType]: screenshotData
+        [screenshotKey(deviceType, variant as ScreenshotVariant)]: screenshotData
       }
     };
 
@@ -211,6 +221,7 @@ serve(async (req) => {
         screenshotUrl: screenshotUrl,
         filename: filename,
         deviceType: deviceType,
+        variant: variant,
         viewport: viewport,
         isPlaceholder: !screenshotSuccess,
         message: screenshotSuccess ? 'Screenshot taken and saved successfully' : 'Placeholder created and saved'

@@ -20,7 +20,7 @@ export function NavigationAnalytics({ siteId, selectedSite }: NavigationAnalytic
   const [selectedDays, setSelectedDays] = useState(30);
   const [navigationInteractions, setNavigationInteractions] = useState<any[]>([]);
   const [interactionsLoading, setInteractionsLoading] = useState(false);
-  const { navigationItems, navigationStats, loading, error, loadNavigationData } = useNavigationAnalytics(siteId);
+  const { navigationItems, navigationStats, loading, error, loadNavigationData } = useNavigationAnalytics(siteId, selectedSite?.timezone);
 
   const handleRefresh = () => {
     loadNavigationData(selectedDays);
@@ -155,7 +155,7 @@ export function NavigationAnalytics({ siteId, selectedSite }: NavigationAnalytic
       loadNavigationData(selectedDays);
       loadNavigationInteractions(selectedDays);
     }
-  }, [siteId, selectedDays]);
+  }, [siteId, selectedDays, selectedSite?.timezone]);
 
   // Group navigation items by location
   const groupedByLocation = navigationItems.reduce((acc, item) => {

@@ -25,7 +25,7 @@ test('validateSteps mirrors funnel_steps_valid', () => {
   assert.deepEqual(newStep(), { name: '', match: { event_name: 'page_view', path_match: 'exact' } });
 });
 
-// Mirrors public.funnel_clean_path (migration 20261218000002, controller ruling F5).
+// Mirrors public.funnel_clean_path (migration 20261231200029, controller ruling F5).
 test('cleanStepPath mirrors funnel_clean_path', () => {
   assert.equal(cleanStepPath('/checkout?step=2'), '/checkout', 'query dropped');
   assert.equal(cleanStepPath('/checkout#top'), '/checkout', 'fragment dropped');

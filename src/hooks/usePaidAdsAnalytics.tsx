@@ -65,12 +65,12 @@ export function usePaidAdsAnalytics(siteId: string) {
   const query = useQuery({
     queryKey: ['paid-ads-summary', siteId, p_from, p_to, p_path, p_segment],
     queryFn: async (): Promise<PaidAdsData> => {
-      // Newer than the generated types; cast at the boundary.
-      const { data, error } = await (supabase as any).rpc('get_paid_ads_summary', {
+      const { data, error } = await supabase.rpc('get_paid_ads_summary', {
         p_site_id: siteId, p_from, p_to, p_path, p_segment,
       });
       if (error) throw error;
-      return data as PaidAdsData;
+      // jsonb RPC: the shape is defined by get_paid_ads_summary.
+      return data as unknown as PaidAdsData;
     },
     enabled: !!siteId && !!p_from && !!p_to,
   });

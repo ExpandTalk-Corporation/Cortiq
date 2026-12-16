@@ -15,7 +15,7 @@ const GOALS = [
 ];
 
 function setup({ site = { id: SITE, user_id: OWNER, is_active: true, domain: 'https://www.shop.test/', aggregate_measurement: true, conversion_goals: GOALS },
-                 company = null, domainSiteId = null, rate = { data: true, error: null }, salt = { data: 'f'.repeat(64), error: null },
+                 company = null, domainSiteId = null, rate = { data: true, error: null }, salt = { data: { salt: 'f'.repeat(64), day: '2026-12-11', at: '2026-12-11T10:00:00.000Z' }, error: null },
                  ingest = { data: true, error: null } } = {}) {
   const rpcCalls = [];
   const db = mockDatabase(
@@ -32,7 +32,7 @@ function setup({ site = { id: SITE, user_id: OWNER, is_active: true, domain: 'ht
     async (name, args) => {
       rpcCalls.push({ name, args });
       if (name === 'check_rate_limit') return rate;
-      if (name === 'aggregate_daily_salt') return salt;
+      if (name === 'aggregate_site_salt') return salt;
       if (name === 'resolve_site_by_domain') return { data: domainSiteId, error: null };
       if (name === 'ingest_aggregate_hit') return ingest;
       return { data: true, error: null };
@@ -141,6 +141,40 @@ test('skips: disabled site, GPC, bots and audit tools (Review Focus 4), rate lim
   }
 });
 
+test('bot pageviews are counted per class on enabled sites only, never ingested, always skipped', async () => {
+  const counts = (rpcCalls) => rpcCalls.filter((c) => c.name === 'count_aggregate_bot').map((c) => c.args);
+  const pv = { siteId: SITE, kind: 'pageview', url: 'https://shop.test/' };
+  const cases = [
+    [setup(), pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, 'training_crawler'],
+    [setup(), pv, { ua: 'Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/130.0 Safari/537.36' }, 'generic_bot'],
+    [setup(), pv, { ua: '' }, 'generic_bot'],
+    [setup(), pv, { ua: 'curl/8.4.0 bot' }, 'generic_bot'],
+    [setup(), pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)', key: 'tk_' + 'z'.repeat(32) }, null],
+    [setup(), { ...pv, url: 'https://elsewhere.test/' }, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+    [setup(), { ...pv, kind: 'engagement', ms: 5000 }, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+    [setup({ site: { id: SITE, user_id: OWNER, is_active: true, domain: 'shop.test', aggregate_measurement: false, conversion_goals: [] } }),
+      pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+    [setup({ rate: { data: false, error: null } }), pv, { ua: 'Mozilla/5.0 (compatible; GPTBot/1.2)' }, null],
+  ];
+  for (const [{ handler, rpcCalls }, body, opts, cls] of cases) {
+    const res = await handler(post(body, opts));
+    assert.equal(res.status, 200, String(cls));
+    assert.deepEqual(await res.json(), { skipped: 'bot' });
+    assert.equal(ingests(rpcCalls).length, 0);
+    assert.deepEqual(counts(rpcCalls), cls ? [{ p_site_id: SITE, p_class: cls }] : [], `${opts.ua} ${body.url} ${body.kind}`);
+    const rl = rpcCalls.find((c) => c.name === 'check_rate_limit');
+    if (rl) assert.equal(rl.args.p_key, `aggbot:${SITE}`);
+  }
+});
+
+test('Tracking Check runs are acknowledged without a lookup or an ingest', async () => {
+  const { handler, rpcCalls } = setup();
+  const res = await handler(post({ siteId: SITE, kind: 'pageview', url: 'https://shop.test/' }, { ua: `${CHROME} CortIQ-TrackingCheck` }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).skipped, 'tracking_check');
+  assert.equal(rpcCalls.length, 0);
+});
+
 test('auth and validation: bad key 401, wrong siteId 401, foreign host 400, bad kind 400, big body 413', async () => {
   assert.equal((await setup().handler(post({ siteId: SITE, kind: 'pageview', url: 'https://shop.test/' }, { key: null }))).status, 401);
   assert.equal((await setup().handler(post({ siteId: 'other', kind: 'pageview', url: 'https://shop.test/' }))).status, 401);
@@ -161,4 +195,24 @@ test('WordPress account key resolves the site by domain, incl. www (Review Focus
   const foreign = setup({ company: { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', is_active: true }, domainSiteId: SITE });
   const denied = await foreign.handler(post({ siteId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'pageview', url: 'https://shop.test/' }, { key: ACCOUNT_KEY }));
   assert.equal(denied.status, 401);
+});
+
+test('site timezone: salt per site, and every ingest is keyed on the instant the salt was read at', async () => {
+  const at = '2026-12-11T22:59:59.999Z';
+  const { handler, rpcCalls } = setup({ salt: { data: { salt: 'e'.repeat(64), day: '2026-12-11', at }, error: null } });
+  const res = await handler(post({ siteId: SITE, kind: 'pageview', url: 'https://www.shop.test/tack' }));
+  assert.equal(res.status, 200);
+  const saltCalls = rpcCalls.filter((c) => c.name === 'aggregate_site_salt');
+  assert.deepEqual(saltCalls.map((c) => c.args), [{ p_site_id: SITE }]);
+  assert.equal(rpcCalls.some((c) => c.name === 'aggregate_daily_salt'), false);
+  const keyed = rpcCalls.filter((c) => /^ingest_aggregate_(hit|country|goal_country)$/.test(c.name));
+  assert.deepEqual([...new Set(keyed.map((c) => c.name))].sort(), ['ingest_aggregate_country', 'ingest_aggregate_goal_country', 'ingest_aggregate_hit']);
+  for (const c of keyed) assert.equal(c.args.p_now, at, c.name);
+});
+
+test('site timezone: a salt row without its instant is unavailable, never an unkeyed ingest', async () => {
+  const { handler, rpcCalls } = setup({ salt: { data: { salt: 'e'.repeat(64), day: '2026-12-11' }, error: null } });
+  const res = await handler(post({ siteId: SITE, kind: 'pageview', url: 'https://www.shop.test/' }));
+  assert.deepEqual(await res.json(), { skipped: 'unavailable' });
+  assert.equal(ingests(rpcCalls).length, 0);
 });

@@ -19,7 +19,7 @@ export function useNavigationFlow(siteId: string) {
     queryKey: ['navigation-flow', siteId, filters.from, filters.to, fp],
     enabled: !!siteId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('get_navigation_flow', {
+      const { data, error } = await supabase.rpc('get_navigation_flow', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to, ...fp,
       });
       if (error) throw error;

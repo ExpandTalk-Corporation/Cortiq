@@ -28,15 +28,15 @@ interface AISearchTrafficData {
 }
 
 /** `range` is the global dashboard date filter (inclusive YYYY-MM-DD). */
-export const useAISearchTraffic = (siteId: string | null, range: { from: string; to: string }) => {
+export const useAISearchTraffic = (siteId: string | null, range: { from: string; to: string; tz?: string }) => {
   return useQuery({
-    queryKey: ['ai-search-traffic', siteId, range.from, range.to],
+    queryKey: ['ai-search-traffic', siteId, range.from, range.to, range.tz],
     queryFn: async (): Promise<AISearchTrafficData> => {
       if (!siteId) {
         throw new Error('No site ID provided');
       }
 
-      const { start, end } = rangeBounds(range.from, range.to);
+      const { start, end } = rangeBounds(range.from, range.to, range.tz);
 
       // Fetch AI search traffic
       const { data: traffic, error: trafficError } = await supabase

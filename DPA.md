@@ -6,7 +6,7 @@
 
 - **Data Processor:** Expandtalk Corporation AB, org. nr. 559358-8824, registered office Göteborg, VAT no. SE559358882401, Parmmätaregatan 4B, 417 04 Göteborg, Sweden ("CortIQ").
 
-**Version:** 1.8, dated 30 November 2026.
+**Version:** 1.9, dated 17 December 2026.
 
 This Data Processing Agreement ("DPA") governs the processing of personal data by CortIQ on behalf of the Customer, in accordance with Article 28 of the General Data Protection Regulation (EU) 2016/679 ("GDPR"). It forms part of the CortIQ Terms of Service (https://cortiq.se/terms/) and is accepted together with them when the Customer creates an account. Installing the tracking script, plugin, Worker or a server-side adapter with the Customer's keys also confirms acceptance of the version then in force. In case of conflict regarding personal data, this DPA prevails over the Terms of Service.
 
@@ -14,7 +14,7 @@ This Data Processing Agreement ("DPA") governs the processing of personal data b
 
 ## 1. Subject matter and duration
 
-CortIQ processes personal data on behalf of the Customer for the purpose of providing web analytics services, including visitor behaviour tracking, aggregate measurement where the Customer enables it, server-side measurement of AI crawlers and agents, heatmap generation, conversion analysis and, where the Customer connects its CRM, lead-quality and self-reported source matching of consented conversions.
+CortIQ processes personal data on behalf of the Customer for the purpose of providing web analytics services, including visitor behaviour tracking, aggregate measurement where the Customer enables it, server-side measurement of AI crawlers and agents, heatmap generation, conversion analysis and, where the Customer connects its CRM, lead-quality and self-reported source matching of consented conversions, and, where the Customer creates an API key, delivery of results of that processing through CortIQ's API and MCP server (the "Agent API") to the Customer or to a system the Customer chooses.
 
 This DPA enters into force when the Customer accepts the Terms of Service and remains in effect for as long as CortIQ processes personal data on the Customer's behalf.
 
@@ -24,15 +24,16 @@ This DPA enters into force when the Customer accepts the Terms of Service and re
 
 | | |
 |--|--|
-| **Purpose** | (a) Web analytics — measuring visitor behaviour to improve the Customer's website (after visitor consent); (b) aggregate measurement — daily counts of page views, visits, traffic sources and goals, without storage on the visitor's device (only if the Customer enables it); (c) server-side AI-agent and crawler measurement for the Customer; (d) lead-quality and self-reported source matching of consented conversions against the Customer's CRM, and the self-reported source of a conversion from a form field the Customer configures (optional) |
+| **Purpose** | (a) Web analytics — measuring visitor behaviour to improve the Customer's website (after visitor consent); (b) aggregate measurement — daily counts of page views, visits, traffic sources and goals, without storage on the visitor's device (only if the Customer enables it); (c) server-side AI-agent and crawler measurement for the Customer; (d) lead-quality and self-reported source matching of consented conversions against the Customer's CRM, and the self-reported source of a conversion from a form field the Customer configures (optional); (e) delivery of reports and query results on the data in (a)–(d) through dashboards, exports and, where the Customer creates an API key, the Agent API (Section 3.1a) |
 | **Nature** | Collection, storage, aggregation, analysis, matching and deletion of visitor data |
 | **Categories of data — visitor analytics** | Pseudonymised visitor and session identifiers, page URLs, device type, browser family, country and, for visitors in the United States and Canada, state or province, derived from the IP address of the request (or, if that is unavailable, estimated from the browser's time zone); the same country is recorded with consent records; interaction events (clicks, scrolls, form activity), in-browser bot-check signals, hashed email addresses and advertising click IDs (marketing consent only); in Full mode and only if the Customer configures it, the self-reported source category (from a fixed list) on a conversion, mapped in the browser from the option the visitor selects in one select or radio field the Customer names – no other field is read for this purpose and free text is never read for it; the sequence of events within one visit (event name, page path without query string and up to 1 kB of event properties the Customer sends, with values that look like email addresses or identifiers masked), used for funnel reports. The tracking script does not record sessions |
 | **Categories of data — aggregate measurement** | Only if the Customer enables it: IP address and user agent of the request, used only to compute a SHA-256 hash with a random salt that changes every UTC day, and not stored or logged by CortIQ; per hash and day: visit start and last activity, entry path (without query string), referrer domain, UTM source/medium/campaign, device type, goals reached, page-view count, foreground time. Long-term: daily totals per path, source, device and goal, and daily page-view totals per country, where the country is derived from the IP address of the request when it passes through CortIQ's Cloudflare Worker. No cookies, device storage, cross-day identifiers or fingerprinting signals. The script reads the site's stored consent record and Global Privacy Control only to stop on an objection |
 | **Categories of data — server-side agent measurement** | For bot-like requests only: IP address truncated to /24 (IPv4) or /48 (IPv6) on the Customer's server before transfer, user agent, URL path, referrer, timestamp. Ordinary human requests are not transferred to CortIQ |
 | **Categories of data — CRM lead-quality matching** | Only if the Customer connects HubSpot: the contact's email address sent by the Customer's HubSpot account, which CortIQ hashes with SHA-256 immediately on receipt and does not store or log in plain text, and the lead-status value; if the Customer names a "how did you hear about us" contact property, its value, which CortIQ maps in memory to a self-reported source category (from a fixed list) and does not store or log. The hash, lead status and category are kept only where the hash matches a conversion recorded with marketing consent; otherwise the event is discarded. The self-reported source category is not passed to advertising platforms, Google Analytics or AI services |
 | **Categories of data — script delivery** | When a browser loads the tracking script from cortiq.se, CortIQ's web host records a standard access log entry (IP address, user agent, requested file, time) |
+| **Categories of data — Agent API output** | Only for a site the Customer has created an API key for; each key is limited to that one site. MCP server: counts and rates per day, page path, traffic source, device type and AI-bot category. REST API: records for that site – sessions (record id, start and last activity, duration, page count, device type, browser, operating system, screen and window size, referrer host name, UTM values), page views (record id, page path, page title, time on page, scroll depth), AI-agent sessions (bot name and type, request and page counts, conversion and exit page), conversion events (event name and value, lead status and value, upload status) and heatmap clicks (page path, position, window size). In both: page paths with query strings and fragments removed and segments that look like identifiers or email addresses masked; referrers as host names only. No IP addresses, visitor identifiers, hashed email addresses, advertising click IDs, field contents or element text are returned. Results are calculated from the visitor data in this section and may relate to identifiable visitors, in particular record-level results and results for sites with few visits |
 | **Categories of data subjects** | Visitors to the Customer's website(s), including operators of automated clients (crawlers, AI agents); the Customer's CRM contacts, only where they match a consented conversion |
-| **Retention period** | Per-site retention period set in the dashboard (default 365 days, also for sites without GDPR settings). Truncated IPs on AI-bot records are cleared after 30 days; raw Cloudflare log rows are kept at most 90 days. Web-host access logs follow the web host's log retention. Aggregate measurement: salts and per-day visitor records are deleted once the UTC day has ended (hourly job); daily totals follow the site's retention period and are deleted when the site is deleted. Further details in the Privacy Policy, section 9 |
+| **Retention period** | Per-site retention period set in the dashboard (default 365 days, also for sites without GDPR settings). Truncated IPs on AI-bot records are cleared after 30 days; raw Cloudflare log rows are kept at most 90 days. Web-host access logs follow the web host's log retention. Aggregate measurement: salts and per-day visitor records are deleted once the UTC day has ended (hourly job); daily totals follow the site's retention period and are deleted when the site is deleted. Further details in the Privacy Policy, section 9. Agent API audit rows (no IP address, arguments or results) are CortIQ's own security records and are kept for 400 days; see the Privacy Policy |
 
 ---
 
@@ -41,6 +42,8 @@ This DPA enters into force when the Customer accepts the Terms of Service and re
 CortIQ shall:
 
 **3.1** Process personal data only on documented instructions from the Customer — including with regard to transfers of personal data to a third country — unless required to do so by Union or Member State law; in such a case, CortIQ shall inform the Customer of that legal requirement before processing.
+
+**3.1a Agent API.** When the Customer creates an API key in the dashboard and calls the Agent API with it, or lets a system of its choice (for example an AI agent, an automation tool or a script) call it, the Customer instructs CortIQ to make the results described in Section 2 available to whoever presents that key. That instruction covers the recipient and its location, including any transfer to a third country that results from it. The recipient is chosen by the Customer and is not a sub-processor of CortIQ; Section 6.1 does not apply to it. CortIQ does not send Agent API results anywhere on its own initiative and does not choose, contract with or instruct the recipient. The Customer can revoke a key at any time in the dashboard, which ends the instruction for that key.
 
 **3.2** Ensure that persons authorised to process the personal data have committed themselves to confidentiality or are under an appropriate statutory obligation of confidentiality.
 
@@ -80,6 +83,8 @@ The Customer shall:
 
 **4.5** Respond without undue delay when CortIQ informs the Customer under section 3.9 that an instruction appears to infringe data protection law, by confirming, amending or withdrawing the instruction.
 
+**4.6** For the Agent API (Section 3.1a), the Customer shall: (a) keep its API keys confidential and revoke a key without undue delay if it may have been disclosed to anyone not authorised by the Customer; (b) have a lawful basis and an agreement that meets Article 28 GDPR with any provider that processes Agent API results on the Customer's behalf, for example its AI provider; (c) where the system calling the Agent API, or the provider behind it, is located outside the EU/EEA, ensure that the transfer is covered by a transfer tool under Chapter V GDPR, and tell CortIQ on request which tool applies; (d) not instruct an AI system or other recipient to combine Agent API results with other data in order to identify individual visitors.
+
 ---
 
 ## 5. Data subject rights
@@ -93,6 +98,8 @@ Because CortIQ stores visitor data under hashed identifiers (not names or email 
 - Data portability requests (Art. 20)
 
 Requests should be submitted to: [info@expandtalk.se](mailto:info@expandtalk.se)
+
+Agent API results that the Customer or a recipient it chose has already received are outside CortIQ's systems. Erasure or restriction carried out in CortIQ does not reach such copies; the Customer handles them.
 
 ---
 
@@ -123,8 +130,11 @@ The following providers are not sub-processors of CortIQ. The Customer connects 
 | Google Analytics 4 and Google Search Console | CortIQ reads reports from the Customer's property, and can send conversion events to the Customer's GA4 property. The Customer grants CortIQ's service account read access to its own property; Google processes the data under the Customer's own Google terms | The Customer's property, to which the Customer grants access |
 | Google Ads | Upload of conversion adjustments (hashed email, click ID, conversion value) for conversions recorded with marketing consent | The Customer's Google Ads account and credentials |
 | HubSpot | The Customer's HubSpot account sends lead-status changes to CortIQ (Section 2) | The Customer's HubSpot account and webhook secret |
+| Bing Webmaster Tools | CortIQ reads search, indexing and crawl reports for the Customer's site. No visitor data is sent to Microsoft | The Customer's own Bing Webmaster API key |
+| Alert channels (Telegram, webhooks) | Security alerts the Customer sets up are sent to the Telegram chat or webhook URL the Customer names. An alert can include the truncated IP address, country, user-agent category and referrer of a suspicious request. The Customer chooses the destination and is responsible for any transfer outside the EU/EEA | The Customer's own Telegram bot or webhook endpoint |
 | Anthropic (Claude API), with the Customer's own key | AI assistant and GEO analysis send relevant analytics results to Anthropic. (AI insights with CortIQ's key are listed in Section 6.1.) | The Customer's own Anthropic API key |
 | Hosting of server-side adapters (for example Vercel, Netlify, Cloudflare Workers, the Customer's own Node server or WordPress host) | The adapter runs on the Customer's server and sends only bot-like requests to CortIQ | The Customer's own hosting account |
+| Agent API (API and MCP server), called by the Customer's own system or agent | The Customer creates an API key limited to one site and its system or AI agent calls CortIQ with it. CortIQ returns the results described in Section 2 to the caller (Section 3.1a). Where the caller passes results to an AI provider, that provider acts under the Customer's own agreement with it | The Customer's API key and the system or provider the Customer chooses |
 | Cloudflare, under the Customer's own account (Worker, edge logs) | The CortIQ Cloudflare Worker and any edge logs run in the Customer's Cloudflare account; Cloudflare acts as the Customer's provider. CortIQ receives only the bot-like requests the Worker sends | The Customer's own Cloudflare account |
 
 CortIQ will notify the Customer at least 30 days in advance of any intended change to the sub-processor list. The Customer may object to a new sub-processor within 14 days of notification; if no resolution is reached, either party may terminate the service agreement.
@@ -141,6 +151,7 @@ Analytics data is stored in the EU. The basis for any transfer outside the EEA, 
 - **Anthropic, PBC** — aggregated statistics are processed in the USA. Transfers rely on the Standard Contractual Clauses, Module 3, in Anthropic's Data Processing Addendum (Art. 46.2(c) GDPR). No visitor identifiers are sent.
 - **Cloudflare** — requests pass through Cloudflare's edge network, which may process them outside the EEA. For the geo edge, Cloudflare processes the IP address, user agent and request content in transit and returns the country (and US state or Canadian province); nothing is stored in the Worker. With the optional Cloudflare integration, Cloudflare processes visitor IP addresses at its edge to derive country and aggregate traffic statistics. Transfers rely on the Standard Contractual Clauses, Module 3, in Cloudflare's Data Processing Addendum (Art. 46.2(c) GDPR). Cloudflare also participates in the EU-US Data Privacy Framework (Art. 45 GDPR).
 - **Customer-connected services (Section 6.2)** — CortIQ transfers data to these providers on the Customer's documented instruction. The transfer basis is governed by the Customer's own agreement with each provider.
+- **Agent API** — CortIQ returns results to whatever system presents the Customer's key, on the Customer's instruction (Section 3.1a). If that system or the provider behind it is outside the EU/EEA, the Customer is responsible for the transfer tool under Section 4.6(c). CortIQ does not record where the calling system is located.
 
 On request, CortIQ provides the Customer with a copy of the transfer clauses that apply to a sub-processor.
 
@@ -156,6 +167,8 @@ In the event of a personal data breach, CortIQ shall notify the Customer without
 - Measures taken or proposed to address the breach
 
 The Customer is responsible for notifying the relevant supervisory authority (e.g. IMY in Sweden, or the authority in the Customer's Member State) within 72 hours of being notified, where applicable.
+
+If CortIQ detects use of an API key that the Customer has not authorised, or other signs that a key has been compromised, CortIQ informs the Customer without undue delay and may suspend the key. The Customer remains responsible for disclosure of a key it controls.
 
 ---
 
@@ -190,9 +203,13 @@ For all GDPR and data protection enquiries: [info@expandtalk.se](mailto:info@exp
 
 ---
 
-*Version: 1.8, dated 30 November 2026 (replaces version 1.7 of 20 November 2026). Changes to this DPA follow the change procedure in section 12 of the Terms of Service.*
+*Version: 1.9, dated 17 December 2026 (replaces version 1.8 of 14 December 2026). Changes to this DPA follow the change procedure in section 12 of the Terms of Service.*
 
-*Changes in 1.8: the sequence of events within one visit (event name, page path, limited event properties) added to the data categories for visitor analytics, used for funnel reports. Same purpose (a), same analytics consent, same retention as the events it is built from; visits a site keeps in memory only are not included. This is not a material change under section 12 of the Terms of Service: it is a new report on events CortIQ already processes under purpose (a), and no new category of personal data is collected.*
+*Changes in 1.9: the sequence of events within one visit (event name, page path, limited event properties) added to the data categories for visitor analytics, used for funnel reports. Same purpose (a), same analytics consent, same retention as the events it is built from; visits a site keeps in memory only are not included. This is not a material change under section 12 of the Terms of Service: it is a new report on events CortIQ already processes under purpose (a), and no new category of personal data is collected.*
+
+*Changes in 1.8: delivery through the Agent API (API and MCP server) added to Section 1 and as purpose (e), with a data category for Agent API output and the retention of Agent API audit rows; new 3.1a (an API key is the Customer's documented instruction, including any resulting transfer; the recipient the Customer chooses is not a sub-processor of CortIQ); new 4.6 (key confidentiality, the Customer's own agreement with its AI provider, transfer tool when the caller is outside the EU/EEA, no re-identification); copies already delivered (Section 5); Agent API row in 6.2 and Section 7; compromised keys (Section 8). This is not a material change under section 12 of the Terms of Service: the Agent API only returns data for a site after the Customer creates an API key for it, which is the Customer's own documented instruction; nothing changes for customers who do not create a key.*
+
+*Clarified 4 December 2026 (editorial, version unchanged): Bing Webmaster Tools and alert channels (Telegram, webhooks) added to the list in Section 6.2. Both already existed, run only when the Customer connects them, and change no processing.*
 
 *Changes in 1.7: self-reported source category (from a fixed list) on a conversion added to the data categories for visitor analytics (form field the Customer configures, Full mode, analytics consent) and CRM matching (HubSpot property, marketing consent); purpose (d) becomes lead-quality and self-reported source matching; the category is not passed to advertising platforms, Google Analytics or AI services. This is not a material change under section 12 of the Terms of Service: the processing is off by default and only starts when the Customer switches it on for a site, which is the Customer's own documented instruction; nothing changes for customers who do not switch it on.*
 

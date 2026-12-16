@@ -10,6 +10,8 @@ const EVIDENCE = {
   goal_health: { sessions_30d: 10, primary_goals: 2, goals: [{ id: 'g1', name: 'signup', hits_30d: 0, issue: 'silent' }, { id: 'g2', name: 'engaged', hits_30d: 4, issue: 'fires_too_often' }] },
   consent_rate: { choices_7d: 30, choices_prior_28d: 40, rate_7d: 63.3, rate_prior_28d: 80 },
   conversions: { open: [{ kind: 'goal_silent' }] },
+  aggregate_engagement: { visits_7d: 280, engagement_ms_7d: 0, min_visits: 50, measured_since: null, last_measured: null,
+    snippet_version: null, reason: 'never_measured', confidence: 'suspected' },
 };
 
 test('every check key has a label, a fix tab and a sentence for every status', () => {
@@ -19,7 +21,7 @@ test('every check key has a label, a fix tab and a sentence for every status', (
       assert.ok(s.length > 10 && !s.includes('undefined') && !s.includes('NaN'), `${key}/${status}: ${s}`);
     }
   }
-  assert.deepEqual(Object.keys(CHECKS), ['uptime', 'pipelines', 'goals_configured', 'goal_health', 'consent_rate', 'conversions']);
+  assert.deepEqual(Object.keys(CHECKS), ['uptime', 'pipelines', 'goals_configured', 'goal_health', 'consent_rate', 'conversions', 'aggregate_engagement']);
   assert.equal(Object.keys(SIGNALS).length, 10);
   assert.equal(Object.keys(CONVERSION_ALERT_KINDS).length, 3);
 });
@@ -42,4 +44,19 @@ test('tracker version: latest, older, missed security fix, unknown', () => {
   assert.deepEqual(trackerVersionStatus('5.5.15', MANIFEST), { status: 'warning', message: 'Tracker 5.5.15 on the home page; the latest is 5.5.16.' });
   assert.deepEqual(trackerVersionStatus('5.5.13', MANIFEST), { status: 'broken', message: 'Tracker 5.5.13 on the home page misses the security fix in 5.5.14; the latest is 5.5.16. Update the plugin or the pinned snippet.' });
   assert.equal(trackerVersionStatus('5.5.9', MANIFEST).status, 'broken', 'older than any manifest entry still sees the fix');
+});
+
+test('aggregate engagement: suspected vs confirmed, stopped, too little traffic, measured since', () => {
+  const e = EVIDENCE.aggregate_engagement;
+  const say = (status, ev) => checkSentence({ key: 'aggregate_engagement', status, evidence: { ...e, ...ev } });
+  assert.equal(say('warning', {}),
+    'Suspected measurement gap: no engagement time across 280 visits in the last 7 days. Engagement time needs the aggregate beacon from 5.5.9; the version on the site could not be read. Average engagement time shows "Not measured" until it arrives.');
+  assert.equal(say('warning', { confidence: 'confirmed', snippet_version: '5.5.8' }),
+    'No engagement time: the home page loads tracker 5.5.8, and engagement time needs 5.5.9 or later. Update the snippet or the plugin.');
+  assert.equal(say('warning', { reason: 'stopped', measured_since: '2026-11-17', last_measured: '2026-11-27' }),
+    'Suspected measurement gap: engagement time arrived until 2026-11-27, but none across 280 visits in the last 7 days. Check that the site still loads the same beacon.');
+  assert.equal(say('unknown', { visits_7d: 12, reason: null, confidence: null }),
+    'Too few aggregate visits to judge engagement time (12 in the last 7 days; 50 needed).');
+  assert.equal(say('ok', { engagement_ms_7d: 9000, measured_since: '2026-12-08', reason: null, confidence: null }),
+    'Engagement time arrives. Measured since 2026-12-08; earlier periods have no engagement time and are not comparable.');
 });

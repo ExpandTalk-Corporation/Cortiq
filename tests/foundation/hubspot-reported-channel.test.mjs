@@ -7,9 +7,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadEdge } from './edge-harness.mjs';
+import { sealSecret } from '../../supabase/functions/_shared/sealed-secret.ts';
 
 const site = '11111111-1111-4111-8111-111111111111';
 const secret = 'hubspot-secret';
+const sealKey = Buffer.alloc(32, 7).toString('base64');
+const sealedSecret = await sealSecret(secret, 'hubspot-webhook-secret', sealKey);
+const env = { env: { SECRETS_SEAL_KEY: sealKey } };
 const email = 'Lead@Example.com ';
 const hashed = createHash('sha256').update(email.toLowerCase().trim()).digest('hex');
 const source = readFileSync(new URL('../../supabase/functions/hubspot-lead-webhook/index.ts', import.meta.url), 'utf8');
@@ -29,7 +33,9 @@ function database(siteRow, rpcResult = 1) {
         limit() { return q; }, single() { return q; }, maybeSingle() { return q; },
         then(yes, no) {
           calls.push(op);
-          const data = table === 'sites' ? siteRow : op.type === 'select' ? [] : null;
+          const data = table === 'sites' ? siteRow
+            : table === 'site_secrets' ? { hubspot_webhook_secret_sealed: sealedSecret }
+            : op.type === 'select' ? [] : null;
           return Promise.resolve({ data, error: null }).then(yes, no);
         },
       };
@@ -40,7 +46,7 @@ function database(siteRow, rpcResult = 1) {
 }
 
 const configured = {
-  id: site, hubspot_webhook_secret: secret, hubspot_quality_property: 'lead_quality',
+  id: site, hubspot_quality_property: 'lead_quality',
   reported_channel_hubspot_property: 'how_did_you_hear',
   reported_channel_hubspot_map: { ChatGPT: 'ai_assistant', 'The Podcast': 'podcast' },
   reported_channel_policy_version: '2',
@@ -58,7 +64,7 @@ const answer = (value) => ({ propertyName: 'how_did_you_hear', propertyValue: va
 
 test('a mapped answer sends only the category and the hash', async () => {
   const { client, calls } = database(configured);
-  const res = await loadEdge('hubspot-lead-webhook', client)(signedRequest([answer('  chatgpt ')]));
+  const res = await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([answer('  chatgpt ')]));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).reported_count, 1);
   const rpc = calls.filter((c) => c.type === 'rpc');
@@ -73,7 +79,7 @@ test('a mapped answer sends only the category and the hash', async () => {
 
 test('an unknown answer becomes other; the raw value is not sent', async () => {
   const { client, calls } = database(configured);
-  await loadEdge('hubspot-lead-webhook', client)(signedRequest([answer('My therapist recommended you')]));
+  await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([answer('My therapist recommended you')]));
   const rpc = calls.find((c) => c.type === 'rpc');
   assert.equal(rpc.args.p_category, 'other');
   assert.equal(JSON.stringify(calls).includes('therapist'), false);
@@ -81,7 +87,7 @@ test('an unknown answer becomes other; the raw value is not sent', async () => {
 
 test('unmatched contact: 200, nothing written, no retry', async () => {
   const { client } = database(configured, 0);
-  const res = await loadEdge('hubspot-lead-webhook', client)(signedRequest([answer('ChatGPT')]));
+  const res = await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([answer('ChatGPT')]));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).reported_count, 0);
 });
@@ -92,7 +98,7 @@ test('off without a policy version or property', async () => {
     { ...configured, reported_channel_hubspot_property: null },
   ]) {
     const { client, calls } = database(row);
-    await loadEdge('hubspot-lead-webhook', client)(signedRequest([answer('ChatGPT')]));
+    await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([answer('ChatGPT')]));
     assert.equal(calls.some((c) => c.type === 'rpc'), false);
   }
 });

@@ -145,7 +145,7 @@ ${beacon}
   data-company="${escapeAttr(company!.trim())}"
   data-policy-url="${escapeAttr(policyUrl!.trim())}"
   data-categories="${categories}"
-  data-policy-version="${escapeAttr(policyVersion?.trim() || '1')}"${lang ? `\n  data-lang="${lang}"` : ''}${googleConsentMode ? '\n  data-consent-mode="google"' : ''}${bannerSri ? `
+  data-policy-version="${escapeAttr(policyVersion?.trim() || '1')}"${aggregate ? '\n  data-aggregate="true"' : ''}${lang ? `\n  data-lang="${lang}"` : ''}${googleConsentMode ? '\n  data-consent-mode="google"' : ''}${bannerSri ? `
   integrity="${bannerSri}" crossorigin="anonymous"` : ''}
   defer></script>
 `

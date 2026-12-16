@@ -1,6 +1,6 @@
 // Per-market status for public pages, derived from the rule engine (never hand-written).
 // Pure; no '@/' imports (tested directly). CortIQ's technical defaults, not legal advice.
-import { MARKETS, PACK, PURPOSES } from './jurisdiction.ts';
+import { COLLECTOR_PURPOSES, MARKETS, PACK } from './jurisdiction.ts';
 import type { Market, Purpose, RuleStatus } from './jurisdiction.ts';
 import { effectiveByMarket } from './effectiveByMarket.ts';
 
@@ -13,6 +13,7 @@ export const MARKET_LABEL: Record<Market, string> = {
 export const PURPOSE_LABEL: Record<Purpose, string> = {
   statistics: 'Statistics', conversion: 'Conversions', attribution: 'Attribution',
   ad_platform_sharing: 'Sharing with ad platforms', agent_measurement: 'Server-side AI-agent measurement',
+  ad_measurement: 'Ad measurement', ad_personalization: 'Ad personalization',
 };
 
 export const RULE_STATUS_LABEL: Record<RuleStatus, string> = {
@@ -39,7 +40,7 @@ const purposeList = (ps: readonly Purpose[]) => list(ps.map((p, i) => (i === 0 ?
 export function marketStatus(market: Market): MarketStatus {
   // The engine on its own: a customer who operates only in this market, no tighten, no consent yet.
   const rows = effectiveByMarket({ customer: { establishment: null, markets: [market], appliesLaws: {} }, tighten: {} });
-  const approved = PURPOSES.filter((p) => rows.some((r) => r.purpose === p && r.status === 'production'));
+  const approved = COLLECTOR_PURPOSES.filter((p) => rows.some((r) => r.purpose === p && r.status === 'production'));
   const baselineOnly = approved.length === 0 && rows.every((r) => r.outcome === 'needs_opt_in');
   const rulesOnFile = PACK.rules
     .filter((r) => r.markets.includes(market))
@@ -49,10 +50,10 @@ export function marketStatus(market: Market): MarketStatus {
   let status: string;
   let statusShort: string;
   if (approved.length) {
-    status = approved.length === PURPOSES.length
+    status = approved.length === COLLECTOR_PURPOSES.length
       ? 'Approved internally for every purpose'
       : `Approved internally for ${purposeList(approved).toLowerCase()}; baseline opt-in for the rest`;
-    statusShort = approved.length === PURPOSES.length ? 'Approved' : 'Partly approved';
+    statusShort = approved.length === COLLECTOR_PURPOSES.length ? 'Approved' : 'Partly approved';
   } else if (!baselineOnly) {
     status = 'Stricter than opt-in (no approved rule yet)';
     statusShort = 'Stricter than opt-in';

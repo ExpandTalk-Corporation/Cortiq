@@ -290,7 +290,7 @@ export const GLOSSARY: ContentPageData = {
             {
               id: 'aggregate-visitor',
               term: 'Visitor (aggregate)',
-              definition: 'A distinct visitor within one UTC day, recognised by a hash of the IP address and browser with a salt that is deleted when the day ends. Someone who returns the next day counts again.',
+              definition: 'A distinct visitor within one day in the site\'s report time zone, recognised by a hash of the IP address and browser with a salt that is deleted when the day ends. Someone who returns the next day counts again.',
               ga4: 'Closest to daily active users, without a persistent identifier.',
             },
             {
@@ -329,7 +329,7 @@ export const GLOSSARY: ContentPageData = {
             {
               id: 'lead-quality',
               term: 'Lead quality',
-              definition: 'The quality a CRM assigns to a lead after a form conversion. From HubSpot, CortIQ stores **Priority**, **Qualified** or **Challenge**, valued at 300, 100 and 0 when sent to Google Ads as conversion adjustments.',
+              definition: 'The quality a CRM assigns to a lead after a form conversion. From HubSpot, CortIQ stores **Priority**, **Qualified** or **Challenge**, valued at 300, 100 and 0 when sent to Google Ads as a click conversion, matched on gclid.',
             },
             {
               id: 'attribution-gap',

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Server, Bot, Search, Globe, Eye, HelpCircle, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Server, Bot, Search, Globe, Eye, HelpCircle, AlertCircle, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 
@@ -17,7 +17,7 @@ interface TrafficSummary {
   top_countries: { country: string; count: number }[];
 }
 
-const TYPE_META: Record<string, { label: string; color: string; icon: React.ComponentType<{ className?: string }> }> = {
+const TYPE_META: Record<string, { label: string; color: string; icon: LucideIcon }> = {
   human:          { label: 'Human',         color: '#22c55e', icon: Eye },
   search_crawler: { label: 'Search bots',   color: '#3b82f6', icon: Search },
   ai_bot:         { label: 'AI bots',       color: '#a855f7', icon: Bot },
@@ -45,7 +45,8 @@ export function CloudflareTrafficWidget({ siteId, days = 7 }: Props) {
       .rpc('get_cloudflare_traffic_summary', { p_site_id: siteId, p_days: days })
       .then(({ data, error }) => {
         if (error) { setNotSetup(true); setLoading(false); return; }
-        const s = data as TrafficSummary;
+        // jsonb RPC: the shape is defined by get_cloudflare_traffic_summary.
+        const s = data as unknown as TrafficSummary | null;
         if (!s || s.total === 0) { setNotSetup(true); }
         else { setSummary(s); }
         setLoading(false);

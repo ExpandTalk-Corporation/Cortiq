@@ -18,7 +18,7 @@ export function useOverviewMetrics(siteId: string) {
     queryKey: ['overview-metrics', siteId, filters.from, filters.to, fp],
     enabled: !!siteId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('get_overview_metrics', {
+      const { data, error } = await supabase.rpc('get_overview_metrics', {
         p_site_id: siteId, p_from: filters.from, p_to: filters.to,
         ...fp,
       });

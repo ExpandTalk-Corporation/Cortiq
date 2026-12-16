@@ -128,16 +128,15 @@ const TABS = {
   ai:                ['src/components/dashboard/tabs/AITab.tsx'],
   'ai-visibility':   ['src/components/dashboard/GSCAIPerformanceSection.tsx'],
   'zero-click-risk': ['src/components/dashboard/ZeroClickRiskIndex.tsx', 'src/components/dashboard/HighImpressionLowCTR.tsx'],
-  'kpi-catalog':     ['src/components/dashboard/tabs/KPICatalogTab.tsx'],
   segments:          ['src/components/dashboard/tabs/SegmentsTab.tsx'],
   // Ecommerce delegates the global filter to its hook (useEcommerceSummary), not the tab itself.
   ecommerce:         ['src/hooks/useEcommerceSummary.ts'],
   'social-media':    ['src/components/dashboard/tabs/SocialMediaTab.tsx'],
-  kpi:               ['src/components/dashboard/tabs/KPITab.tsx'],
+  kpi:               ['src/components/dashboard/tabs/KPITab.tsx', 'src/components/dashboard/kpi/AIKpiSection.tsx'],
   'paid-ads':        ['src/components/dashboard/tabs/PaidAdsTab.tsx'],
 };
 
-test('all ten tabs are DATE_AWARE and read the global filter', () => {
+test('all nine tabs are DATE_AWARE and read the global filter', () => {
   const tabs = src('src/components/dashboard/DashboardTabs.tsx');
   const set = tabs.match(/const DATE_AWARE = new Set\(\[([\s\S]*?)\]\);/)[1];
   for (const [value, files] of Object.entries(TABS)) {
@@ -180,7 +179,7 @@ test('hooks put the range in the query key and query, not a hardcoded window', (
   }
   assert.match(src('src/hooks/useAIBotTracking.tsx'), /queryKey: \['ai-bot-tracking', siteId, range\.from, range\.to, path\]/);
   assert.match(src('src/hooks/useEcommerceSummary.ts'),
-    /queryKey: \['ecommerce-summary', siteId, filters\.from, filters\.to\]/);
+    /queryKey: \['ecommerce-summary', siteId, filters\.from, filters\.to, timeZone\]/);
   assert.match(src('src/hooks/useKPIDashboard.tsx'), /sameRangeLastYear\(range\.from, range\.to\)/);
   assert.match(src('src/hooks/useSocialMedia.tsx'), /sameRangeLastYear\(range\.from, range\.to\)/);
 });
@@ -191,7 +190,8 @@ test('edge functions accept a date range and keep their legacy inputs', () => {
   assert.match(monthly, /comparisonTotals/);
   const kpi = src('supabase/functions/ga4-kpi-dashboard/index.ts');
   assert.match(kpi, /mergeDateRangeRows\(response\)/);
-  assert.match(kpi, /validRange\(body\.comparisonStartDate, body\.comparisonEndDate\) \?\? sameRangeLastYear\(range\)/);
+  assert.match(kpi, /explicitComparison = validRange\(body\.comparisonStartDate, body\.comparisonEndDate\)/);
+  assert.match(kpi, /explicitComparison \?\? sameRangeLastYear\(range\)/);
   const behaviour = src('supabase/functions/ai-bot-behavior-analysis/index.ts');
   assert.match(behaviour, /validRange\(body\.startDate, body\.endDate\)/);
   assert.match(behaviour, /body\.days \?\? 7/);

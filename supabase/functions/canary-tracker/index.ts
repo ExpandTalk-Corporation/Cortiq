@@ -13,6 +13,7 @@
  * GDPR:
  *   • Raw IP is never stored — anonymized (IPv4 last octet zeroed, IPv6 /48 prefix).
  *   • Raw User-Agent is never stored — only coarse category.
+ *   • The canary token is stored as its SHA-256 only (canary_hits.token_hash).
  *   • Legal basis: legitimate interest (fraud/bot detection).
  */
 
@@ -22,6 +23,7 @@ import { deriveUACategory } from '../_shared/bot-detection.ts';
 import { dispatchNotifications } from '../_shared/notify.ts';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
 import { jurisdictionGate, runShadow, signalsFrom, visitorFrom } from '../_shared/jurisdiction-edge.ts';
+import { tokenHash } from '../_shared/token-hash.ts';
 
 // 1×1 transparent GIF — served for pixel requests.
 const TRANSPARENT_GIF = new Uint8Array([
@@ -122,10 +124,11 @@ async function logAndAlert(
   country: string | null,
   referrer: string | null,
 ): Promise<void> {
-  // 1. Log to canary_hits
+  // 1. Log to canary_hits (hash only: equal tokens still correlate)
+  const hash = await tokenHash(token);
   const { error: insertError } = await supabase.from('canary_hits').insert({
     site_id:     siteId,
-    token,
+    token_hash:  hash,
     canary_type: canaryType,
     ip_anon:     ipAnon,
     ua_category: uaCategory,
@@ -153,8 +156,8 @@ async function logAndAlert(
   const incidentData = {
     type:         'canary_hit',
     canary_type:  canaryType,
-    // Only first 8 chars of token — enough for correlation, not enough to guess others
-    token_prefix: token.substring(0, 8),
+    // Prefix of the token's hash: enough for correlation, never the token itself
+    token_hash_prefix: hash.substring(0, 12),
     ip_anon:      ipAnon,
     ua_category:  uaCategory,
     country,

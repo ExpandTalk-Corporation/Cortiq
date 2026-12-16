@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts';
+import { accessDeniedResponse, requireSiteAccessForRequest } from '../_shared/site-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,13 +34,18 @@ Deno.serve(async (req) => {
 
   try {
     const { siteId, analysisType = 'all' } = await req.json();
-    
+
     if (!siteId) {
       return new Response(
         JSON.stringify({ error: 'Site ID is required' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+
+    // The caller must have access to the site (RLS through their own session) before the
+    // service-role reads and incident writes.
+    const access = await requireSiteAccessForRequest(req, siteId);
+    if (!access.ok) return accessDeniedResponse(access, corsHeaders);
 
     console.log(`Starting behavioral analysis for site: ${siteId}, type: ${analysisType}`);
 

@@ -27,6 +27,9 @@
  *   data-policy-url="/privacy"   Privacy policy link
  *   data-tracking-mode="cookieless" | "standard" — picks the statistics text (default: read
  *                                from window.cortiqConfig.cookieless)
+ *   data-aggregate="true"        Aggregate measurement is on: the banner says visits are counted
+ *                                in daily totals until statistics is turned off (default: read
+ *                                from window.cortiqConfig.aggregate)
  *   data-lang="sv"               sv | en | de | fr | pt — recommended (default: <html lang>,
  *                                then browser)
  *   data-position="bottom"       | "top"   (default: bottom)
@@ -115,6 +118,7 @@
       dialog     : 'Samtycke till cookies',
       storage    : ' Sparas på din enhet bara under besöket. Hur länge webbplatsen sparar uppgifterna står i integritetspolicyn.',
       gpc        : 'Din webbläsare skickar Global Privacy Control (GPC). Därför är marknadsföring avstängd här.',
+      aggregate  : 'Även utan samtycke räknas ditt besök in i dagliga totaler, till exempel sidvisningar, varifrån besöket kom och tid på sidan. Unika besökare räknas med en kod som tas fram ur din IP-adress och webbläsare och raderas dagligen. Räkningen sparar inget på din enhet. Du har rätt att invända mot det: väljer du bort ”Statistik” stoppas även den räkningen.',
       cats: {
         necessary    : ['Nödvändiga',     'Sparar dina val i den här rutan i 12 månader på din enhet. Valet loggas också hos CortIQ som bevis på samtycket. Alltid på.'],
         analytics    : ['Statistik',      'Mäter hur webbplatsen används: vilka sidor du besöker, klick och var på sidan du klickar, scrollning, hur formulär används (inte vad du skriver) och varifrån besöket kom. Om ett formulär frågar hur du hittade webbplatsen kan det svarsalternativ du väljer sparas som en kategori. För att känna igen återkommande besök används uppgifter om din webbläsare och enhet, till exempel webbläsartyp, skärmstorlek, språk och tidszon. Uppgifterna innehåller inte ditt namn men är personuppgifter. CortIQ behandlar dem på uppdrag av webbplatsen.'],
@@ -138,6 +142,7 @@
       dialog     : 'Cookie consent',
       storage    : ' Kept on your device only during the visit. How long the site keeps the data is stated in the privacy policy.',
       gpc        : 'Your browser sends Global Privacy Control (GPC), so marketing is turned off here.',
+      aggregate  : 'Even without consent, your visit is counted in daily totals, such as page views, where the visit came from and time on the page. Unique visitors are counted using a code derived from your IP address and browser, deleted daily. This counting stores nothing on your device. You have the right to object to this: if you turn off “Statistics”, this counting stops too.',
       cats: {
         necessary    : ['Necessary',   'Stores your choices in this box on your device for 12 months. The choice is also logged by CortIQ as proof of consent. Always on.'],
         analytics    : ['Statistics',  'Measures how the site is used: pages you visit, clicks and where on the page you click, scrolling, how forms are used (not what you type) and where the visit came from. If a form asks how you heard about the site, the option you select may be stored as a category. To recognise returning visits, information about your browser and device is used, such as browser type, screen size, language and time zone. The data does not include your name but is personal data. CortIQ processes it on behalf of the site.'],
@@ -161,6 +166,7 @@
       dialog     : 'Einwilligung zu Cookies',
       storage    : ' Wird auf Ihrem Gerät nur während des Besuchs gespeichert. Wie lange die Website die Daten speichert, steht in der Datenschutzerklärung.',
       gpc        : 'Ihr Browser sendet Global Privacy Control (GPC). Marketing ist deshalb hier deaktiviert.',
+      aggregate  : 'Auch ohne Einwilligung wird Ihr Besuch in Tagessummen gezählt, etwa Seitenaufrufe, woher der Besuch kam und die Verweildauer auf der Seite. Eindeutige Besucher werden mit einem Code gezählt, der aus Ihrer IP-Adresse und Ihrem Browser abgeleitet und täglich gelöscht wird. Diese Zählung speichert nichts auf Ihrem Gerät. Sie haben das Recht, dem zu widersprechen: Wenn Sie „Statistik“ abwählen, endet auch diese Zählung.',
       cats: {
         necessary    : ['Notwendig',   'Speichert Ihre Auswahl in diesem Fenster für 12 Monate auf Ihrem Gerät. Die Auswahl wird außerdem bei CortIQ als Nachweis der Einwilligung protokolliert. Immer aktiv.'],
         analytics    : ['Statistik',   'Misst, wie die Website genutzt wird: welche Seiten Sie besuchen, Klicks und wohin Sie auf der Seite klicken, Scrollen, wie Formulare genutzt werden (nicht, was Sie eingeben) und woher der Besuch kam. Wenn ein Formular fragt, wie Sie auf die Website aufmerksam geworden sind, kann die von Ihnen gewählte Antwortoption als Kategorie gespeichert werden. Um wiederkehrende Besuche zu erkennen, werden Angaben zu Ihrem Browser und Gerät verwendet, z. B. Browsertyp, Bildschirmgröße, Sprache und Zeitzone. Die Daten enthalten nicht Ihren Namen, sind aber personenbezogene Daten. CortIQ verarbeitet sie im Auftrag der Website.'],
@@ -184,6 +190,7 @@
       dialog     : 'Consentement aux cookies',
       storage    : ' Conservé sur votre appareil uniquement pendant la visite. La durée de conservation des données par le site est indiquée dans la politique de confidentialité.',
       gpc        : 'Votre navigateur envoie le signal Global Privacy Control (GPC) : le marketing est donc désactivé ici.',
+      aggregate  : 'Même sans consentement, votre visite est comptée dans des totaux journaliers, par exemple les pages vues, la provenance de la visite et le temps passé sur la page. Les visiteurs uniques sont comptés à l’aide d’un code dérivé de votre adresse IP et de votre navigateur, supprimé chaque jour. Ce comptage n’enregistre rien sur votre appareil. Vous avez le droit de vous y opposer : si vous désactivez « Statistiques », ce comptage s’arrête aussi.',
       cats: {
         necessary    : ['Nécessaires',  'Enregistre vos choix dans cette fenêtre sur votre appareil pendant 12 mois. Le choix est également journalisé par CortIQ comme preuve du consentement. Toujours actifs.'],
         analytics    : ['Statistiques', 'Mesure l’utilisation du site : pages consultées, clics et endroit où vous cliquez, défilement, utilisation des formulaires (pas ce que vous saisissez) et provenance de la visite. Si un formulaire vous demande comment vous avez connu le site, l’option que vous choisissez peut être enregistrée sous forme de catégorie. Pour reconnaître les visites répétées, des informations sur votre navigateur et votre appareil sont utilisées, comme le type de navigateur, la taille de l’écran, la langue et le fuseau horaire. Les données ne contiennent pas votre nom mais sont des données personnelles. CortIQ les traite pour le compte du site.'],
@@ -207,6 +214,7 @@
       dialog     : 'Consentimento de cookies',
       storage    : ' Guardado no seu dispositivo apenas durante a visita. O tempo durante o qual o site guarda os dados consta da política de privacidade.',
       gpc        : 'O seu navegador envia o sinal Global Privacy Control (GPC), por isso o marketing está desativado aqui.',
+      aggregate  : 'Mesmo sem consentimento, a sua visita é contabilizada em totais diários, como páginas vistas, a origem da visita e o tempo na página. Os visitantes únicos são contados com um código derivado do seu endereço IP e do seu navegador, apagado diariamente. Esta contagem não guarda nada no seu dispositivo. Tem o direito de se opor a esta contagem: se desativar “Estatísticas”, também ela é interrompida.',
       cats: {
         necessary    : ['Necessários',  'Guarda as suas escolhas nesta janela no seu dispositivo durante 12 meses. A escolha é também registada pela CortIQ como prova do consentimento. Sempre ativos.'],
         analytics    : ['Estatísticas', 'Mede como o site é usado: páginas que visita, cliques e onde clica na página, deslocamento, como os formulários são usados (não o que escreve) e a origem da visita. Se um formulário perguntar como conheceu o site, a opção que escolher pode ser guardada como uma categoria. Para reconhecer visitas repetidas, são usadas informações sobre o seu navegador e dispositivo, como tipo de navegador, tamanho do ecrã, idioma e fuso horário. Os dados não incluem o seu nome, mas são dados pessoais. A CortIQ trata-os em nome do site.'],
@@ -230,6 +238,7 @@
       dialog     : 'Toestemming voor cookies',
       storage    : ' Alleen tijdens het bezoek op je apparaat bewaard. Hoe lang de website de gegevens bewaart, staat in de privacyverklaring.',
       gpc        : 'Je browser verstuurt Global Privacy Control (GPC). Daarom is marketing hier uitgeschakeld.',
+      aggregate  : 'Ook zonder toestemming wordt je bezoek meegeteld in dagtotalen, zoals paginaweergaven, waar het bezoek vandaan kwam en de tijd op de pagina. Unieke bezoekers worden geteld met een code die wordt afgeleid van je IP-adres en browser en dagelijks wordt verwijderd. Deze telling slaat niets op je apparaat op. Je hebt het recht hiertegen bezwaar te maken: zet je ‘Statistieken’ uit, dan stopt ook deze telling.',
       cats: {
         necessary    : ['Noodzakelijk',  'Bewaart je keuzes in dit venster 12 maanden op je apparaat. De keuze wordt ook door CortIQ vastgelegd als bewijs van toestemming. Altijd aan.'],
         analytics    : ['Statistieken',  'Meet hoe de website wordt gebruikt: welke pagina’s je bezoekt, klikken en waar op de pagina je klikt, scrollen, hoe formulieren worden gebruikt (niet wat je invult) en waar het bezoek vandaan kwam. Als een formulier vraagt hoe je de website hebt gevonden, kan de antwoordoptie die je kiest als categorie worden bewaard. Om terugkerende bezoeken te herkennen worden gegevens over je browser en apparaat gebruikt, zoals browsertype, schermgrootte, taal en tijdzone. De gegevens bevatten je naam niet, maar zijn wel persoonsgegevens. CortIQ verwerkt ze namens de website.'],
@@ -253,6 +262,7 @@
       dialog     : 'Samtykke til informasjonskapsler',
       storage    : ' Lagres på enheten din bare under besøket. Hvor lenge nettstedet lagrer opplysningene, står i personvernerklæringen.',
       gpc        : 'Nettleseren din sender Global Privacy Control (GPC). Derfor er markedsføring slått av her.',
+      aggregate  : 'Også uten samtykke telles besøket ditt i daglige totaler, for eksempel sidevisninger, hvor besøket kom fra og tid på siden. Unike besøkende telles med en kode som utledes av IP-adressen og nettleseren din og slettes daglig. Tellingen lagrer ingenting på enheten din. Du har rett til å protestere mot dette: velger du bort «Statistikk», stopper også denne tellingen.',
       cats: {
         necessary    : ['Nødvendige',    'Lagrer valgene dine i denne boksen i 12 måneder på enheten din. Valget logges også hos CortIQ som bevis på samtykket. Alltid på.'],
         analytics    : ['Statistikk',    'Måler hvordan nettstedet brukes: hvilke sider du besøker, klikk og hvor på siden du klikker, rulling, hvordan skjemaer brukes (ikke hva du skriver) og hvor besøket kom fra. Hvis et skjema spør hvordan du fant nettstedet, kan svaralternativet du velger, lagres som en kategori. For å kjenne igjen gjentatte besøk brukes opplysninger om nettleseren og enheten din, for eksempel nettlesertype, skjermstørrelse, språk og tidssone. Opplysningene inneholder ikke navnet ditt, men er personopplysninger. CortIQ behandler dem på vegne av nettstedet.'],
@@ -276,6 +286,7 @@
       dialog     : 'Samtykke til cookies',
       storage    : ' Gemmes kun på din enhed under besøget. Hvor længe hjemmesiden gemmer oplysningerne, står i privatlivspolitikken.',
       gpc        : 'Din browser sender Global Privacy Control (GPC). Derfor er markedsføring slået fra her.',
+      aggregate  : 'Også uden samtykke tælles dit besøg med i daglige totaler, for eksempel sidevisninger, hvor besøget kom fra og tid på siden. Unikke besøgende tælles med en kode, der udledes af din IP-adresse og browser og slettes dagligt. Optællingen gemmer intet på din enhed. Du har ret til at gøre indsigelse mod det: fravælger du »Statistik«, stopper denne optælling også.',
       cats: {
         necessary    : ['Nødvendige',    'Gemmer dine valg i denne boks i 12 måneder på din enhed. Valget logges også hos CortIQ som bevis på samtykket. Altid slået til.'],
         analytics    : ['Statistik',     'Måler, hvordan hjemmesiden bruges: hvilke sider du besøger, klik og hvor på siden du klikker, scrolling, hvordan formularer bruges (ikke hvad du skriver), og hvor besøget kom fra. Hvis en formular spørger, hvordan du fandt hjemmesiden, kan det svar, du vælger, gemmes som en kategori. For at genkende gentagne besøg bruges oplysninger om din browser og enhed, fx browsertype, skærmstørrelse, sprog og tidszone. Oplysningerne indeholder ikke dit navn, men er personoplysninger. CortIQ behandler dem på vegne af hjemmesiden.'],
@@ -299,6 +310,7 @@
       dialog     : 'Suostumus evästeisiin',
       storage    : ' Tallennetaan laitteellesi vain käynnin ajaksi. Kuinka kauan sivusto säilyttää tietoja, kerrotaan tietosuojaselosteessa.',
       gpc        : 'Selaimesi lähettää Global Privacy Control (GPC) -signaalin, joten markkinointi on tässä pois päältä.',
+      aggregate  : 'Käyntisi lasketaan myös ilman suostumusta päivittäisiin kokonaismääriin, esimerkiksi sivujen katselut, mistä käynti tuli ja sivulla vietetty aika. Yksilölliset kävijät lasketaan koodilla, joka johdetaan IP-osoitteestasi ja selaimestasi ja poistetaan päivittäin. Tämä laskenta ei tallenna laitteellesi mitään. Sinulla on oikeus vastustaa tätä: jos poistat ”Tilastot” käytöstä, myös tämä laskenta loppuu.',
       cats: {
         necessary    : ['Välttämättömät', 'Tallentaa tämän ikkunan valintasi laitteellesi 12 kuukaudeksi. CortIQ kirjaa valinnan myös todisteeksi suostumuksesta. Aina käytössä.'],
         analytics    : ['Tilastot',       'Mittaa, miten sivustoa käytetään: millä sivuilla käyt, klikkaukset ja mihin kohtaan sivua klikkaat, vieritys, miten lomakkeita käytetään (ei sitä, mitä kirjoitat) ja mistä käynti tuli. Jos lomakkeessa kysytään, mistä kuulit sivustosta, valitsemasi vastausvaihtoehto voidaan tallentaa luokkana. Toistuvien käyntien tunnistamiseen käytetään tietoja selaimestasi ja laitteestasi, kuten selaimen tyyppiä, näytön kokoa, kieltä ja aikavyöhykettä. Tiedot eivät sisällä nimeäsi, mutta ne ovat henkilötietoja. CortIQ käsittelee niitä sivuston puolesta.'],
@@ -322,6 +334,7 @@
       dialog     : 'Zgoda na pliki cookie',
       storage    : ' Przechowywane na Twoim urządzeniu tylko podczas wizyty. Jak długo witryna przechowuje dane, podano w polityce prywatności.',
       gpc        : 'Twoja przeglądarka wysyła sygnał Global Privacy Control (GPC), dlatego marketing jest tu wyłączony.',
+      aggregate  : 'Nawet bez zgody Twoja wizyta jest wliczana do dziennych sum, np. wyświetleń stron, źródła wizyty i czasu na stronie. Unikalni odwiedzający są liczeni za pomocą kodu utworzonego na podstawie Twojego adresu IP i przeglądarki, usuwanego codziennie. To liczenie nie zapisuje niczego na Twoim urządzeniu. Masz prawo wnieść sprzeciw wobec tego liczenia: jeśli wyłączysz „Statystyki”, ono również zostanie zatrzymane.',
       cats: {
         necessary    : ['Niezbędne',   'Zapisuje Twoje wybory w tym oknie na Twoim urządzeniu na 12 miesięcy. Wybór jest też rejestrowany przez CortIQ jako dowód zgody. Zawsze włączone.'],
         analytics    : ['Statystyki',  'Mierzy, jak używana jest witryna: które strony odwiedzasz, kliknięcia i miejsca, w które klikasz, przewijanie, sposób korzystania z formularzy (nie to, co wpisujesz) oraz skąd pochodzi wizyta. Jeśli formularz zawiera pytanie o to, skąd wiesz o witrynie, wybrana odpowiedź może zostać zapisana jako kategoria. Aby rozpoznać powracające wizyty, wykorzystywane są informacje o Twojej przeglądarce i urządzeniu, np. typ przeglądarki, rozmiar ekranu, język i strefa czasowa. Dane nie zawierają Twojego imienia i nazwiska, ale są danymi osobowymi. CortIQ przetwarza je w imieniu witryny.'],
@@ -345,6 +358,7 @@
       dialog     : 'Consenso ai cookie',
       storage    : ' Conservato sul tuo dispositivo solo durante la visita. Per quanto tempo il sito conserva i dati è indicato nell’informativa sulla privacy.',
       gpc        : 'Il tuo browser invia il segnale Global Privacy Control (GPC), quindi il marketing qui è disattivato.',
+      aggregate  : 'Anche senza consenso, la tua visita viene conteggiata in totali giornalieri, ad esempio pagine visualizzate, provenienza della visita e tempo sulla pagina. I visitatori unici vengono contati con un codice derivato dal tuo indirizzo IP e dal tuo browser, cancellato ogni giorno. Questo conteggio non salva nulla sul tuo dispositivo. Hai il diritto di opporti a questo conteggio: se disattivi «Statistiche», si interrompe anche questo.',
       cats: {
         necessary    : ['Necessari',   'Salva le tue scelte in questa finestra sul tuo dispositivo per 12 mesi. La scelta viene inoltre registrata da CortIQ come prova del consenso. Sempre attivi.'],
         analytics    : ['Statistiche', 'Misura come viene usato il sito: pagine visitate, clic e punto della pagina in cui fai clic, scorrimento, uso dei moduli (non ciò che scrivi) e provenienza della visita. Se un modulo chiede come hai conosciuto il sito, l’opzione che scegli può essere salvata come categoria. Per riconoscere le visite ripetute vengono usate informazioni sul tuo browser e dispositivo, come tipo di browser, dimensioni dello schermo, lingua e fuso orario. I dati non contengono il tuo nome, ma sono dati personali. CortIQ li tratta per conto del sito.'],
@@ -368,6 +382,7 @@
       dialog     : 'Consentimiento de cookies',
       storage    : ' Se guarda en tu dispositivo solo durante la visita. El tiempo que el sitio conserva los datos se indica en la política de privacidad.',
       gpc        : 'Tu navegador envía la señal Global Privacy Control (GPC), por lo que el marketing está desactivado aquí.',
+      aggregate  : 'Incluso sin consentimiento, tu visita se cuenta en totales diarios, como páginas vistas, de dónde vino la visita y el tiempo en la página. Los visitantes únicos se cuentan con un código derivado de tu dirección IP y tu navegador, que se borra a diario. Este recuento no guarda nada en tu dispositivo. Tienes derecho a oponerte a este recuento: si desactivas «Estadísticas», también se detiene.',
       cats: {
         necessary    : ['Necesarias',   'Guarda tus elecciones en esta ventana en tu dispositivo durante 12 meses. CortIQ también registra la elección como prueba del consentimiento. Siempre activas.'],
         analytics    : ['Estadísticas', 'Mide cómo se usa el sitio: las páginas que visitas, los clics y dónde haces clic en la página, el desplazamiento, cómo se usan los formularios (no lo que escribes) y de dónde vino la visita. Si un formulario pregunta cómo conociste el sitio, la opción que elijas puede guardarse como una categoría. Para reconocer las visitas repetidas se usan datos de tu navegador y dispositivo, como el tipo de navegador, el tamaño de pantalla, el idioma y la zona horaria. Los datos no incluyen tu nombre, pero son datos personales. CortIQ los trata por cuenta del sitio.'],
@@ -391,6 +406,7 @@
       dialog     : 'Samþykki fyrir vafrakökum',
       storage    : ' Geymt í tækinu þínu aðeins meðan á heimsókninni stendur. Hve lengi vefurinn geymir gögnin kemur fram í persónuverndarstefnunni.',
       gpc        : 'Vafrinn þinn sendir Global Privacy Control (GPC) og því er slökkt á markaðssetningu hér.',
+      aggregate  : 'Jafnvel án samþykkis er heimsókn þín talin með í daglegum heildartölum, til dæmis síðuflettingum, hvaðan heimsóknin kom og tíma á síðunni. Einstakir gestir eru taldir með kóða sem er leiddur af IP-tölu þinni og vafra og eytt daglega. Þessi talning vistar ekkert í tækinu þínu. Þú átt rétt á að andmæla þessu: ef þú afþakkar „Tölfræði“ stöðvast þessi talning líka.',
       cats: {
         necessary    : ['Nauðsynlegar',   'Vistar val þitt í þessum glugga í tækinu þínu í 12 mánuði. CortIQ skráir valið einnig sem sönnun á samþykki. Alltaf virkt.'],
         analytics    : ['Tölfræði',       'Mælir hvernig vefurinn er notaður: hvaða síður þú heimsækir, smelli og hvar á síðunni þú smellir, skrun, hvernig eyðublöð eru notuð (ekki hvað þú skrifar) og hvaðan heimsóknin kom. Ef eyðublað spyr hvernig þú fréttir af vefnum getur svarmöguleikinn sem þú velur verið vistaður sem flokkur. Til að þekkja endurteknar heimsóknir eru notaðar upplýsingar um vafrann þinn og tækið, svo sem tegund vafra, skjástærð, tungumál og tímabelti. Gögnin innihalda ekki nafn þitt en eru persónuupplýsingar. CortIQ vinnur þau fyrir hönd vefsins.'],
@@ -438,6 +454,17 @@
     if (mode) return mode === 'cookieless';
     var trackingConfig = window.cortiqConfig || window.wfaConfig || {};
     return trackingConfig.cookieless === true;
+  }
+
+  // Aggregate measurement counts visits without consent until the visitor refuses statistics
+  // (src/lib/aggregate-beacon.js). The banner says so and names the way to object (Art. 21(4)).
+  // GPC stops the beacon, so the line is left out then. data-aggregate overrides.
+  function isAggregate() {
+    if (GPC) return false;
+    var value = attr('data-aggregate');
+    if (value) return value === 'true';
+    var trackingConfig = window.cortiqConfig || window.wfaConfig || {};
+    return trackingConfig.aggregate === true;
   }
 
   function categoryText(key) {
@@ -690,6 +717,7 @@
             policyLink,
           '</span>',
           '<ul style="margin:6px 0 0;padding-left:18px;color:' + muted + ';font-size:12px;max-height:40vh;overflow-y:auto;">' + purposes + '</ul>',
+          (isAggregate() ? '<p id="crtq-cb-aggregate" style="margin:6px 0 0;color:' + muted + ';font-size:12px;">' + tx.aggregate + '</p>' : ''),
           (GPC && cfg.categories.indexOf('marketing') !== -1 ? '<p style="margin:6px 0 0;color:' + muted + ';font-size:12px;">' + tx.gpc + '</p>' : ''),
         '</div>',
         '<div id="crtq-cb-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">',

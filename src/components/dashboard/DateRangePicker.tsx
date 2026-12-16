@@ -14,15 +14,17 @@ interface DateRangePickerProps {
   className?: string;
   /** Small full-width trigger for narrow columns; presets sit beside a one-month calendar. */
   compact?: boolean;
+  /** Site IANA timezone: presets end on today in this zone (default UTC). */
+  timeZone?: string;
 }
 
-// presetRange works in UTC dates; callers read Date parts in local time.
+// presetRange returns calendar days (YYYY-MM-DD); callers read Date parts in local time.
 const localDate = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d);
 };
 
-export function DateRangePicker({ dateRange, onDateRangeChange, className, compact = false }: DateRangePickerProps) {
+export function DateRangePicker({ dateRange, onDateRangeChange, className, compact = false, timeZone }: DateRangePickerProps) {
   const [open, setOpen] = React.useState(false);
   const label = dateRange?.from
     ? dateRange.to && dateRange.to.getTime() !== dateRange.from.getTime()
@@ -55,7 +57,7 @@ export function DateRangePicker({ dateRange, onDateRangeChange, className, compa
                   size="sm"
                   className="justify-start"
                   onClick={() => {
-                    const r = presetRange(p.id, new Date());
+                    const r = presetRange(p.id, new Date(), timeZone);
                     onDateRangeChange({ from: localDate(r.from), to: localDate(r.to) });
                     setOpen(false);
                   }}

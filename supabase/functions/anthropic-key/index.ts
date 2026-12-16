@@ -1,9 +1,10 @@
 // Anthropic BYOK key management (write-only from the browser's perspective).
-// The key lives in company_secrets (service-role-only) and is NEVER returned to
-// the client. The browser can only: check whether a key exists (status), set one,
+// The key lives sealed in company_secrets (service-role-only, _shared/anthropic-key-store.ts)
+// and is NEVER returned to the client. The browser can only: check whether a key exists (status), set one,
 // or remove it. Ownership is enforced via the caller's JWT against sites.user_id.
 
 import { createClient } from '../_shared/supabase.ts';
+import { loadAnthropicKey, removeAnthropicKey, storeAnthropicKey } from '../_shared/anthropic-key-store.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,11 +39,12 @@ Deno.serve(async (req) => {
     if (!companyId || !action) return json({ error: 'companyId and action are required' }, 400);
 
     // Ownership check: the caller must own at least one site under this company.
+    // sites has no company_id column: the owner's user id is the company id (companies.id).
     // userClient is RLS-scoped, so this only returns rows the user may see.
     const { data: ownedSite } = await userClient
       .from('sites')
       .select('id')
-      .eq('company_id', companyId)
+      .eq('user_id', companyId)
       .limit(1)
       .maybeSingle();
     if (!ownedSite) return json({ error: 'Company not found or access denied' }, 403);
@@ -53,32 +55,28 @@ Deno.serve(async (req) => {
     );
 
     if (action === 'status') {
-      const { data } = await serviceClient
-        .from('company_secrets')
-        .select('anthropic_api_key')
-        .eq('company_id', companyId)
-        .maybeSingle();
-      const raw = data?.anthropic_api_key ?? null;
+      const stored = await loadAnthropicKey(serviceClient, companyId);
       // Return only a boolean + a non-secret hint (last 4), never the key.
-      return json({ hasKey: !!raw, last4: raw ? raw.slice(-4) : null });
+      return json({ hasKey: !!stored.key, last4: stored.key ? stored.last4 : null });
     }
 
     if (action === 'save') {
       const trimmed = (key ?? '').trim();
       if (!trimmed.startsWith('sk-ant-')) return json({ error: 'Key must start with sk-ant-' }, 400);
-      const { error } = await serviceClient
-        .from('company_secrets')
-        .upsert({ company_id: companyId, anthropic_api_key: trimmed, updated_at: new Date().toISOString() });
-      if (error) return json({ error: 'Could not save key' }, 500);
+      try {
+        await storeAnthropicKey(serviceClient, companyId, trimmed);
+      } catch {
+        return json({ error: 'Could not save key' }, 500);
+      }
       return json({ hasKey: true, last4: trimmed.slice(-4) });
     }
 
     if (action === 'remove') {
-      const { error } = await serviceClient
-        .from('company_secrets')
-        .update({ anthropic_api_key: null, updated_at: new Date().toISOString() })
-        .eq('company_id', companyId);
-      if (error) return json({ error: 'Could not remove key' }, 500);
+      try {
+        await removeAnthropicKey(serviceClient, companyId);
+      } catch {
+        return json({ error: 'Could not remove key' }, 500);
+      }
       return json({ hasKey: false, last4: null });
     }
 

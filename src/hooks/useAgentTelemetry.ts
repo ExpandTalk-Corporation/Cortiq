@@ -70,16 +70,16 @@ export interface RecentTrace {
   total_tokens: number | null;
 }
 
-export function useAgentOverview(companyId: string | null, from?: Date, to?: Date) {
+export function useAgentOverview(companyId: string | null, from?: string, to?: string) {
   return useQuery<AgentOverviewRow[]>({
-    queryKey: ['agent-overview', companyId, from?.toISOString(), to?.toISOString()],
+    queryKey: ['agent-overview', companyId, from, to],
     enabled: !!companyId,
     staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_agent_overview', {
         p_company_id: companyId!,
-        p_from: from?.toISOString() ?? new Date(Date.now() - 30 * 86400000).toISOString(),
-        p_to:   to?.toISOString()   ?? new Date().toISOString(),
+        p_from: from ?? new Date(Date.now() - 30 * 86400000).toISOString(),
+        p_to:   to   ?? new Date().toISOString(),
       });
       if (error) throw new Error(error.message);
       return (data ?? []) as AgentOverviewRow[];
@@ -87,16 +87,16 @@ export function useAgentOverview(companyId: string | null, from?: Date, to?: Dat
   });
 }
 
-export function useAgentConversions(companyId: string | null, from?: Date, to?: Date) {
+export function useAgentConversions(companyId: string | null, from?: string, to?: string) {
   return useQuery<AgentConversionRow[]>({
-    queryKey: ['agent-conversions', companyId, from?.toISOString(), to?.toISOString()],
+    queryKey: ['agent-conversions', companyId, from, to],
     enabled: !!companyId,
     staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_agent_conversions', {
         p_company_id: companyId!,
-        p_from: from?.toISOString() ?? new Date(Date.now() - 30 * 86400000).toISOString(),
-        p_to:   to?.toISOString()   ?? new Date().toISOString(),
+        p_from: from ?? new Date(Date.now() - 30 * 86400000).toISOString(),
+        p_to:   to   ?? new Date().toISOString(),
       });
       if (error) throw new Error(error.message);
       return (data ?? []) as AgentConversionRow[];
@@ -120,20 +120,20 @@ export function useAgentTrace(companyId: string | null, traceId: string | null) 
   });
 }
 
-export function useAgentHourlyTrend(companyId: string | null, from?: Date, to?: Date) {
+export function useAgentHourlyTrend(companyId: string | null, from?: string, to?: string) {
   return useQuery<AgentHourlyPoint[]>({
-    queryKey: ['agent-hourly', companyId, from?.toISOString(), to?.toISOString()],
+    queryKey: ['agent-hourly', companyId, from, to],
     enabled: !!companyId,
     staleTime: 60_000,
     queryFn: async () => {
-      const fromTs = from?.toISOString() ?? new Date(Date.now() - 30 * 86400000).toISOString();
-      const toTs   = to?.toISOString()   ?? new Date().toISOString();
+      const fromTs = from ?? new Date(Date.now() - 30 * 86400000).toISOString();
+      const toTs   = to   ?? new Date().toISOString();
       const { data, error } = await supabase
         .from('agent_hourly_stats')
         .select('hour, agent_name, model, total_tasks, input_tokens, output_tokens, estimated_cost_usd, p50_duration_ms, p95_duration_ms, tool_calls_total, tool_calls_ok')
         .eq('company_id', companyId!)
         .gte('hour', fromTs)
-        .lte('hour', toTs)
+        .lt('hour', toTs)
         .order('hour', { ascending: true });
       if (error) throw new Error(error.message);
       return (data ?? []) as AgentHourlyPoint[];

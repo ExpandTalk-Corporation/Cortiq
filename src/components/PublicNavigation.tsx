@@ -64,7 +64,7 @@ export default function PublicNavigation() {
       <div className="container mx-auto px-4 py-3 flex justify-between items-center gap-4">
         <Link to="/" className="flex items-center gap-2 shrink-0" aria-label="CortIQ home">
           <BarChart3 className="h-7 w-7 text-primary" />
-          <span className="text-xl font-bold text-gradient-primary">CortIQ</span>
+          <span className="font-mono text-xl font-bold text-gradient-primary">CortIQ</span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -127,7 +127,7 @@ export default function PublicNavigation() {
           <ThemeToggle />
           {user ? (
             <Link to="/dashboard">
-              <Button size="sm" className="bg-gradient-primary">Open dashboard</Button>
+              <Button size="sm">Open dashboard</Button>
             </Link>
           ) : (
             <>
@@ -135,7 +135,7 @@ export default function PublicNavigation() {
                 <Button variant="ghost" size="sm">Log in</Button>
               </Link>
               <Link to="/auth">
-                <Button size="sm" className="bg-gradient-primary">Request invitation</Button>
+                <Button size="sm">Request invitation</Button>
               </Link>
             </>
           )}
@@ -155,7 +155,7 @@ export default function PublicNavigation() {
               <div className="flex flex-col space-y-6 mt-8">
                 <div className="flex items-center space-x-3 mb-4">
                   <BarChart3 className="h-8 w-8 text-primary" />
-                  <span className="text-xl font-bold text-gradient-primary">CortIQ</span>
+                  <span className="font-mono text-xl font-bold text-gradient-primary">CortIQ</span>
                 </div>
 
                 <nav className="flex flex-col space-y-1">
@@ -200,7 +200,7 @@ export default function PublicNavigation() {
                   </a>
                   {user ? (
                     <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-                      <Button className="w-full bg-gradient-primary">Open dashboard</Button>
+                      <Button className="w-full">Open dashboard</Button>
                     </Link>
                   ) : (
                     <>
@@ -208,7 +208,7 @@ export default function PublicNavigation() {
                         <Button variant="outline" className="w-full">Log in</Button>
                       </Link>
                       <Link to="/auth" onClick={() => setMobileMenuOpen(false)}>
-                        <Button className="w-full bg-gradient-primary">Request invitation</Button>
+                        <Button className="w-full">Request invitation</Button>
                       </Link>
                     </>
                   )}

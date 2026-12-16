@@ -57,10 +57,11 @@ export interface SocialOverview {
 }
 
 async function fetchOverview(siteId: string, from: string, to: string, fp: FilterParams): Promise<RpcOverview> {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .rpc('get_social_overview', { p_site_id: siteId, p_from: from, p_to: to, ...fp });
   if (error) throw error;
-  return data as RpcOverview;
+  // jsonb RPC: the shape is defined by get_social_overview.
+  return data as unknown as RpcOverview;
 }
 
 const n = (v: unknown) => Number(v) || 0;

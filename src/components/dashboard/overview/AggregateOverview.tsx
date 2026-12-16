@@ -63,7 +63,7 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid grid-cols-3 gap-4">
-          {([['Visitors', data.visitors], ['Visits', data.visits], ['Page views', data.pageviews]] as const).map(([label, value]) => (
+          {([['Daily visitors (sum)', data.visitors], ['Visits', data.visits], ['Page views', data.pageviews]] as const).map(([label, value]) => (
             <div key={label}>
               <div className="text-2xl font-bold">{fmt(value)}</div>
               <p className="text-xs text-muted-foreground">{label}</p>
@@ -74,8 +74,8 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
           {([
             ['Engaged visits', fmt(data.engagedVisits)],
             ['Engagement rate', pct(data.engagementRate)],
-            ['Engaged visits per visitor', dec(data.engagedVisitsPerVisitor)],
-            ['Average engagement time', duration(data.avgEngagementSeconds)],
+            ['Engaged visits per daily visitor', dec(data.engagedVisitsPerVisitor)],
+            ['Average engagement time', data.engagementTime.status === 'not_measured' ? 'Not measured' : duration(data.avgEngagementSeconds)],
           ] as const).map(([label, value]) => (
             <div key={label}>
               <div className="text-2xl font-bold">{value}</div>
@@ -83,6 +83,14 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
             </div>
           ))}
         </div>
+        {data.engagementTime.status !== 'measured' && (
+          // Missing engagement time is a measurement gap, not zero seconds: say so instead of diluting averages.
+          <p className="text-xs text-muted-foreground" role="note">
+            {data.engagementTime.status === 'not_measured'
+              ? 'Engagement time was not measured in this period (it needs the aggregate beacon from 5.5.9). Engaged visits count only visits with 2 or more page views or a conversion, so the engagement rate is a lower bound.'
+              : `Engagement time was measured on ${data.engagementTime.days} of ${data.engagementTime.sourceDays} days with visits; days before the 5.5.9 beacon have none. The average and the engagement rate are lower bounds and not comparable with fully measured periods.`}
+          </p>
+        )}
         {data.filteredHits > 0 && (
           <p className="text-xs text-muted-foreground">
             {fmt(data.filteredHits)} {data.filteredHits === 1 ? 'hit was' : 'hits were'} filtered out as bot bursts
@@ -97,7 +105,7 @@ export function AggregateOverview({ siteId, from, to, onNavigate }: { siteId: st
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead><tr className="text-left text-muted-foreground"><th className="py-1">Source</th><th className="py-1 text-right">Visits</th><th className="py-1 text-right">Visitors</th><th className="py-1 text-right">Engagement rate</th></tr></thead>
+                  <thead><tr className="text-left text-muted-foreground"><th className="py-1">Source</th><th className="py-1 text-right">Visits</th><th className="py-1 text-right">Daily visitors (sum)</th><th className="py-1 text-right">Engagement rate</th></tr></thead>
                   <tbody>
                     {data.topSources.map((r, i) => (
                       <tr key={`${i}:${r.label}`} className="border-t"><td className="py-1 break-all">{r.label}</td><td className="py-1 text-right">{fmt(r.visits)}</td><td className="py-1 text-right">{fmt(r.visitors)}</td><td className="py-1 text-right">{r.visits > 0 ? pct(r.engagedVisits / r.visits) : '–'}</td></tr>

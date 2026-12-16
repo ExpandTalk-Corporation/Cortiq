@@ -1,5 +1,6 @@
 import type { AssessInput, ConsentState, Finding, PageObservation, StateObservation } from '../types.ts';
 import { isGoogleHost } from '../../tracking-vendors.ts';
+import { makeSanitiser } from '../url-sanitise.js';
 import { displayPath, finding, plural, siteKey, stateOf, testablePages } from './util.ts';
 
 /**
@@ -180,45 +181,23 @@ ${CONSENT_DEFAULT_SNIPPET}`, typicalOwner: 'gtm', evidence: ev(hits.missing),
 
 // ── email addresses in URLs sent to third parties ───────────────────────────────────────────
 
-const EMAIL = /[a-z0-9._%+-]+@[a-z0-9.-]+/gi;
-const FILE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'ico', 'css', 'js', 'json', 'pdf', 'html', 'php']);
-/** Machine identities, not people: Google Cloud service accounts (e.g. in signed Cloud Storage URLs). */
-const SERVICE_ACCOUNT = /(^|\.)gserviceaccount\.com$/i;
 /** Signed-URL credentials (Google Cloud Storage, S3) name a service account, never a visitor. */
 const SIGNED_URL_CREDENTIAL = /^x-(goog|amz)-credential$/i;
 
-function decodeDeep(v: string): string {
-  let s = v;
-  for (let i = 0; i < 3; i++) {
-    let next = s;
-    try { next = decodeURIComponent(s.replace(/\+/g, ' ')); } catch { break; }
-    if (next === s) break;
-    s = next;
-  }
-  return s;
-}
+const { containsEmail: ce } = makeSanitiser();
+/** Shared with the probe's and the server's sanitiser (url-sanitise.js), so detection stays in sync with masking. */
+export const containsEmail = ce;
 
-export function containsEmail(value: string): boolean {
-  const s = decodeDeep(value);
-  for (const m of s.matchAll(EMAIL)) {
-    // Not credentials in "https://key@host", and file extensions are not TLDs ("logo@2x.png").
-    if (m.index && /[/:]/.test(s[m.index - 1])) continue;
-    const domain = m[0].split('@')[1].replace(/\.+$/, '');
-    if (SERVICE_ACCOUNT.test(domain)) continue;
-    const labels = domain.split('.');
-    const tld = labels.at(-1)!.toLowerCase();
-    if (labels.length >= 2 && labels.every(Boolean) && /^[a-z]{2,24}$/.test(tld) && !FILE_EXT.has(tld)) return true;
-  }
-  return false;
-}
-
-/** Names of the query parameters (or "path") of `url` that contain an email address. Values are never returned. */
+/**
+ * Names of the query parameters (or "path") of `url` that contain an email address. Values are never returned.
+ * Also recognises the `~email` sentinel a sanitised observation already carries in place of the raw value.
+ */
 export function emailParams(url: string): string[] {
   let u: URL;
   try { u = new URL(url); } catch { return []; }
   const names = new Set<string>();
-  for (const [k, v] of u.searchParams) if (!SIGNED_URL_CREDENTIAL.test(k) && containsEmail(v)) names.add(k);
-  if (containsEmail(u.pathname)) names.add('path');
+  for (const [k, v] of u.searchParams) if (!SIGNED_URL_CREDENTIAL.test(k) && (v === '~email' || containsEmail(v))) names.add(k);
+  if (u.pathname.split('/').includes('~email') || containsEmail(u.pathname)) names.add('path');
   return [...names];
 }
 

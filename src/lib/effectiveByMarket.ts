@@ -1,6 +1,6 @@
 // What CortIQ's technical defaults decide per market and purpose for a site, before any consent.
 // Pure; no '@/' imports (tested directly). Not legal advice.
-import { decide, PURPOSES, STRICTEST_DEFAULT } from './jurisdiction.ts';
+import { decide, COLLECTOR_PURPOSES, STRICTEST_DEFAULT } from './jurisdiction.ts';
 import type { CustomerProfile, Market, Outcome, Purpose } from './jurisdiction.ts';
 
 // One representative signed country per market, so decide() evaluates exactly that market.
@@ -17,7 +17,7 @@ export function effectiveByMarket(input: { customer: CustomerProfile | null; tig
   const rows: EffectiveRow[] = [];
   for (const market of markets) {
     const [country, region] = SAMPLE[market];
-    for (const purpose of PURPOSES) {
+    for (const purpose of COLLECTOR_PURPOSES) {
       const d = decide({
         visitor: { country, region, geoSource: 'ip' }, purpose,
         signals: { consent: { analytics: null, marketing: null }, evidence: 'none', gpc: false },

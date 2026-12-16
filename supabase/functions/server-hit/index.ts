@@ -150,6 +150,9 @@ Deno.serve(async (req) => {
       request_type: bot.registryMatch ? (bot.botCategory ?? 'unknown') : 'unknown',
       bot_category: storedBotCategory(bot),
       source: 'server_log',
+      // The ai_bot_traffic merge trigger folds this into a row another channel already stored
+      // for the same request (migration 20261231200005).
+      seen_by: ['server_hit'],
       server_signal: signal,
       country_code: g.c,
       region_code: g.r,

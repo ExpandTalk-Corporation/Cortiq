@@ -16,8 +16,7 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
   const { data, isSuccess } = useQuery({
     queryKey: ['pipeline-alerts', siteId],
     queryFn: async (): Promise<PipelineAlert[]> => {
-      // pipeline_alerts is newer than the generated types.
-      const { data, error } = await (supabase as unknown as { from: (t: string) => any })
+      const { data, error } = await supabase
         .from('pipeline_alerts')
         .select('id, site_id, pipeline, last_seen_at, expected, opened_at, resolved_at')
         .eq('site_id', siteId)
@@ -31,8 +30,7 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
   const { data: uptime, isSuccess: uptimeSuccess } = useQuery({
     queryKey: ['uptime-alerts', siteId],
     queryFn: async (): Promise<(UptimeAlert & { sites: { domain: string } | null })[]> => {
-      // uptime_alerts is newer than the generated types.
-      const { data, error } = await (supabase as unknown as { from: (t: string) => any })
+      const { data, error } = await supabase
         .from('uptime_alerts')
         .select('id, site_id, kind, detail, opened_at, resolved_at, sites(domain)')
         .eq('site_id', siteId)
@@ -47,15 +45,15 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
   const { data: conversions, isSuccess: conversionsSuccess } = useQuery({
     queryKey: ['conversion-alerts', siteId],
     queryFn: async (): Promise<ConversionAlert[]> => {
-      // conversion_alerts is newer than the generated types.
-      const { data, error } = await (supabase as unknown as { from: (t: string) => any })
+      const { data, error } = await supabase
         .from('conversion_alerts')
         .select('id, site_id, kind, subject, detail, opened_at, resolved_at')
         .eq('site_id', siteId)
         .is('resolved_at', null)
         .order('opened_at');
       if (error) throw error;
-      return data ?? [];
+      // kind is CHECK-limited text and detail is jsonb, both written only by check_conversion_alerts().
+      return (data ?? []) as unknown as ConversionAlert[];
     },
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
@@ -63,8 +61,7 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
   const { data: email } = useQuery({
     queryKey: ['alert-email-status'],
     queryFn: async (): Promise<{ configured: boolean } | null> => {
-      // alert_email_status is newer than the generated types.
-      const { data, error } = await (supabase as unknown as { from: (t: string) => any })
+      const { data, error } = await supabase
         .from('alert_email_status').select('configured').maybeSingle();
       if (error) throw error;
       return data;

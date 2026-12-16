@@ -8,8 +8,8 @@ const BANNED = [/no consent needed/i, /gdpr[- ]compliant without consent/i, /no 
 
 test('baseline is opt-in for every purpose; sharing purposes are marketing', () => {
   for (const p of PURPOSES) assert.equal(BASELINE[p], 'needs_opt_in', p);
-  assert.deepEqual(CATEGORY, { statistics: 'analytics', conversion: 'analytics', agent_measurement: 'analytics', attribution: 'marketing', ad_platform_sharing: 'marketing' });
-  assert.deepEqual([...SHARING_PURPOSES].sort(), ['ad_platform_sharing', 'attribution']);
+  assert.deepEqual(CATEGORY, { statistics: 'analytics', conversion: 'analytics', agent_measurement: 'analytics', attribution: 'marketing', ad_platform_sharing: 'marketing', ad_measurement: 'marketing', ad_personalization: 'marketing' });
+  assert.deepEqual([...SHARING_PURPOSES].sort(), ['ad_measurement', 'ad_personalization', 'ad_platform_sharing', 'attribution']);
 });
 
 test('pack snapshot: version 2026.11.21-1, rule ids and honest statuses (changing a status is a reviewed decision)', () => {
