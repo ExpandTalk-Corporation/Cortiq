@@ -15,6 +15,8 @@ export interface FilterScopeNotes {
   path?: string;
   /** Why the segment filter cannot apply to this tab (shown when a segment is selected). */
   segment?: string;
+  /** How the tab applies the date range, when it differs from day by day (always shown). */
+  date?: string;
   /** Parts of the tab that ignore the URL or segment filter (shown when either is set). */
   partial?: string;
 }
@@ -35,6 +37,7 @@ export function FilterScopeNotice({ supports, notes }: { supports: FilterSupport
     const reason = reasons.length ? ` ${reasons.join(' ')}` : '';
     lines.push(`This view does not apply the ${ignored.join(' and ')} filter${reason ? '.' + reason : ' yet.'}`);
   }
+  if (supports.date && notes?.date) lines.push(notes.date);
   const filterActive = (supports.path && !!filters.path) || (supports.segment && !!filters.segmentId);
   if (filterActive && notes?.partial) lines.push(notes.partial);
   if (!lines.length) return null;
