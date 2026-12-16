@@ -10,7 +10,7 @@ line facts are current. A PR starts only after the previous one is merged and de
 |---|---|---|
 | 0 | GA4 import fix (§4.1) — `2026-12-16-measurement-intelligence-pr0-ga4-import.md` | merged #282, db pushed + deployed 2026-12-16 |
 | 1 | Data model (§5, §6, §7.1–7.2, §10) — `2026-12-16-measurement-intelligence-pr1-data-model.md` | merged #283, db pushed 2026-12-16 |
-| 1b | P0 hardening: GA4 run contract (§4.2), coverage per collector (§7.2), `validate_api_key` ownership (§11.2), evidence v2 + contract test (§6), `MATERIAL_SETTINGS` (§5.4) | plan to write next |
+| 1b | P0 hardening: GA4 run contract (§4.2), coverage per collector (§7.2), `validate_api_key` ownership (§11.2), evidence v2 + contract test (§6), `MATERIAL_SETTINGS` (§5.4) — `2026-12-16-measurement-intelligence-pr1b-p0-hardening.md` | plan written |
 | 2 | Detector with run contract, diagnosis + history, grouping, incidents in shadow, backtest (§7.3–§10, §14) — `2026-12-16-measurement-intelligence-pr2-detector.md` | plan written against rev 1; **revise against rev 2 before implementation** |
 | 3 | UI: MI block, `IncidentCard`, `QualityMarkers` + `get_data_quality` (§16) | written after PR 2 merges |
 | 4 | Shared tool layer: access + data classes + shadow filter, response contract, MI tools, Ask AI + Insights on the catalog, causal validator, investigation (§11) | written after PR 3 merges |
@@ -35,6 +35,23 @@ line facts are current. A PR starts only after the previous one is merged and de
 - **The GA4 import requests only `eventCount` + `conversions`**, filtered to `conversions > 0`. Sessions summed over
   rows that carry an `eventName` dimension were never additive, so the old `sessions`/`events` totals in the UI toast
   are dropped.
+
+### PR 1b
+
+- **Three migrations, one per concern** (run contract, series collectors, key ownership): each PGlite fixture loads
+  different tables, so one combined file would force every test to stub all of them.
+- **`get_import_coverage` has no consumer in PR 1b.** PR 2 triangulation reads it; it ships now so the run contract and
+  its read side are tested together.
+- **`DIRECT_EVIDENCE_RULES` v1:** `uptime.down`, `uptime.snippet_missing`, `import.failed`,
+  `tracking_check.tags.expected`. Only `tags.expected` observes the CortIQ collector itself among Tracking Check keys;
+  PR 2 adds keys as it maps them. Health checks are never direct.
+- **`replaceThrough` fixes a live bug:** `completeThrough([], true)` returns null, so a truncated import with no
+  complete day replaced (deleted) the whole range. A truncated run now always passes a limit, the day before the range
+  when nothing is complete, and the RPC refuses a truncated run without one.
+- **`superseded` is effectively unreachable** while the one-running index holds; it guards an out-of-order commit
+  (e.g. a run row inserted by hand). ga4-import's response keeps the requested status.
+- **Banner and server-hit zero days are always `unknown`:** their only signal is the series itself.
+- **The PR 2 plan must be revised against rev 2** (collectors, evidence v2, direct-evidence confirm) before it is built.
 
 ### PR 2
 
