@@ -24,9 +24,16 @@ const CAPTURE = new Set([
   'supabase/functions/hubspot-lead-webhook/index.ts',
 ]);
 
+// Measurement Intelligence names only the setting (when the question was switched on, sites.reported_channel_enabled_at)
+// as a change that can explain a data shift; it never reads the category, its table or its RPCs.
+const SETTING_ONLY_FN = new Set(['supabase/functions/_shared/measurement-intel/series.ts']);
+const SETTING_ONLY_SQL = ['20261231200019_site_change_log.sql'];
+const CATEGORY_READ = /conversion_reported_channel|get_reported_channel|attach_reported_channel|apply_reported_channel|reported_channel_consent|reported_channel_(total|count)|is_reported_channel/;
+
 test('no Edge Function outside the capture paths reads or forwards reported_channel', () => {
   const files = walk('supabase/functions').filter((f) => /\.(ts|js|mjs)$/.test(f));
-  const offenders = files.filter((f) => !CAPTURE.has(f) && MENTION.test(read(f)));
+  const offenders = files.filter((f) => !CAPTURE.has(f) && !SETTING_ONLY_FN.has(f) && MENTION.test(read(f)));
+  for (const f of SETTING_ONLY_FN) assert.doesNotMatch(read(f), CATEGORY_READ, f);
   assert.deepEqual(offenders, []);
   for (const f of [
     'supabase/functions/google-ads-quality-upload/index.ts',
@@ -56,8 +63,14 @@ test('capture paths never send the category to an outside service', () => {
 test('SQL: only the layer 1.5 migration knows the column; the read is aggregate', () => {
   const migrations = walk('supabase/migrations').filter((f) => f.endsWith('.sql') && MENTION.test(read(f)));
   // 20261231200013 (site time zone) redefines get_reported_channel only; the same checks apply to it.
-  assert.deepEqual(migrations.map((f) => f.split('/').pop()).sort(),
+  assert.deepEqual(migrations.map((f) => f.split('/').pop()).filter((n) => !SETTING_ONLY_SQL.includes(n)).sort(),
     ['20261210000001_reported_channel.sql', '20261231200013_site_timezone_read_rpcs.sql']);
+  for (const n of SETTING_ONLY_SQL) {
+    const sql = read(`supabase/migrations/${n}`);
+    assert.doesNotMatch(sql, CATEGORY_READ, n);
+    assert.doesNotMatch(sql.replace(/reported_channel_enabled_at/g, '').replace(/'reported_channel'/g, ''), MENTION,
+      `${n}: only the enable date and the setting name`);
+  }
   for (const f of ['20261210000001_reported_channel.sql', '20261231200013_site_timezone_read_rpcs.sql']) {
     const sql = read(`supabase/migrations/${f}`);
     const fn = sql.match(/FUNCTION public\.get_reported_channel[\s\S]*?\$\$;/)[0];
