@@ -422,6 +422,29 @@ Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
 
 ---
 
+## Measurement Intelligence (added 2026-12-16)
+
+Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Plans: `docs/superpowers/plans/2026-12-16-measurement-intelligence-*.md`.
+
+- **Change log:** `site_change_log`, written only by triggers (`log_site_setting_changes(cols…)` on `sites`,
+  `gdpr_settings`, `site_uptime.snippet_version`; `log_jurisdiction_tighten_change` on `site_jurisdiction_tighten`).
+  A new setting worth explaining a data change = add it to the trigger's column list and argument list, and to
+  `CHANGE_SERIES` in `_shared/measurement-intel/series.ts` (`site-change-log.test.mjs`). Goals are logged as a diff,
+  never selector values; never log contact emails, URLs, IDs or free text.
+- **Read path:** `site_changes` view (SECURITY INVOKER) = the change log + `ga_property_changes` (time only; owners
+  have a column grant on `site_id, changed_at`), legal profile (country/markets, never answers), policy confirmations
+  (never the URL), server log imports (never the file name), `external_import_runs`, `aggregate_enabled_at`,
+  `reported_channel_enabled_at`. The diagnosis and tools read only this view.
+- **Series:** `get_measurement_series(site, series, from, to, subject)` → `(day, value, denominator, coverage)` per
+  site day. `coverage`: `measured` / `not_measured` / `unknown`; value is null unless measured, never a stand-in 0.
+  Keys = `SERIES_KEYS` (test). A down alert makes a day `not_measured` only when it covers the whole local day.
+- **Quality periods:** `measurement_quality_periods` (service role writes; owner reports never `confirmed_fault`).
+- **Evidence:** one shape, `_shared/measurement-intel/evidence.ts`; inferred evidence is never `confirmed`.
+- Retention: `measurement_intel_retention()` (cron `25 4 * * *`): change log site cutoff but ≥ 400 days; quality
+  periods and external conversions at the site cutoff.
+
+---
+
 ## Self-reported attribution (added 2026-11-20)
 
 Spec: `docs/superpowers/specs/2026-11-12-attribution-models-and-ai-influence.md` (layer 1.5 + jurist review 2026-11-20).
