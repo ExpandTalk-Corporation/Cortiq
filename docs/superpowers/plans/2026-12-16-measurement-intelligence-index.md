@@ -1,17 +1,20 @@
 # Measurement Intelligence — plan index
 
-Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md` (approved 2026-12-16).
+Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md` (rev 1 approved 2026-12-16; rev 2 the
+same day after review — production safety, run contract, statistics, UI, privacy; §20 maps each review point).
 
-The spec ships as five independent PRs (§18). Each PR gets its own plan, written just before it is built so file and
+The spec ships as independent PRs (§19). Each PR gets its own plan, written just before it is built so file and
 line facts are current. A PR starts only after the previous one is merged and deployed.
 
 | PR | Plan | Status |
 |---|---|---|
-| 0 | GA4 import fix (§4) — `2026-12-16-measurement-intelligence-pr0-ga4-import.md` | merged #282, db pushed + deployed 2026-12-16 |
+| 0 | GA4 import fix (§4.1) — `2026-12-16-measurement-intelligence-pr0-ga4-import.md` | merged #282, db pushed + deployed 2026-12-16 |
 | 1 | Data model (§5, §6, §7.1–7.2, §10) — `2026-12-16-measurement-intelligence-pr1-data-model.md` | merged #283, db pushed 2026-12-16 |
-| 2 | Detector, diagnosis, incidents in shadow, backtest + export scripts (§7.3–§9, §14) — `2026-12-16-measurement-intelligence-pr2-detector.md` | plan written 2026-12-16, awaiting review |
-| 3 | Shared tool layer: access policy, response contract, new tools, Ask AI + Insights on the catalog (§11) | written after PR 2 merges |
-| 4 | Notifications, incident card, feedback (§12, §13) | written after PR 3 merges |
+| 1b | P0 hardening: GA4 run contract (§4.2), coverage per collector (§7.2), `validate_api_key` ownership (§11.2), evidence v2 + contract test (§6), `MATERIAL_SETTINGS` (§5.4) | plan to write next |
+| 2 | Detector with run contract, diagnosis + history, grouping, incidents in shadow, backtest (§7.3–§10, §14) — `2026-12-16-measurement-intelligence-pr2-detector.md` | plan written against rev 1; **revise against rev 2 before implementation** |
+| 3 | UI: MI block, `IncidentCard`, `QualityMarkers` + `get_data_quality` (§16) | written after PR 2 merges |
+| 4 | Shared tool layer: access + data classes + shadow filter, response contract, MI tools, Ask AI + Insights on the catalog, causal validator, investigation (§11) | written after PR 3 merges |
+| 5 | Notifications (existing alerts keep their path), sender fixes, feedback, gate (§12, §13, §14.3) | written after PR 4 merges |
 
 ## Decisions made while planning (not in the spec)
 
