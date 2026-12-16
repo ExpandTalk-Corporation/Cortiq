@@ -90,9 +90,9 @@ const features = [
   },
   {
     icon: <Users className="h-7 w-7" />,
-    title: "User LTV & Cohort Analysis",
-    description: "Measure lifetime value and group users by their first-visit month.",
-    items: ["LTV per user (anonymized)", "Monthly cohort analysis", "Revenue per session", "Top 100 LTV users"],
+    title: "Customer Value Estimate",
+    description: "Conversions per goal for the selected period, multiplied by the average customer value you enter.",
+    items: ["Conversions per goal", "Converting visits", "Estimate from your own average value", "Follows the dashboard date range"],
   },
   {
     icon: <Map className="h-7 w-7" />,
@@ -160,7 +160,7 @@ export default function FeaturesAnalytics() {
             Understand your visitors. Optimize everything.
           </h1>
           <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
-            From heatmaps and form analytics to conversion attribution and lifetime value — analytics
+            From heatmaps and form analytics to conversion attribution and customer value estimates — analytics
             for marketing and product teams in one platform. Every visitor-analytics feature starts only after analytics consent.
           </p>
         </div>

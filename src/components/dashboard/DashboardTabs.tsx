@@ -63,7 +63,7 @@ const DATE_AWARE = new Set([
   'analytics', 'geolocation', 'campaigns', 'content-performance', 'content-tracking', 'navigation',
   'click-fraud', 'cookiefree', 'heatmap', 'forms', 'agent-ops', 'ip-segments',
   'server-logs', 'ai-bots', 'ai', 'ai-visibility', 'zero-click-risk', 'segments',
-  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution', 'google-search',
+  'ecommerce', 'social-media', 'kpi', 'paid-ads', 'attribution', 'google-search', 'user-ltv',
 ]);
 
 // Tabs whose RPCs also apply the URL and segment filters (public.session_matches_filters).
@@ -309,7 +309,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
       </TabsContent>
 
       <TabsContent value="user-ltv" className="space-y-6">
-        <TabErrorBoundary tabName="User LTV & Cohorts">
+        <TabErrorBoundary tabName="Customer value">
           <UserLTVTab selectedSiteId={selectedSite.id} onNavigate={setActiveTab} />
         </TabErrorBoundary>
       </TabsContent>
