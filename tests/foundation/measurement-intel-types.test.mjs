@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EVIDENCE_KINDS, isDiagnosticEvidence } from '../../supabase/functions/_shared/measurement-intel/evidence.ts';
-import { SERIES, SERIES_KEYS, CHANGE_SERIES, seriesForChange } from '../../supabase/functions/_shared/measurement-intel/series.ts';
+import { SERIES, SERIES_KEYS, CHANGE_SERIES, MATERIAL_SETTINGS, seriesForChange } from '../../supabase/functions/_shared/measurement-intel/series.ts';
 
 const ok = {
   id: 'e1', kind: 'series_anomaly', source: 'form_sessions', subject: { metric: 'form_completions', formId: 'contact' },
@@ -68,4 +68,24 @@ test('every change maps to known series; unknown settings map to none', () => {
   assert.ok(seriesForChange('support_gpc').includes('analytics_accept_rate'));
   assert.deepEqual(seriesForChange('anonymize_ip'), []);
   assert.deepEqual(seriesForChange('no_such_setting'), []);
+});
+
+test('every series names its collector', () => {
+  const want = {
+    sessions: 'tracker', page_views: 'tracker', form_starts: 'tracker', form_completions: 'tracker',
+    form_completion_rate: 'tracker', goal_conversions: 'tracker', aggregate_visits: 'aggregate_beacon',
+    consent_choices: 'banner', analytics_accept_rate: 'banner', server_hits: 'server_adapter',
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(SERIES).map(([k, d]) => [k, d.collector])), want);
+});
+
+test('material settings are known changes that move at least one series', () => {
+  assert.deepEqual([...MATERIAL_SETTINGS].sort(), ['aggregate_measurement', 'consent_cmp', 'consent_setup',
+    'conversion_goals', 'cookie_consent_enabled', 'cookiefree_method', 'cookiefree_mode', 'session_timeout_minutes',
+    'timezone', 'tracking_mode']);
+  for (const s of MATERIAL_SETTINGS) {
+    assert.ok(Object.hasOwn(CHANGE_SERIES, s), `${s} is in CHANGE_SERIES`);
+    const v = CHANGE_SERIES[s];
+    assert.ok(v === 'all' || v.length > 0, `${s} moves a series`);
+  }
 });

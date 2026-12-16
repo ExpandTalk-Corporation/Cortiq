@@ -35,5 +35,5 @@ test('ga4-import pages over a total order and limits a truncated run to its comp
   for (const dim of ['date', 'pagePath', 'eventName', 'sessionSourceMedium', 'deviceCategory']) {
     assert.match(order, new RegExp(`dimensionName: '${dim}'`), `orderBys sorts on ${dim}`);
   }
-  assert.match(src, /p_through: completeThrough\(report\.rows, report\.truncated\)/);
+  assert.match(src, /p_through: replaceThrough\(report\.rows, report\.truncated, range\.startDate\)/);
 });

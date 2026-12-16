@@ -1,7 +1,8 @@
 // ga4-import/daily.ts: GA4 rows → masked daily rows; paging stops at 5 pages and reports truncation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeThrough, dailyRows, fetchAllPages, ga4Day, maskedPath, MAX_PAGES, PAGE_SIZE } from '../../supabase/functions/ga4-import/daily.ts';
+import { readFileSync } from 'node:fs';
+import { completeThrough, dailyRows, fetchAllPages, ga4Day, maskedPath, MAX_PAGES, PAGE_SIZE, replaceThrough } from '../../supabase/functions/ga4-import/daily.ts';
 
 const RANGE = { startDate: '2026-10-01', endDate: '2026-10-07' };
 const gaRow = (date, path, event, sm, device, eventCount, conversions) => ({
@@ -87,4 +88,20 @@ test('completeThrough is null for a full report and the day before the last read
   assert.equal(completeThrough(rows, true), '2026-10-03');
   assert.equal(completeThrough([gaRow('20261101', '/', 'a', '', '', 1, 1)], true), '2026-10-31');
   assert.equal(completeThrough([], true), null);
+});
+
+test('replaceThrough: null for a full report; never null for a truncated one', () => {
+  const rows = [gaRow('20261002', '/', 'a', '', '', 1, 1), gaRow('20261004', '/', 'a', '', '', 1, 1)];
+  assert.equal(replaceThrough(rows, false, RANGE.startDate), null);
+  assert.equal(replaceThrough(rows, true, RANGE.startDate), '2026-10-03');
+  assert.equal(replaceThrough([], true, RANGE.startDate), '2026-09-30', 'nothing read → the day before the range');
+  assert.equal(replaceThrough([gaRow('20261001', '/', 'a', '', '', 1, 1)], true, RANGE.startDate), '2026-09-30');
+});
+
+test('ga4-import answers 409 import_running on a second concurrent run and passes replaceThrough', () => {
+  const src = readFileSync(new URL('../../supabase/functions/ga4-import/index.ts', import.meta.url), 'utf8');
+  assert.match(src, /runError\?\.code === '23505'\) throw new GA4Error\('import_running', 409\)/);
+  assert.match(src, /p_through: replaceThrough\(report\.rows, report\.truncated, range\.startDate\)/);
+  const guard = readFileSync(new URL('../../supabase/functions/_shared/ga4-guard.ts', import.meta.url), 'utf8');
+  assert.match(guard, /import_running: '/);
 });

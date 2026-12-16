@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   ga4_property_not_found: 'The GA4 property could not be found. Check the GA4 Property ID.',
   ga4_quota_exceeded: 'Google Analytics quota exceeded. Try again later.',
   ga4_request_failed: 'Google Analytics returned an error.',
+  import_running: 'An import is already running for this site. Try again when it has finished.',
   internal_error: 'Something went wrong. Try again later.',
 };
 

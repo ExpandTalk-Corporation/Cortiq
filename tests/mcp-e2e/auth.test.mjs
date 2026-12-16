@@ -17,6 +17,9 @@ test('inactive key → 401', { skip }, async () => {
 test('expired key → 401', { skip }, async () => {
   assert.equal((await mcpCall(KEYS.A1_EXPIRED, ping)).status, 401);
 });
+test('key whose site moved to another owner → 401', { skip }, async () => {
+  assert.equal((await mcpCall(KEYS.XFER, ping)).status, 401);
+});
 test('key without analytics:read cannot call tools', { skip }, async () => {
   const r = await call(KEYS.A1_NONE, 'cortiq_top_pages', {});
   assert.equal(r.json.error.code, -32004);

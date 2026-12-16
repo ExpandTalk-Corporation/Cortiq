@@ -18,6 +18,7 @@ export type GA4ErrorCode =
   | 'ga4_property_not_found'
   | 'ga4_quota_exceeded'
   | 'ga4_request_failed'
+  | 'import_running'
   | 'internal_error';
 
 export const GA4_ERROR_MESSAGES: Record<GA4ErrorCode, string> = {
@@ -32,6 +33,7 @@ export const GA4_ERROR_MESSAGES: Record<GA4ErrorCode, string> = {
   ga4_property_not_found: 'The GA4 property could not be found.',
   ga4_quota_exceeded: 'Google Analytics quota exceeded. Try again later.',
   ga4_request_failed: 'Google Analytics returned an error.',
+  import_running: 'An import is already running for this site. Try again when it has finished.',
   internal_error: 'Something went wrong. Try again later.',
 };
 
