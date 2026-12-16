@@ -7,7 +7,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { asUser, OWNER, OTHER, S1, S2 } from './measurement-fixture.mjs';
 
 const MIG = new URL('../../supabase/migrations/', import.meta.url);
-const FILE = readdirSync(MIG).find((f) => f.endsWith('_ga4_external_conversions.sql'));
+const FILES = ['_ga4_external_conversions.sql', '_ga4_run_contract.sql']
+  .map((s) => readdirSync(MIG).find((f) => f.endsWith(s)));
 
 async function db() {
   const pg = new PGlite();
@@ -21,8 +22,10 @@ async function db() {
     INSERT INTO public.sites VALUES ('${S1}', '${OWNER}'), ('${S2}', '${OTHER}');
     GRANT USAGE ON SCHEMA auth TO authenticated; GRANT SELECT ON public.sites TO authenticated;
   `);
-  assert.ok(FILE, 'migration *_ga4_external_conversions.sql exists');
-  await pg.exec(readFileSync(new URL(FILE, MIG), 'utf8'));
+  for (const f of FILES) {
+    assert.ok(f, 'migration exists');
+    await pg.exec(readFileSync(new URL(f, MIG), 'utf8'));
+  }
   return pg;
 }
 
@@ -43,6 +46,15 @@ async function days(pg, site = S1) {
   return (await pg.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, conversions::int AS c
     FROM public.external_conversions_daily WHERE site_id = $1 ORDER BY day`, [site])).rows;
 }
+async function runAt(pg, site, from, to, ago) {   // a run that started `ago` before now
+  const r = await pg.query(`INSERT INTO public.external_import_runs (site_id, source, date_from, date_to, started_at)
+    VALUES ($1, 'ga4', $2, $3, now() - $4::interval) RETURNING id`, [site, from, to, ago]);
+  return r.rows[0].id;
+}
+const runRow = async (pg, id) => (await pg.query(`SELECT status, rows, skipped_days,
+  to_char(complete_through, 'YYYY-MM-DD') AS through FROM public.external_import_runs WHERE id = $1`, [id])).rows[0];
+const coverage = (pg, from, to, user = OWNER) => asUser(pg, user, async () => (await pg.query(
+  `SELECT day::text, coverage FROM public.get_import_coverage($1, 'ga4', $2::date, $3::date)`, [S1, from, to])).rows);
 
 test('re-importing the same range replaces it, never adds', async () => {
   const pg = await db();
@@ -65,7 +77,7 @@ test('an overlapping range only replaces its own days', async () => {
 test('rows outside the run range are ignored and equal keys are summed', async () => {
   const pg = await db();
   const id = await run(pg, S1, '2026-10-01', '2026-10-01');
-  const n = await replace(pg, id, [row('2026-10-01', 2), row('2026-10-01', 3), row('2026-09-30', 7)], 'truncated');
+  const n = await replace(pg, id, [row('2026-10-01', 2), row('2026-10-01', 3), row('2026-09-30', 7)], 'truncated', '2026-10-01');
   assert.equal(n, 1);
   assert.deepEqual(await days(pg), [{ day: '2026-10-01', c: 5 }]);
   const r = (await pg.query(`SELECT status, rows, finished_at IS NOT NULL AS done FROM public.external_import_runs WHERE id = $1`, [id])).rows[0];
@@ -126,10 +138,10 @@ test('retention trims by the site cutoff, keeps runs 400 days and times out stuc
   const recent = (await pg.query(`SELECT (now() - interval '5 days')::date::text AS d`)).rows[0].d;
   await replace(pg, await run(pg, S1, old, recent), [row(old, 1), row(recent, 1)]);
   await replace(pg, await run(pg, S2, old, old), [row(old, 1)]);           // S2: default 365 days, kept
+  const ancient = await run(pg, S1, recent, recent);   // before `stuck`: one running run per site and source
+  await pg.query(`UPDATE public.external_import_runs SET started_at = now() - interval '401 days', status = 'ok' WHERE id = $1`, [ancient]);
   const stuck = await run(pg, S1, recent, recent);
   await pg.query(`UPDATE public.external_import_runs SET started_at = now() - interval '2 hours' WHERE id = $1`, [stuck]);
-  const ancient = await run(pg, S1, recent, recent);
-  await pg.query(`UPDATE public.external_import_runs SET started_at = now() - interval '401 days', status = 'ok' WHERE id = $1`, [ancient]);
 
   const r = (await pg.query(`SELECT public.measurement_intel_retention() AS r`)).rows[0].r;
   assert.equal(r.external_conversions_daily, 1);
@@ -138,4 +150,70 @@ test('retention trims by the site cutoff, keeps runs 400 days and times out stuc
   assert.deepEqual((await days(pg)).map((d) => d.day), [recent]);
   assert.equal((await days(pg, S2)).length, 1);
   assert.equal((await pg.query(`SELECT status FROM public.external_import_runs WHERE id = $1`, [stuck])).rows[0].status, 'failed');
+});
+
+test('a truncated run without p_through is refused', async () => {
+  const pg = await db();
+  const id = await run(pg, S1, '2026-10-01', '2026-10-02');
+  await assert.rejects(replace(pg, id, [row('2026-10-01', 1)], 'truncated'), /needs p_through/);
+});
+
+test('a truncated run with nothing complete deletes nothing and covers nothing', async () => {
+  const pg = await db();
+  await replace(pg, await run(pg, S1, '2026-10-01', '2026-10-02'), [row('2026-10-01', 3), row('2026-10-02', 4)]);
+  const id = await run(pg, S1, '2026-10-01', '2026-10-02');
+  assert.equal(await replace(pg, id, [], 'truncated', '2026-09-30'), 0);
+  assert.deepEqual(await days(pg), [{ day: '2026-10-01', c: 3 }, { day: '2026-10-02', c: 4 }]);
+  assert.deepEqual(await runRow(pg, id), { status: 'truncated', rows: 0, skipped_days: 0, through: null });
+});
+
+test('only one running import per site and source', async () => {
+  const pg = await db();
+  await run(pg, S1, '2026-10-01', '2026-10-02');
+  await assert.rejects(run(pg, S1, '2026-10-03', '2026-10-04'), /external_import_runs_one_running/);
+  await run(pg, S2, '2026-10-01', '2026-10-02');   // another site is independent
+});
+
+test('an older run never overwrites days a newer run finished', async () => {
+  const pg = await db();
+  const newer = await run(pg, S1, '2026-10-01', '2026-10-03');
+  await replace(pg, newer, [row('2026-10-01', 5), row('2026-10-02', 5), row('2026-10-03', 5)]);
+  const older = await runAt(pg, S1, '2026-10-01', '2026-10-03', '10 minutes');
+  assert.equal(await replace(pg, older, [row('2026-10-01', 1), row('2026-10-02', 1), row('2026-10-03', 1)]), 0);
+  assert.deepEqual((await days(pg)).map((d) => d.c), [5, 5, 5]);
+  assert.deepEqual(await runRow(pg, older), { status: 'superseded', rows: 0, skipped_days: 3, through: '2026-10-03' });
+});
+
+test('a partly overlapping older run writes only the days no newer run covers', async () => {
+  const pg = await db();
+  const newer = await run(pg, S1, '2026-10-02', '2026-10-03');
+  await replace(pg, newer, [row('2026-10-02', 5)]);   // 10-03 has no conversions: covered all the same
+  const older = await runAt(pg, S1, '2026-10-01', '2026-10-04', '10 minutes');
+  await replace(pg, older, ['01', '02', '03', '04'].map((d) => row(`2026-10-${d}`, 1)));
+  assert.deepEqual(await days(pg), [
+    { day: '2026-10-01', c: 1 }, { day: '2026-10-02', c: 5 }, { day: '2026-10-04', c: 1 },
+  ]);
+  assert.deepEqual(await runRow(pg, older), { status: 'ok', rows: 2, skipped_days: 2, through: '2026-10-04' });
+});
+
+test('import coverage follows complete_through; failed runs and other users see unknown', async () => {
+  const pg = await db();
+  await replace(pg, await run(pg, S1, '2026-10-01', '2026-10-04'), [row('2026-10-01', 1)], 'truncated', '2026-10-02');
+  const failed = await run(pg, S1, '2026-10-05', '2026-10-06');
+  await pg.query(`UPDATE public.external_import_runs SET status = 'failed' WHERE id = $1`, [failed]);
+  assert.deepEqual(await coverage(pg, '2026-10-01', '2026-10-06'), [
+    { day: '2026-10-01', coverage: 'measured' }, { day: '2026-10-02', coverage: 'measured' },
+    { day: '2026-10-03', coverage: 'unknown' }, { day: '2026-10-04', coverage: 'unknown' },
+    { day: '2026-10-05', coverage: 'unknown' }, { day: '2026-10-06', coverage: 'unknown' },
+  ]);
+  assert.ok((await coverage(pg, '2026-10-01', '2026-10-02', OTHER)).every((r) => r.coverage === 'unknown'));
+  await assert.rejects(coverage(pg, '2026-10-02', '2026-10-01'), /invalid range/);
+  await assert.rejects(coverage(pg, '2025-01-01', '2026-10-01'), /invalid range/);
+});
+
+test('an ok run is complete through its date_to', async () => {
+  const pg = await db();
+  const id = await run(pg, S1, '2026-10-01', '2026-10-02');
+  await replace(pg, id, [row('2026-10-01', 1)]);
+  assert.equal((await runRow(pg, id)).through, '2026-10-02');
 });

@@ -4,7 +4,7 @@ import { requireSiteManager } from '../_shared/site-access.ts';
 import {
   GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
 } from '../_shared/ga4-guard.ts';
-import { completeThrough, dailyRows, fetchAllPages, PAGE_SIZE } from './daily.ts';
+import { dailyRows, fetchAllPages, PAGE_SIZE, replaceThrough } from './daily.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -72,6 +72,7 @@ serve(async (req) => {
       .insert({ site_id: siteId, source: 'ga4', date_from: range.startDate, date_to: range.endDate })
       .select('id')
       .single();
+    if (runError?.code === '23505') throw new GA4Error('import_running', 409);   // external_import_runs_one_running
     if (runError || !run) {
       console.error('[ga4-import] run insert failed', runError?.code ?? '');
       throw new GA4Error('internal_error', 500);
@@ -90,7 +91,7 @@ serve(async (req) => {
       const { data: stored, error } = await supabase.rpc('replace_external_conversions', {
         p_run_id: run.id, p_rows: rows, p_status: status,
         // A truncated run replaces only the days GA4 returned in full.
-        p_through: completeThrough(report.rows, report.truncated),
+        p_through: replaceThrough(report.rows, report.truncated, range.startDate),
       });
       if (error) {
         console.error('[ga4-import] replace failed', error.code ?? '');

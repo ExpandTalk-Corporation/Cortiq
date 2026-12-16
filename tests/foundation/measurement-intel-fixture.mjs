@@ -6,7 +6,7 @@ import { measurementDb, asUser, OWNER, OTHER, S1, S2 } from './measurement-fixtu
 export { asUser, OWNER, OTHER, S1, S2 };
 
 const MIG = new URL('../../supabase/migrations/', import.meta.url);
-export const INTEL_MIGRATIONS = ['_ga4_external_conversions.sql', '_site_change_log.sql', '_measurement_series.sql'];
+export const INTEL_MIGRATIONS = ['_ga4_external_conversions.sql', '_site_change_log.sql', '_measurement_series.sql', '_ga4_run_contract.sql'];
 const own = `site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid())`;
 
 /** upTo = how many of INTEL_MIGRATIONS to load (Task 2 tests run before the series migration exists). */

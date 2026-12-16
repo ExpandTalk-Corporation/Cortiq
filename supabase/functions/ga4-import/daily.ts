@@ -94,6 +94,22 @@ export function completeThrough(reportRows: any[], truncated: boolean): string |
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
+/**
+ * p_through for replace_external_conversions: null for a complete report; for a truncated one the last complete
+ * day, or the day before the range when no day was read in full (so the RPC deletes nothing).
+ */
+// deno-lint-ignore no-explicit-any
+export function replaceThrough(reportRows: any[], truncated: boolean, startDate: string): string | null {
+  if (!truncated) return null;
+  const through = completeThrough(reportRows, true);
+  if (through) return through;
+  const d = new Date(`${startDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  // A GA4 date minus one calendar day, not a timestamp cut to a UTC day.
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
 /** Reads runReport pages by offset until GA4 has no more rows, at most MAX_PAGES. */
 // deno-lint-ignore no-explicit-any
 export async function fetchAllPages(fetchPage: (offset: number) => Promise<any>): Promise<{ rows: any[]; truncated: boolean }> {
