@@ -146,6 +146,12 @@ Upload function: `google-ads-quality-upload` — requires a Google Ads connectio
 | New columns on `conversion_events` | `gclid`, `hashed_email`, `lead_quality`, `quality_value`, `upload_status` |
 | New columns on `sites` | `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` (the webhook secret is sealed in `site_secrets`) |
 
+### GA4 import target (2026-12-16)
+`ga4-import` writes `external_conversions_daily` (one row per GA4 day = vendor day, event, source/medium, device,
+masked path) through `replace_external_conversions`: a re-import replaces its day range. Runs are logged in
+`external_import_runs`. `conversion_events` refuses `event_type = 'ga4_import'` (CHECK); `ga4-import-target.test.mjs`
+fails if any code mentions it. Retention: `measurement_intel_retention()` (site cutoff; runs 400 days).
+
 ### RLS convention
 All new tables use: `site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid())`. Edge Function writes use `SUPABASE_SERVICE_ROLE_KEY` (bypasses RLS).
 
