@@ -137,8 +137,20 @@ function fakeBrowser(loadsFor) {
             const parts = sel.split(',').map((s) => s.trim());
             return Object.entries(spec.elements ?? {}).filter(([key]) => parts.includes(key)).map(([, v]) => makeElement(v));
           };
+          let interacted = false;
+          // r.frame 'sub': the request comes from an embedded frame. r.body: response body (string) for script hashing;
+          // r.respStatus / r.headers: the response's status and headers.
+          const emit = (list) => {
+            for (const r of list ?? []) {
+              const request = { url: () => r.url, postData: () => r.postData ?? null, resourceType: () => 'script', frame: () => (r.frame === 'sub' ? sub : main), ...(r.initiator ? { initiator: () => r.initiator } : {}) };
+              for (const fn of listeners) fn(request);
+              const res = { request: () => request, url: () => r.url, status: () => r.respStatus ?? 200, headers: () => r.headers ?? {}, buffer: async () => { buffered.push(r.url); return Buffer.from(r.body ?? ''); } };
+              for (const fn of responseListeners) fn(res);
+            }
+          };
           const load = (spec) => {
             currentSpec = spec;
+            interacted = false;
             const keys = spec.storage ?? [];
             win = { ...(spec.globals ?? {}), dataLayer: [], localStorage: { length: keys.length, key: (i) => keys[i], getItem: (k) => (spec.storageValues ?? {})[k] ?? null }, sessionStorage: { length: 0 } };
             win.document = {
@@ -155,14 +167,7 @@ function fakeBrowser(loadsFor) {
             cookies = [...cookies.filter((c) => !(spec.cookies ?? []).some((n) => same(c, n))), ...(spec.cookies ?? [])];
             // spec.tags: [{ src, integrity, crossorigin }] — <script> elements in the DOM after the load.
             win.document.scripts = (spec.tags ?? []).map((t) => ({ src: t.src, getAttribute: (n) => t[n] ?? null }));
-            // r.frame 'sub': the request comes from an embedded frame. r.body: response body (string) for script hashing;
-            // r.respStatus / r.headers: the response's status and headers.
-            for (const r of spec.requests ?? []) {
-              const request = { url: () => r.url, postData: () => r.postData ?? null, resourceType: () => 'script', frame: () => (r.frame === 'sub' ? sub : main), ...(r.initiator ? { initiator: () => r.initiator } : {}) };
-              for (const fn of listeners) fn(request);
-              const res = { request: () => request, url: () => r.url, status: () => r.respStatus ?? 200, headers: () => r.headers ?? {}, buffer: async () => { buffered.push(r.url); return Buffer.from(r.body ?? ''); } };
-              for (const fn of responseListeners) fn(res);
-            }
+            emit(spec.requests);
             return { status: () => spec.status ?? 200, headers: () => spec.headers ?? {} };
           };
           const run = (fn, args) => {
@@ -177,6 +182,8 @@ function fakeBrowser(loadsFor) {
             async goto() { loads.push(...loadsFor()); return load(loads.shift()); },
             async reload() { return load(loads.shift() ?? {}); },
             async waitForNetworkIdle() {},
+            // spec.delayed: requests a script sends only after the first user interaction (WP Rocket "delay JS").
+            mouse: { async move() { if (!interacted) { interacted = true; emit(currentSpec.delayed); } } },
             url: () => 'https://new.example/', mainFrame: () => main, frames: () => [main, ...frames],
             // spec.rejectEvaluate: ['pageMeta', 'storageVerdicts'] — simulates an execution context destroyed
             // mid-evaluate for those specific window.__tc calls, leaving every other evaluate unaffected.
@@ -208,6 +215,16 @@ const cookiebot = (hasResponse) => ({ Cookiebot: { hasResponse, submitCustomCons
 test('observeState records the HTTP status of the main document', async () => {
   const out = await probe(['none'], { none: [{ status: 500 }] });
   assert.equal(out.none.status, 500);
+});
+
+test('observeState moves the mouse after each load so interaction-delayed scripts (WP Rocket) run', async () => {
+  const gtm = { url: 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST' };
+  const none = await probe(['none'], { none: [{ delayed: [gtm] }] });
+  assert.ok(none.none.requests.some((r) => r.url === gtm.url));
+  // After a consent choice only the reloaded page view counts, and it needs its own interaction.
+  const accept = await probe(['accept'], { accept: [{ globals: cookiebot(false), banner: true }, { globals: cookiebot(true), delayed: [gtm] }] });
+  assert.equal(accept.accept.method, 'adapter');
+  assert.ok(accept.accept.requests.some((r) => r.url === gtm.url));
 });
 
 test('observeState only flags Enhanced Conversions on requests to Google hosts', async () => {

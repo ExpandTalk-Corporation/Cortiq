@@ -462,6 +462,14 @@ async function observeState(browser, state, context, inPageSource) {
       })().catch(() => {}));
     });
   }
+  // Some sites delay scripts until the first user interaction (WP Rocket "Delay JavaScript execution"
+  // loads GTM on mousemove/keydown/touch). A real visitor triggers that at once, so move the mouse after
+  // every load. Never scroll or click here: some cookie banners treat scrolling as consent.
+  const interact = async () => {
+    await p.mouse.move(200, 200);
+    await p.mouse.move(420, 360, { steps: 5 });
+    await p.waitForNetworkIdle({ idleTime: 1500, timeout: 10000 }).catch(() => {});
+  };
   p.on('request', (r) => {
     const url = r.url();
     if (out.requests.length >= 2000 || !/^https?:/.test(url)) return;
@@ -490,6 +498,7 @@ async function observeState(browser, state, context, inPageSource) {
     });
     const res = await p.goto(context.url, { waitUntil: 'load', timeout: 30000 });
     await p.waitForNetworkIdle({ idleTime: 1500, timeout: 10000 }).catch(() => {});
+    await interact();
     await p.evaluate(inPageSource);
     const status = res ? res.status() : 0;
     out.status = status;
@@ -538,6 +547,7 @@ async function observeState(browser, state, context, inPageSource) {
         const reloaded = await p.reload({ waitUntil: 'load', timeout: 30000 });
         out.status = reloaded ? reloaded.status() : 0;
         await p.waitForNetworkIdle({ idleTime: 1500, timeout: 10000 }).catch(() => {});
+        await interact();
         await p.evaluate(inPageSource);
       }
     }
