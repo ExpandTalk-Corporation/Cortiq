@@ -1,5 +1,15 @@
 # MCP Plan 1 — Foundation (auth, scoping, rate limit, audit, docs) Implementation Plan
 
+> **Amended 2026-12-08** (`docs/superpowers/specs/2026-12-08-mcp-gap-analysis.md`, P0):
+> - Before internal deploy, PR #237 must close M2 (charge before lookup/authorize, capped audit writes), M8 (public-api
+>   output privacy, no raw IP), M8b (CSV formula injection in `public-api` `convertToCSV`), M8c (raw IP in MCP
+>   `log_api_usage`) and M10 (`readAll` `max` required, total cap across `readAllIn` chunks).
+> - Service role + `ScopedDb` (§5.6 of the spec) is **interim only**. Follow-up **Plan 1b**: MCP and REST reads run
+>   with a short-lived minted JWT (`sub` = site owner, `cortiq_site` claim) plus RESTRICTIVE site and read-only
+>   policies, so existing RLS and dashboard RPCs enforce isolation. External launch is blocked on Plan 1b's tests.
+> - Protocol version / Streamable HTTP and OAuth move to Plan 4; `structuredContent`/`outputSchema`/`isError`
+>   denials to Plan 5. Not #237 blockers.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
