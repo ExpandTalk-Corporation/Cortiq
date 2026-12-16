@@ -7,7 +7,7 @@ import { jurisdictionDb, asUser, read, OWNER, ADMIN, S1, S2 } from './jurisdicti
 import { NOT_YET_WIRED, WIRED_COLLECTORS, marketsForCountry, parseAdminOverview, rulesMatrix } from '../../src/lib/jurisdictionAdmin.ts';
 import { MARKETS, PACK, PURPOSES } from '../../src/lib/jurisdiction.ts';
 
-const MIGRATION = '../../supabase/migrations/20261219000001_jurisdiction_admin_view.sql';
+const MIGRATION = '../../supabase/migrations/20261231200027_jurisdiction_admin_view.sql';
 
 test('collectors: wired list equals the latest fn CHECK; unwired list equals the runbook section', () => {
   const dir = new URL('../../supabase/migrations/', import.meta.url);
@@ -93,12 +93,12 @@ test('admin RPC: admin only, search_path empty, revoked from anon; shadow totals
   } finally { await pg.close(); }
 });
 
-test('Compliance Center: admins only, read-only, disclaimer, mounted in the rules tab', () => {
+test('Compliance Center: admins only, read-only, disclaimer, mounted in Markets & legal rules', () => {
   const ui = readFileSync(new URL('../../src/components/dashboard/jurisdiction/ComplianceCenter.tsx', import.meta.url), 'utf8');
   assert.match(ui, /DISCLAIMER/);
   assert.match(ui, /if \(!isAdmin\) return null;/);
   assert.doesNotMatch(ui, /<Button|onClick|\.insert\(|\.update\(|\.upsert\(|\.delete\(/, 'no approve button, no emergency stop, no writes');
   for (const bad of [/no consent needed/i, /GDPR-compliant without consent/i, /no banner needed/i]) assert.doesNotMatch(ui, bad);
-  const cmp = readFileSync(new URL('../../src/components/dashboard/CMPDashboard.tsx', import.meta.url), 'utf8');
-  assert.match(cmp, /<RulesByMarketTab selectedSite=\{selectedSite\} \/>\s*<ComplianceCenter \/>/);
+  const markets = readFileSync(new URL('../../src/components/dashboard/tabs/MarketsTab.tsx', import.meta.url), 'utf8');
+  assert.match(markets, /<ComplianceCenter \/>/);
 });
