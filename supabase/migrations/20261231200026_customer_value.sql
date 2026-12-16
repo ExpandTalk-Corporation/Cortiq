@@ -32,8 +32,11 @@ LANGUAGE plpgsql
 STABLE
 SECURITY INVOKER
 SET search_path = ''
+SET "TimeZone" = 'UTC'
 AS $$
 DECLARE
+  -- Report days are the site's local days: p_from/p_to below are read in its zone.
+  v_site_tz text := public.use_site_timezone(p_site_id);
   v_totals jsonb;
   v_events jsonb;
 BEGIN

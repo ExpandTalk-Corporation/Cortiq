@@ -1,5 +1,5 @@
 -- Run only in an EMPTY, disposable database. All fixtures roll back.
--- Customer value tab: get_customer_value + sites.avg_customer_value (20261225000002_customer_value.sql).
+-- Customer value tab: get_customer_value + sites.avg_customer_value (20261231200026_customer_value.sql).
 BEGIN;
 CREATE ROLE anon;
 CREATE ROLE authenticated;
@@ -7,13 +7,20 @@ CREATE SCHEMA auth;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
-CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL);
+CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid NOT NULL, timezone text NOT NULL DEFAULT 'UTC');
+-- Same as 20261231200012_site_timezone.sql.
+CREATE FUNCTION public.site_tz(p_site_id uuid) RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT coalesce((SELECT s.timezone FROM public.sites s WHERE s.id = p_site_id), 'UTC')
+$$;
+CREATE FUNCTION public.use_site_timezone(p_site_id uuid) RETURNS text LANGUAGE plpgsql VOLATILE SET search_path = '' AS $$
+DECLARE v_tz text := public.site_tz(p_site_id);
+BEGIN PERFORM pg_catalog.set_config('TimeZone', v_tz, true); RETURN v_tz; END; $$;
 CREATE TABLE public.conversion_events (
   site_id uuid, session_id uuid, event_name text, element_selector text, event_value numeric, created_at timestamptz);
 
-\ir ../../supabase/migrations/20261225000002_customer_value.sql
+\ir ../../supabase/migrations/20261231200026_customer_value.sql
 
-INSERT INTO public.sites VALUES
+INSERT INTO public.sites (id, user_id) VALUES
   ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
   ('22222222-2222-4222-8222-222222222222', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 
@@ -67,6 +74,13 @@ BEGIN
   d := r->'events'->0;
   ASSERT d->>'event_name' = 'Contact form' AND (d->>'conversions')::int = 3 AND (d->>'valued_conversions')::int = 0,
     'largest first: ' || d::text;
+
+  -- Site days: in Stockholm (UTC+1 in November) 2026-10-31 23:59Z is already 1 November and
+  -- 2026-11-30 23:59Z is 1 December.
+  UPDATE public.sites SET timezone = 'Europe/Stockholm' WHERE id = a;
+  r := public.get_customer_value(a, '2026-11-01', '2026-11-30');
+  ASSERT (r->>'conversions')::int = 4, 'local days shift both edges: ' || r::text;
+  UPDATE public.sites SET timezone = 'UTC' WHERE id = a;
 
   r := public.get_customer_value(a, '2026-01-01', '2026-01-31');
   ASSERT (r->>'conversions')::int = 0 AND r->'events' = '[]'::jsonb AND (r->>'own_value_sum')::numeric = 0, 'empty: ' || r::text;

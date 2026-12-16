@@ -11539,6 +11539,8 @@ export type Database = {
       }
       get_customer_value: {
         Args: { p_from: string; p_site_id: string; p_to: string }
+        Returns: Json
+      }
       get_data_coverage: {
         Args: {
           p_from: string
