@@ -173,12 +173,13 @@ Gate:
 
 Order:
 1. Merge the PR to main.
-2. `supabase db push --remote --yes` (migrations `20261231200028`–`20261231200032`).
+2. `supabase db push --remote --yes` (migrations `20261231200028`–`20261231200033`).
 3. `supabase functions deploy track-event ecommerce-tracking mcp-server`.
 4. `supabase functions delete funnel-analyzer`.
-5. `npm run build`, then FTP `dist/`. The tracker is 5.5.25 and the Funnels tab ships in the same dist.
-6. GitHub release v5.5.25 (WordPress plugin zip).
-7. Run the "Checks after deploy" queries above after one hour (hourly job) and the next morning (nightly job).
+5. `npm run build`, then FTP `dist/`. The tracker is 5.5.28 and the Funnels tab ships in the same dist.
+6. GitHub release v5.5.28 (WordPress plugin zip).
+7. Changelog note (and a short email to existing customers) that DPA 1.9 adds funnel steps; not a material change, but the jurist review recommends the notice.
+8. Run the "Checks after deploy" queries above after one hour (hourly job) and the next morning (nightly job).
 
 Rollback: the tab reads only the RPCs. To stop ingest without a deploy, unschedule nothing; instead redeploy
 `track-event` and `ecommerce-tracking` from the previous commit. The tables stay, and retention cleans them.

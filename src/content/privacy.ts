@@ -209,7 +209,7 @@ export const PRIVACY: ContentPageData = {
             'Scroll depth and heatmaps',
             'Form interactions and form submissions. Field content is not captured, with one exception in Full mode, only if the site operator sets it up: when a form asks how you heard about the site, the option you select in that one list or choice field is stored as a source category from a fixed list (for example “search engine” or “podcast”). No other field is read for this, and free text is never read for it. (Hashing of an email address with marketing consent is described in section 6.5.)',
             'E-commerce events and conversions (full mode)',
-            'Funnel steps: the order of events within one visit (for example product page, cart, checkout), so the site can see how many visits reach each step. Reports count visits, not people.',
+            'Funnel steps: the order of events within one visit (for example product page, cart, checkout), so the site can see how many visits reach each step. Stored: event name, time, page address without query string and limited event details the site sends (for example product or plan); values that look like email addresses or identifiers are masked. Reports count visits, not people.',
             'In-browser bot checks — bot probe (device capability signals, sent only for clients that look automated), honeypot and canary links',
           ],
         },
@@ -324,7 +324,7 @@ export const PRIVACY: ContentPageData = {
           type: 'table',
           head: ['Data', 'Retention'],
           rows: [
-            ['Visitor analytics and AI-bot traffic on a website: page views, sessions, interactions, heatmap data, form analytics, conversion events (including hashed email and click IDs), visitor profiles, AI referral records, AI-bot traffic, AI agent sessions and journeys', 'The retention period in the site\'s GDPR settings (default 365 days; 365 days for sites without settings). A daily job deletes older data'],
+            ['Visitor analytics and AI-bot traffic on a website: page views, sessions, interactions, heatmap data, form analytics, funnel steps, conversion events (including hashed email and click IDs), visitor profiles, AI referral records, AI-bot traffic, AI agent sessions and journeys', 'The retention period in the site\'s GDPR settings (default 365 days; 365 days for sites without settings). A daily job deletes older data'],
             ['Truncated IP on AI-bot records', '30 days'],
             ['Server-log (Cloudflare) records', '90 days, or the site\'s retention period if shorter'],
             ['Bot detection records and hourly bot statistics', '365 days'],
