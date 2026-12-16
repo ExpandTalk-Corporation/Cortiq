@@ -8,7 +8,7 @@ line facts are current. A PR starts only after the previous one is merged and de
 | PR | Plan | Status |
 |---|---|---|
 | 0 | GA4 import fix (§4) — `2026-12-16-measurement-intelligence-pr0-ga4-import.md` | merged #282, db pushed + deployed 2026-12-16 |
-| 1 | Data model (§5, §6, §7.1–7.2, §10) — `2026-12-16-measurement-intelligence-pr1-data-model.md` | written |
+| 1 | Data model (§5, §6, §7.1–7.2, §10) — `2026-12-16-measurement-intelligence-pr1-data-model.md` | merged #283, db pushed 2026-12-16 |
 | 2 | Detector, diagnosis, incidents in shadow, backtest + export scripts (§7.3–§9, §14) | written after PR 1 merges |
 | 3 | Shared tool layer: access policy, response contract, new tools, Ask AI + Insights on the catalog (§11) | written after PR 2 merges |
 | 4 | Notifications, incident card, feedback (§12, §13) | written after PR 3 merges |
