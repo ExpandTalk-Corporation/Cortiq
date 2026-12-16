@@ -35,9 +35,9 @@ const row = (day, conversions, extra = {}) => ({
   day, event_name: 'generate_lead', source_medium: 'google / organic', device: 'desktop', page_path: '/contact',
   conversions, event_count: conversions, ...extra,
 });
-async function replace(pg, runId, rows, status = 'ok') {
-  return (await pg.query(`SELECT public.replace_external_conversions($1, $2::jsonb, $3) AS n`,
-    [runId, JSON.stringify(rows), status])).rows[0].n;
+async function replace(pg, runId, rows, status = 'ok', through = null) {
+  return (await pg.query(`SELECT public.replace_external_conversions($1, $2::jsonb, $3, $4::date) AS n`,
+    [runId, JSON.stringify(rows), status, through])).rows[0].n;
 }
 async function days(pg, site = S1) {
   return (await pg.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, conversions::int AS c
@@ -70,6 +70,23 @@ test('rows outside the run range are ignored and equal keys are summed', async (
   assert.deepEqual(await days(pg), [{ day: '2026-10-01', c: 5 }]);
   const r = (await pg.query(`SELECT status, rows, finished_at IS NOT NULL AS done FROM public.external_import_runs WHERE id = $1`, [id])).rows[0];
   assert.deepEqual(r, { status: 'truncated', rows: 1, done: true });
+});
+
+test('a truncated run only replaces the days it read completely', async () => {
+  const pg = await db();
+  const week = ['01', '02', '03', '04', '05', '06', '07'].map((d) => `2026-10-${d}`);
+  await replace(pg, await run(pg, S1, week[0], week[6]), week.map((d) => row(d, 2)));
+  // GA4 stopped partway through 10-04: rows for 01..04 arrived, 04 is partial.
+  await replace(pg, await run(pg, S1, week[0], week[6]), week.slice(0, 4).map((d) => row(d, 9)), 'truncated', week[2]);
+  assert.deepEqual((await days(pg)).map((d) => d.c), [9, 9, 9, 2, 2, 2, 2]);
+});
+
+test('a truncated run with no complete day changes nothing', async () => {
+  const pg = await db();
+  await replace(pg, await run(pg, S1, '2026-10-01', '2026-10-02'), [row('2026-10-01', 2), row('2026-10-02', 2)]);
+  const n = await replace(pg, await run(pg, S1, '2026-10-01', '2026-10-02'), [row('2026-10-01', 9)], 'truncated', '2026-09-30');
+  assert.equal(n, 0);
+  assert.deepEqual((await days(pg)).map((d) => d.c), [2, 2]);
 });
 
 test('a finished run cannot be replayed and the status is validated', async () => {

@@ -1,7 +1,7 @@
 // ga4-import/daily.ts: GA4 rows → masked daily rows; paging stops at 5 pages and reports truncation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dailyRows, fetchAllPages, ga4Day, maskedPath, MAX_PAGES, PAGE_SIZE } from '../../supabase/functions/ga4-import/daily.ts';
+import { completeThrough, dailyRows, fetchAllPages, ga4Day, maskedPath, MAX_PAGES, PAGE_SIZE } from '../../supabase/functions/ga4-import/daily.ts';
 
 const RANGE = { startDate: '2026-10-01', endDate: '2026-10-07' };
 const gaRow = (date, path, event, sm, device, eventCount, conversions) => ({
@@ -73,4 +73,18 @@ test('fetchAllPages stops after MAX_PAGES and reports truncation', async () => {
 
 test('fetchAllPages handles an empty report', async () => {
   assert.deepEqual(await fetchAllPages(async () => ({})), { rows: [], truncated: false });
+});
+
+test('a GA4 row repeated across pages is counted once', () => {
+  const dup = gaRow('20261001', '/contact', 'generate_lead', 'x', 'desktop', 4, 2);
+  const rows = dailyRows([dup, gaRow('20261001', '/contact', 'generate_lead', 'x', 'mobile', 1, 1), dup], RANGE);
+  assert.deepEqual(rows.map((r) => [r.device, r.conversions, r.event_count]), [['desktop', 2, 4], ['mobile', 1, 1]]);
+});
+
+test('completeThrough is null for a full report and the day before the last read day when truncated', () => {
+  const rows = [gaRow('20261002', '/', 'a', '', '', 1, 1), gaRow('20261004', '/', 'a', '', '', 1, 1)];
+  assert.equal(completeThrough(rows, false), null);
+  assert.equal(completeThrough(rows, true), '2026-10-03');
+  assert.equal(completeThrough([gaRow('20261101', '/', 'a', '', '', 1, 1)], true), '2026-10-31');
+  assert.equal(completeThrough([], true), null);
 });

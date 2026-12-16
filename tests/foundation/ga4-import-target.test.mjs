@@ -28,3 +28,12 @@ test('ga4-import stores through replace_external_conversions and never touches c
   assert.doesNotMatch(src, /from\('conversion_events'\)/);
   assert.match(src, /name: 'date'/, 'GA4 request carries the date dimension');
 });
+
+test('ga4-import pages over a total order and limits a truncated run to its complete days', () => {
+  const src = readFileSync(join(ROOT, 'supabase/functions/ga4-import/index.ts'), 'utf8');
+  const order = src.slice(src.indexOf('orderBys'), src.indexOf('limit: PAGE_SIZE'));
+  for (const dim of ['date', 'pagePath', 'eventName', 'sessionSourceMedium', 'deviceCategory']) {
+    assert.match(order, new RegExp(`dimensionName: '${dim}'`), `orderBys sorts on ${dim}`);
+  }
+  assert.match(src, /p_through: completeThrough\(report\.rows, report\.truncated\)/);
+});

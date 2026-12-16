@@ -39,9 +39,14 @@ export function maskedPath(pagePath: string): string {
 // deno-lint-ignore no-explicit-any
 export function dailyRows(reportRows: any[], range: { startDate: string; endDate: string }): DailyRow[] {
   const out = new Map<string, DailyRow>();
+  // GA4 returns one row per dimension tuple; a repeat can only be the same row on two pages.
+  const seen = new Set<string>();
   for (const row of reportRows) {
     // deno-lint-ignore no-explicit-any
     const dims: string[] = (row?.dimensionValues ?? []).map((v: any) => String(v?.value ?? ''));
+    const raw = dims.join('');
+    if (seen.has(raw)) continue;
+    seen.add(raw);
     // deno-lint-ignore no-explicit-any
     const metrics: string[] = (row?.metricValues ?? []).map((v: any) => String(v?.value ?? '0'));
     const [date = '', pagePath = '', eventName = '', sourceMedium = '', device = ''] = dims;
@@ -67,6 +72,26 @@ export function dailyRows(reportRows: any[], range: { startDate: string; endDate
     out.set(key, acc);
   }
   return [...out.values()];
+}
+
+/**
+ * The last GA4 day a truncated report holds completely: the day before the last day read (rows are sorted by
+ * date, so the last day may be cut off). Null for a complete report, so the whole range is replaced.
+ */
+// deno-lint-ignore no-explicit-any
+export function completeThrough(reportRows: any[], truncated: boolean): string | null {
+  if (!truncated) return null;
+  let last: string | null = null;
+  for (const row of reportRows) {
+    const day = ga4Day(String(row?.dimensionValues?.[0]?.value ?? ''));
+    if (day && (!last || day > last)) last = day;
+  }
+  if (!last) return null;
+  const d = new Date(`${last}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  // A GA4 date (YYYY-MM-DD) minus one calendar day, not a timestamp cut to a UTC day.
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
 /** Reads runReport pages by offset until GA4 has no more rows, at most MAX_PAGES. */

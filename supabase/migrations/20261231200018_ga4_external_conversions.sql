@@ -47,7 +47,10 @@ GRANT ALL ON public.external_import_runs, public.external_conversions_daily TO s
 
 -- Replaces the run's site/source/day range with p_rows and closes the run. Rows outside the range are ignored;
 -- rows that share a key after path masking are summed. A run can be finished once.
-CREATE OR REPLACE FUNCTION public.replace_external_conversions(p_run_id uuid, p_rows jsonb, p_status text)
+-- p_through (a truncated run): the last day GA4 returned completely. Days after it are neither deleted nor written,
+-- so a cut-off import never wipes days an earlier import stored in full.
+CREATE OR REPLACE FUNCTION public.replace_external_conversions(p_run_id uuid, p_rows jsonb, p_status text,
+                                                               p_through date DEFAULT NULL)
 RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -56,6 +59,7 @@ AS $$
 DECLARE
   v_run public.external_import_runs%ROWTYPE;
   v_n   integer;
+  v_to  date;
 BEGIN
   IF p_status IS NULL OR p_status NOT IN ('ok', 'truncated') THEN
     RAISE EXCEPTION 'invalid status %', p_status;
@@ -66,9 +70,10 @@ BEGIN
   END IF;
   -- Two imports of the same site and source run one after the other.
   PERFORM pg_advisory_xact_lock(hashtext('external_conversions:' || v_run.site_id::text || ':' || v_run.source));
+  v_to := least(v_run.date_to, coalesce(p_through, v_run.date_to));
 
   DELETE FROM public.external_conversions_daily
-   WHERE site_id = v_run.site_id AND source = v_run.source AND day BETWEEN v_run.date_from AND v_run.date_to;
+   WHERE site_id = v_run.site_id AND source = v_run.source AND day BETWEEN v_run.date_from AND v_to;
 
   INSERT INTO public.external_conversions_daily
     (site_id, source, day, event_name, source_medium, device, page_path, conversions, event_count, run_id)
@@ -76,7 +81,7 @@ BEGIN
          coalesce(nullif(x.page_path, ''), '/'), sum(x.conversions), sum(coalesce(x.event_count, 0)), v_run.id
     FROM jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb))
          AS x(day date, event_name text, source_medium text, device text, page_path text, conversions numeric, event_count bigint)
-   WHERE x.day BETWEEN v_run.date_from AND v_run.date_to
+   WHERE x.day BETWEEN v_run.date_from AND v_to
      AND coalesce(x.event_name, '') <> '' AND x.conversions > 0
    GROUP BY x.day, x.event_name, coalesce(x.source_medium, ''), coalesce(x.device, ''), coalesce(nullif(x.page_path, ''), '/');
   GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -85,8 +90,8 @@ BEGIN
   RETURN v_n;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.replace_external_conversions(uuid, jsonb, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.replace_external_conversions(uuid, jsonb, text) TO service_role;
+REVOKE ALL ON FUNCTION public.replace_external_conversions(uuid, jsonb, text, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.replace_external_conversions(uuid, jsonb, text, date) TO service_role;
 
 -- First-party conversion counts never mix in imported rows again (every reader of conversion_events counts rows).
 DO $$ BEGIN

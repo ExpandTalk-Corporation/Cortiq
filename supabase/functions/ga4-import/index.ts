@@ -4,7 +4,7 @@ import { requireSiteManager } from '../_shared/site-access.ts';
 import {
   GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
 } from '../_shared/ga4-guard.ts';
-import { dailyRows, fetchAllPages, PAGE_SIZE } from './daily.ts';
+import { completeThrough, dailyRows, fetchAllPages, PAGE_SIZE } from './daily.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -89,6 +89,8 @@ serve(async (req) => {
       const status = report.truncated ? 'truncated' : 'ok';
       const { data: stored, error } = await supabase.rpc('replace_external_conversions', {
         p_run_id: run.id, p_rows: rows, p_status: status,
+        // A truncated run replaces only the days GA4 returned in full.
+        p_through: completeThrough(report.rows, report.truncated),
       });
       if (error) {
         console.error('[ga4-import] replace failed', error.code ?? '');
@@ -156,7 +158,14 @@ async function fetchGA4Report({
         metricFilter: {
           filter: { fieldName: 'conversions', numericFilter: { operation: 'GREATER_THAN', value: { doubleValue: 0 } } },
         },
-        orderBys: [{ dimension: { dimensionName: 'date' } }],
+        // A total order, so offset paging neither repeats nor skips rows.
+        orderBys: [
+          { dimension: { dimensionName: 'date' } },
+          { dimension: { dimensionName: 'pagePath' } },
+          { dimension: { dimensionName: 'eventName' } },
+          { dimension: { dimensionName: 'sessionSourceMedium' } },
+          { dimension: { dimensionName: 'deviceCategory' } },
+        ],
         limit: PAGE_SIZE,
         offset,
       }),
