@@ -165,9 +165,11 @@ This is why the same data appears for both sites.`;
       console.log('GA4 test result:', data);
 
       if (data.success) {
+        const d = data.data;
         toast({
           title: "✅ Test complete!",
-          description: `GA4 data fetched: ${data.data.sessions} sessions, ${data.data.events} events, ${data.data.conversions} new conversions imported`
+          description: `GA4: ${d.conversions} conversions on ${d.days} GA4 days stored for the last 7 days.`
+            + (d.status === 'truncated' ? ' GA4 returned more rows than one import reads; the newest days may be incomplete.' : ''),
         });
       } else {
         toast({

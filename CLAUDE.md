@@ -146,6 +146,12 @@ Upload function: `google-ads-quality-upload` — requires a Google Ads connectio
 | New columns on `conversion_events` | `gclid`, `hashed_email`, `lead_quality`, `quality_value`, `upload_status` |
 | New columns on `sites` | `hubspot_quality_property`, `hubspot_lead_webhook_enabled`, `google_ads_customer_id` (the webhook secret is sealed in `site_secrets`) |
 
+### GA4 import target (2026-12-16)
+`ga4-import` writes `external_conversions_daily` (one row per GA4 day = vendor day, event, source/medium, device,
+masked path) through `replace_external_conversions`: a re-import replaces its day range. Runs are logged in
+`external_import_runs`. `conversion_events` refuses `event_type = 'ga4_import'` (CHECK); `ga4-import-target.test.mjs`
+fails if any code mentions it. Retention: `measurement_intel_retention()` (site cutoff; runs 400 days).
+
 ### RLS convention
 All new tables use: `site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid())`. Edge Function writes use `SUPABASE_SERVICE_ROLE_KEY` (bypasses RLS).
 
@@ -413,6 +419,29 @@ Spec: `docs/superpowers/specs/2026-11-19-measurement-health-design.md`.
   "Not comparable" (`src/lib/aiMeasurement.ts`).
 - AI insights cite server facts as `{{mN}}` (`_shared/insight-facts.ts`); `validateInsight` rejects bare digits,
   one retry, then the insight is dropped (`agent_runs.data_snapshot.rejected`). Facts are in `data_snapshot.facts`.
+
+---
+
+## Measurement Intelligence (added 2026-12-16)
+
+Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Plans: `docs/superpowers/plans/2026-12-16-measurement-intelligence-*.md`.
+
+- **Change log:** `site_change_log`, written only by triggers (`log_site_setting_changes(cols…)` on `sites`,
+  `gdpr_settings`, `site_uptime.snippet_version`; `log_jurisdiction_tighten_change` on `site_jurisdiction_tighten`).
+  A new setting worth explaining a data change = add it to the trigger's column list and argument list, and to
+  `CHANGE_SERIES` in `_shared/measurement-intel/series.ts` (`site-change-log.test.mjs`). Goals are logged as a diff,
+  never selector values; never log contact emails, URLs, IDs or free text.
+- **Read path:** `site_changes` view (SECURITY INVOKER) = the change log + `ga_property_changes` (time only; owners
+  have a column grant on `site_id, changed_at`), legal profile (country/markets, never answers), policy confirmations
+  (never the URL), server log imports (never the file name), `external_import_runs`, `aggregate_enabled_at`,
+  `reported_channel_enabled_at`. The diagnosis and tools read only this view.
+- **Series:** `get_measurement_series(site, series, from, to, subject)` → `(day, value, denominator, coverage)` per
+  site day. `coverage`: `measured` / `not_measured` / `unknown`; value is null unless measured, never a stand-in 0.
+  Keys = `SERIES_KEYS` (test). A down alert makes a day `not_measured` only when it covers the whole local day.
+- **Quality periods:** `measurement_quality_periods` (service role writes; owner reports never `confirmed_fault`).
+- **Evidence:** one shape, `_shared/measurement-intel/evidence.ts`; inferred evidence is never `confirmed`.
+- Retention: `measurement_intel_retention()` (cron `25 4 * * *`): change log site cutoff but ≥ 400 days; quality
+  periods and external conversions at the site cutoff.
 
 ---
 
