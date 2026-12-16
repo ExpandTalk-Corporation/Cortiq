@@ -4,6 +4,7 @@ import { requireSiteManager } from '../_shared/site-access.ts';
 import {
   GA4Error, ga4ErrorBody, ga4Range, parseServiceAccount, toClientError, upstreamError,
 } from '../_shared/ga4-guard.ts';
+import { completeThrough, dailyRows, fetchAllPages, PAGE_SIZE } from './daily.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -12,8 +13,6 @@ const corsHeaders = {
 
 /** Longest range one import may ask GA4 for. */
 const MAX_IMPORT_DAYS = 92;
-/** Most GA4 rows one import reads (and so the most conversion rows it can write). */
-export const MAX_IMPORT_ROWS = 1000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -66,74 +65,114 @@ serve(async (req) => {
     if (!siteData) throw new GA4Error('site_not_found', 404);
     if (!siteData.ga_property_id) throw new GA4Error('ga4_not_configured', 400);
 
-    const ga4Data = await fetchGA4Analytics({
-      propertyId: siteData.ga_property_id,
-      startDate: range.startDate,
-      endDate: range.endDate,
-      domain: siteData.domain,
-    });
+    const accessToken = await getGA4AccessToken();
 
-    const processedData = await processGA4Data(supabase, siteId, range, ga4Data);
-    console.log('[ga4-import] done', processedData);
+    const { data: run, error: runError } = await supabase
+      .from('external_import_runs')
+      .insert({ site_id: siteId, source: 'ga4', date_from: range.startDate, date_to: range.endDate })
+      .select('id')
+      .single();
+    if (runError || !run) {
+      console.error('[ga4-import] run insert failed', runError?.code ?? '');
+      throw new GA4Error('internal_error', 500);
+    }
 
-    return json({ success: true, data: processedData, message: 'GA4 data imported' });
+    try {
+      const report = await fetchGA4Report({
+        accessToken,
+        propertyId: siteData.ga_property_id,
+        startDate: range.startDate,
+        endDate: range.endDate,
+        domain: siteData.domain,
+      });
+      const rows = dailyRows(report.rows, range);
+      const status = report.truncated ? 'truncated' : 'ok';
+      const { data: stored, error } = await supabase.rpc('replace_external_conversions', {
+        p_run_id: run.id, p_rows: rows, p_status: status,
+        // A truncated run replaces only the days GA4 returned in full.
+        p_through: completeThrough(report.rows, report.truncated),
+      });
+      if (error) {
+        console.error('[ga4-import] replace failed', error.code ?? '');
+        throw new GA4Error('internal_error', 500);
+      }
+      const data = {
+        runId: run.id,
+        status,
+        rows: report.rows.length,
+        stored: Number(stored ?? 0),
+        days: new Set(rows.map((r) => r.day)).size,
+        conversions: rows.reduce((n, r) => n + r.conversions, 0),
+      };
+      console.log('[ga4-import] done', { status, rows: data.rows, stored: data.stored });
+      return json({ success: true, data, message: 'GA4 data imported' });
+    } catch (error) {
+      await supabase.from('external_import_runs')
+        .update({ status: 'failed', finished_at: new Date().toISOString(), error: error instanceof GA4Error ? error.code : 'internal_error' })
+        .eq('id', run.id)
+        .eq('status', 'running');
+      throw error;
+    }
   } catch (error) {
     const { code, status } = toClientError(error, 'ga4-import');
     return json({ ...ga4ErrorBody(code), success: false }, status);
   }
 });
 
-async function fetchGA4Analytics({
+async function fetchGA4Report({
+  accessToken,
   propertyId,
   startDate,
   endDate,
-  domain
+  domain,
 }: {
+  accessToken: string;
   propertyId: string;
   startDate: string;
   endDate: string;
   domain: string;
 }) {
-  const accessToken = await getGA4AccessToken();
-
   const apiUrl = `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`;
 
-  const requestBody = {
-    dateRanges: [{ startDate, endDate }],
-    dimensions: [
-      { name: 'pagePath' },
-      { name: 'eventName' },
-      { name: 'sessionSourceMedium' },
-      { name: 'deviceCategory' }
-    ],
-    metrics: [
-      { name: 'sessions' },
-      { name: 'screenPageViews' },
-      { name: 'eventCount' },
-      { name: 'conversions' },
-      { name: 'engagementRate' }
-    ],
-    dimensionFilter: {
-      filter: {
-        fieldName: 'hostName',
-        stringFilter: { matchType: 'CONTAINS', value: domain }
-      }
-    },
-    orderBys: [{ metric: { metricName: 'conversions' }, desc: true }],
-    limit: MAX_IMPORT_ROWS,
-  };
-
-  const response = await fetch(apiUrl, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(requestBody)
+  return await fetchAllPages(async (offset) => {
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        dateRanges: [{ startDate, endDate }],
+        // Order matters: dailyRows() reads dimensions and metrics by position.
+        dimensions: [
+          { name: 'date' },
+          { name: 'pagePath' },
+          { name: 'eventName' },
+          { name: 'sessionSourceMedium' },
+          { name: 'deviceCategory' },
+        ],
+        metrics: [{ name: 'eventCount' }, { name: 'conversions' }],
+        dimensionFilter: {
+          filter: { fieldName: 'hostName', stringFilter: { matchType: 'CONTAINS', value: domain } },
+        },
+        metricFilter: {
+          filter: { fieldName: 'conversions', numericFilter: { operation: 'GREATER_THAN', value: { doubleValue: 0 } } },
+        },
+        // A total order, so offset paging neither repeats nor skips rows.
+        orderBys: [
+          { dimension: { dimensionName: 'date' } },
+          { dimension: { dimensionName: 'pagePath' } },
+          { dimension: { dimensionName: 'eventName' } },
+          { dimension: { dimensionName: 'sessionSourceMedium' } },
+          { dimension: { dimensionName: 'deviceCategory' } },
+        ],
+        limit: PAGE_SIZE,
+        offset,
+      }),
+    });
+    if (!response.ok) throw await upstreamError(response, 'ga4-import runReport');
+    return await response.json();
   });
-
-  if (!response.ok) throw await upstreamError(response, 'ga4-import runReport');
-  return await response.json();
 }
 
 function base64url(input: string | ArrayBuffer): string {
@@ -192,94 +231,4 @@ async function getGA4AccessToken(): Promise<string> {
     console.error('[ga4-import] could not sign the service account token', (error as Error)?.name ?? 'Error');
     throw new GA4Error('ga4_auth_failed', 502);
   }
-}
-
-/** A stable UUID for one GA4 report row, so a repeated import of the same range finds the same id. */
-async function rowKey(parts: string[]): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('\u001f'))));
-  const b = digest.slice(0, 16);
-  b[6] = (b[6] & 0x0f) | 0x50; // version 5-style marker (name-based)
-  b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
-  const hex = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-/**
- * Stores GA4 conversions in conversion_events (event_type 'ga4_import'). Each GA4 row gets a
- * deterministic session_id derived from site, range and the row's dimensions, so importing
- * the same range again inserts nothing new (rows already present are skipped, and
- * uq_conversion_events_dedup rejects any that slip through). Page views are not written:
- * page_views rows need a real tracking session.
- */
-async function processGA4Data(
-  supabase: any,
-  siteId: string,
-  range: { startDate: string; endDate: string },
-  ga4Data: any,
-) {
-  const rows: any[] = (ga4Data?.rows ?? []).slice(0, MAX_IMPORT_ROWS);
-  let sessions = 0;
-  let events = 0;
-  const candidates = new Map<string, Record<string, unknown>>();
-
-  for (const row of rows) {
-    const dims: string[] = (row.dimensionValues ?? []).map((v: any) => String(v?.value ?? ''));
-    const metrics: string[] = (row.metricValues ?? []).map((v: any) => String(v?.value ?? '0'));
-    const [pagePath = '', eventName = '', sourceMedium = '', device = ''] = dims;
-
-    sessions += parseInt(metrics[0]) || 0;
-    events += parseInt(metrics[2]) || 0;
-    const conversions = parseFloat(metrics[3]) || 0;
-
-    if (conversions > 0 && eventName && eventName !== '(not set)') {
-      const sessionId = await rowKey(['ga4_import', siteId, range.startDate, range.endDate, pagePath, eventName, sourceMedium, device]);
-      candidates.set(sessionId, {
-        site_id: siteId,
-        event_type: 'ga4_import',
-        event_name: eventName.slice(0, 200),
-        event_value: conversions,
-        session_id: sessionId,
-      });
-    }
-  }
-
-  const ids = [...candidates.keys()];
-  const existing = new Set<string>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await supabase
-      .from('conversion_events')
-      .select('session_id')
-      .eq('site_id', siteId)
-      .eq('event_type', 'ga4_import')
-      .in('session_id', ids.slice(i, i + 200));
-    if (error) {
-      console.error('[ga4-import] existing-row lookup failed', error.code ?? '');
-      throw new GA4Error('internal_error', 500);
-    }
-    for (const r of data ?? []) existing.add(r.session_id);
-  }
-
-  const toInsert = ids.filter(id => !existing.has(id)).map(id => candidates.get(id)!);
-  let inserted = 0;
-  let failed = 0;
-  for (let i = 0; i < toInsert.length; i += 200) {
-    const chunk = toInsert.slice(i, i + 200);
-    const { error } = await supabase.from('conversion_events').insert(chunk);
-    if (error) {
-      failed += chunk.length;
-      console.error('[ga4-import] conversion insert failed', error.code ?? '');
-    } else {
-      inserted += chunk.length;
-    }
-  }
-
-  return {
-    rows: rows.length,
-    truncated: rows.length >= MAX_IMPORT_ROWS,
-    sessions,
-    events,
-    conversions: inserted,
-    conversionsAlreadyImported: existing.size,
-    conversionsFailed: failed,
-  };
 }
