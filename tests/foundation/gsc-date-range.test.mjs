@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
 const src = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-const MIGRATION = src('supabase/migrations/20261225000001_gsc_aggregated_date_range.sql');
+const MIGRATION = src('supabase/migrations/20261231200025_gsc_aggregated_date_range.sql');
 
 const OWNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SITE = '11111111-1111-4111-8111-111111111111';
