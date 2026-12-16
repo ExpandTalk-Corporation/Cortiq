@@ -8,7 +8,7 @@ export const METHOD_VERSION = 'atb-1';
 export const SEGMENTS = ['direct', 'referral', 'search', 'campaign', 'email'] as const;
 export type Segment = typeof SEGMENTS[number];
 
-// The SQL twin traffic_segment() in 20261224000001_traffic_baseline.sql is built from the same lists
+// The SQL twin traffic_segment() in 20261231200024_traffic_baseline.sql is built from the same lists
 // (tests/foundation/traffic-baseline.test.mjs keeps them equal).
 export const SEARCH_ENGINES = ['google', 'bing', 'duckduckgo', 'yahoo', 'ecosia', 'yandex', 'baidu', 'startpage', 'qwant', 'brave', 'kagi'];
 export const EMAIL_MEDIUMS = ['email', 'e-mail', 'newsletter'];

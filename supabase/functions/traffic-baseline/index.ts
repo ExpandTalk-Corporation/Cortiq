@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts';
+import { addDays, siteTimeZone, todayInZone } from '../_shared/site-time.ts';
 import { runBaseline, type BaselineRow } from '../_shared/traffic-baseline/model.ts';
 import { buildDays, calmDays, toDbRow, type InputRow, type SupportRow } from '../_shared/traffic-baseline/inputs.ts';
 
@@ -9,8 +10,6 @@ import { buildDays, calmDays, toDbRow, type InputRow, type SupportRow } from '..
 
 const WINDOW_DAYS = 180;
 const CHUNK = 500;
-const DAY_MS = 86_400_000;
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 type Client = ReturnType<typeof createClient>;
 
@@ -55,14 +54,15 @@ Deno.serve(async (req) => {
     return Response.json({ error: 'pilots failed' }, { status: 500 });
   }
 
-  const today = Date.parse(`${isoDay(Date.now())}T00:00:00Z`);
-  const to = isoDay(today - DAY_MS);
-  const from = isoDay(today - WINDOW_DAYS * DAY_MS);
   const computedAt = new Date().toISOString();
 
   const results = [];
   for (const { site_id } of pilots ?? []) {
     try {
+      // Site days: the window ends with the site's local yesterday (aggregate rollups use local days).
+      const today = todayInZone(await siteTimeZone(supabase, site_id));
+      const to = addDays(today, -1);
+      const from = addDays(today, -WINDOW_DAYS);
       results.push({ ok: true, rows: await runSite(supabase, site_id, from, to, computedAt) });
     } catch (e) {
       // One failing site never stops the others; the id stays in the function log only.
@@ -70,5 +70,5 @@ Deno.serve(async (req) => {
       results.push({ ok: false });
     }
   }
-  return Response.json({ sites: results.length, failed: results.filter((r) => !r.ok).length, from, to });
+  return Response.json({ sites: results.length, failed: results.filter((r) => !r.ok).length });
 });

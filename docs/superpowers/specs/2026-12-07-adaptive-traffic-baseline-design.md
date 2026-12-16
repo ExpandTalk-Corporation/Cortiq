@@ -326,7 +326,7 @@ the model never silently replaces them.
 
 ## Implementation notes (atb-1, 2026-12-07)
 
-- Migration `20261224000001_traffic_baseline.sql`: `traffic_segment()` (SQL twin, test keeps the lists equal),
+- Migration `20261231200024_traffic_baseline.sql`: `traffic_segment()` (SQL twin, test keeps the lists equal),
   `aggregate_shape_daily`, `rollup_shape`, `rollup_sessions_shape_range`, `aggregate_retention` (rollup before delete),
   `count_aggregate_bot`, `traffic_baseline_daily`, `traffic_baseline_inputs(site, stream, from, to)` (visits per day and
   segment, top-20 referrers for referral, shape beside them) and `traffic_baseline_support(site, from, to)` (GSC rise and

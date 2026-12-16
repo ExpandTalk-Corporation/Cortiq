@@ -1,5 +1,6 @@
 // Turns the rows from traffic_baseline_inputs / traffic_baseline_support (20261224000001) into the contiguous
 // DayInput[] that runBaseline expects. Pure, so the Node tests cover it without a database.
+import { addDays } from '../site-time.ts';
 import { C, SEGMENTS, type BaselineRow, type DayInput, type Segment, type Shape } from './model.ts';
 
 export interface InputRow {
@@ -11,8 +12,6 @@ export interface InputRow {
 }
 export interface SupportRow { day: string; gsc_rise: boolean | null; server_log_hits: number | null }
 
-const DAY_MS = 86_400_000;
-const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0;

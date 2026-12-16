@@ -1,5 +1,5 @@
 // tests/foundation/traffic-baseline-sql.test.mjs
-// 20261224000001_traffic_baseline.sql on PGlite: the shape rollup runs before the visitor map is deleted (pilot
+// 20261231200024_traffic_baseline.sql on PGlite: the shape rollup runs before the visitor map is deleted (pilot
 // sites only), bot counts land as 'bot:<class>' without touching the burst number on the dashboard, and the model
 // input reads visits from the daily totals with the shape beside them.
 import { test } from 'node:test';
@@ -25,7 +25,14 @@ async function db() {
     CREATE TABLE public.ai_bot_traffic (site_id uuid, source text, detected_at timestamptz);
     ${migration('20261030000001_aggregate_measurement.sql')}
     ${migration('20261107000001_aggregate_bursts_and_engagement.sql')}
-    ${migration('20261224000001_traffic_baseline.sql')}
+    -- Site days (20261231200012/14), reduced to what this migration reads.
+    ALTER TABLE public.sites ADD COLUMN timezone text NOT NULL DEFAULT 'UTC';
+    CREATE FUNCTION public.site_day(p_site_id uuid, p_ts timestamptz) RETURNS date LANGUAGE sql STABLE AS
+      $$ SELECT (p_ts AT TIME ZONE coalesce((SELECT timezone FROM public.sites WHERE id = p_site_id), 'UTC'))::date $$;
+    CREATE TABLE public.aggregate_site_salts (site_id uuid NOT NULL, day date NOT NULL, tz text NOT NULL, salt text NOT NULL,
+      PRIMARY KEY (site_id, day));
+    ALTER TABLE public.aggregate_visitors ADD COLUMN utc_salt boolean NOT NULL DEFAULT true;
+    ${migration('20261231200024_traffic_baseline.sql')}
     INSERT INTO sites VALUES ('${PILOT}', gen_random_uuid(), 'https://www.pilot.test/'), ('${OTHER}', gen_random_uuid(), 'other.test');
     INSERT INTO traffic_baseline_pilot_sites (site_id) VALUES ('${PILOT}');
   `);
@@ -115,7 +122,7 @@ test('bot counts are per class, validated, and kept out of filtered_hits', async
   const rows = await q(pg, `SELECT reason, hits FROM aggregate_filtered_daily ORDER BY reason`);
   assert.deepEqual(rows.map((r) => [r.reason, r.hits]), [['bot:generic_bot', 1], ['bot:training_crawler', 2], ['burst', 4]]);
   await assert.rejects(pg.exec(`INSERT INTO aggregate_filtered_daily (site_id, day, reason, hits) VALUES ('${PILOT}', current_date, 'gpc', 1)`));
-  assert.match(migration('20261223000001_measurement_gaps.sql'), /aggregate_filtered_daily\s+WHERE[^)]*reason = 'burst'/);
+  assert.match(migration('20261231200017_measurement_gaps.sql'), /aggregate_filtered_daily\s+WHERE[^)]*reason = 'burst'/);
 });
 
 test('model input: visits from daily totals, referrers for referral, shape beside them', async () => {
@@ -151,4 +158,15 @@ test('support: GSC rise needs a covering pair of periods; server logs are null w
   assert.equal(last.gsc_rise, true);
   assert.equal(last.server_log_hits, null);
   assert.equal(r[0].gsc_rise, null, 'no previous period for the first one');
+});
+
+test('site days: bot counts and session days follow the site time zone', async () => {
+  const pg = await db();
+  await pg.exec(`UPDATE sites SET timezone = 'Europe/Stockholm' WHERE id = '${PILOT}';
+    SELECT count_aggregate_bot('${PILOT}', 'training_crawler', '2026-12-10 23:30+00');
+    INSERT INTO tracking_sessions (site_id, started_at, referrer, page_views, duration_seconds)
+      VALUES ('${PILOT}', '2026-12-10 23:30+00', '', 1, 5);`);
+  assert.deepEqual((await q(pg, `SELECT day::text FROM aggregate_filtered_daily`)).map((r) => r.day), ['2026-12-11']);
+  const out = (await q(pg, `SELECT traffic_baseline_inputs('${PILOT}', 'sessions', '2026-12-10', '2026-12-11') j`))[0].j;
+  assert.deepEqual(out.map((r) => r.day), ['2026-12-11']);
 });

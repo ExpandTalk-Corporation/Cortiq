@@ -63,7 +63,7 @@ const at = (rows, i, seg) => rows.find((r) => r.day === dayOf(i) && r.segment ==
 const labelled = (r) => r.label && r.label !== 'normal';
 
 test('segments: TS and SQL twin use the same search and email lists', () => {
-  const sql = readFileSync('supabase/migrations/20261224000001_traffic_baseline.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/20261231200024_traffic_baseline.sql', 'utf8');
   assert.ok(sql.includes(`(^|\\.)(${SEARCH_ENGINES.join('|')})\\.`), 'search regex');
   assert.ok(sql.includes(`IN (${EMAIL_MEDIUMS.map((m) => `'${m}'`).join(', ')})`), 'email mediums');
   assert.equal(trafficSegment('www.google.se', '', ''), 'search');
@@ -192,7 +192,7 @@ test('T13 GPC never reaches the model', () => {
 test('T14 versioned output: every row carries the method version, and it is part of the table key', () => {
   const rows = runBaseline(calm(20));
   assert.ok(rows.every((r) => r.methodVersion === METHOD_VERSION));
-  const sql = readFileSync('supabase/migrations/20261224000001_traffic_baseline.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/20261231200024_traffic_baseline.sql', 'utf8');
   assert.match(sql, /PRIMARY KEY \(site_id, day, stream, segment, method_version\)/);
 });
 

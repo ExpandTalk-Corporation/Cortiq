@@ -1,4 +1,4 @@
--- supabase/migrations/20261224000001_traffic_baseline.sql
+-- supabase/migrations/20261231200024_traffic_baseline.sql
 -- Adaptive traffic baseline, shadow mode (docs/superpowers/specs/2026-12-07-adaptive-traffic-baseline-design.md).
 -- 1. traffic_segment(): SQL twin of trafficSegment() in _shared/traffic-baseline/model.ts (test keeps the lists equal).
 -- 2. aggregate_shape_daily: counts per site, day, stream and segment, rolled up before aggregate_visitors is deleted
@@ -82,10 +82,11 @@ BEGIN
            v.visit_engagement_ms > 0 AS measured,
            v.last_seen_at = v.visit_started_at AND v.visit_engagement_ms = 0 AS zero,
            v.visit_engagement_ms AS engagement_ms,
-           extract(hour FROM v.visit_started_at AT TIME ZONE 'UTC')::int AS hr,
+           extract(hour FROM v.visit_started_at AT TIME ZONE vs.timezone)::int AS hr,
            coalesce(nullif(v.device, ''), 'unknown') AS device
     FROM public.aggregate_visitors v
     JOIN public.traffic_baseline_pilot_sites p ON p.site_id = v.site_id
+    JOIN public.sites vs ON vs.id = v.site_id
     WHERE p_stream = 'aggregate' AND v.day = p_day AND (p_site_id IS NULL OR v.site_id = p_site_id)
     UNION ALL
     SELECT t.site_id,
@@ -98,13 +99,13 @@ BEGIN
            t.duration_seconds IS NOT NULL,
            t.duration_seconds = 0 AND coalesce(t.page_views, 1) <= 1,
            coalesce(t.duration_seconds, 0)::bigint * 1000,
-           extract(hour FROM t.started_at AT TIME ZONE 'UTC')::int, coalesce(nullif(t.device_type, ''), 'unknown')
+           extract(hour FROM t.started_at AT TIME ZONE s.timezone)::int, coalesce(nullif(t.device_type, ''), 'unknown')
     FROM public.tracking_sessions t
     JOIN public.traffic_baseline_pilot_sites p ON p.site_id = t.site_id
     JOIN public.sites s ON s.id = t.site_id
     WHERE p_stream = 'sessions'
-      AND t.started_at >= p_day::timestamp AT TIME ZONE 'UTC'
-      AND t.started_at < (p_day + 1)::timestamp AT TIME ZONE 'UTC'
+      AND t.started_at >= p_day::timestamp AT TIME ZONE s.timezone
+      AND t.started_at < (p_day + 1)::timestamp AT TIME ZONE s.timezone
       AND (p_site_id IS NULL OR t.site_id = p_site_id)
   )
   INSERT INTO public.aggregate_shape_daily AS a (
@@ -180,28 +181,52 @@ $$;
 REVOKE ALL ON FUNCTION public.rollup_sessions_shape_range(uuid, date, date) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rollup_sessions_shape_range(uuid, date, date) TO service_role;
 
--- The hourly job rolls each ended day up before deleting the visitor map. A failed rollup is logged and never
--- keeps the hashes: deleting them on time matters more than the shape.
+-- The retention job rolls each ended site day up before deleting the visitor map. A failed rollup is logged and
+-- never keeps the hashes: deleting them on time matters more than the shape. The deletes are the ones from
+-- 20261231200014 (site days, legacy UTC salts) unchanged.
 CREATE OR REPLACE FUNCTION public.aggregate_retention(p_now timestamptz DEFAULT now())
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
-  v_today date := (p_now AT TIME ZONE 'UTC')::date;
-  v_day date;
+  r record;
 BEGIN
-  FOR v_day IN SELECT DISTINCT day FROM public.aggregate_visitors WHERE day < v_today LOOP
+  FOR r IN
+    SELECT DISTINCT v.site_id, v.day
+      FROM public.aggregate_visitors v
+      JOIN public.traffic_baseline_pilot_sites p ON p.site_id = v.site_id
+      JOIN public.sites s ON s.id = v.site_id
+     WHERE (v.utc_salt AND v.day < (p_now AT TIME ZONE 'UTC')::date)
+        OR v.day < (p_now AT TIME ZONE s.timezone)::date
+  LOOP
     BEGIN
-      PERFORM public.rollup_shape('aggregate', v_day, NULL);
+      PERFORM public.rollup_shape('aggregate', r.day, r.site_id);
     EXCEPTION WHEN OTHERS THEN
-      RAISE WARNING 'aggregate_retention: shape rollup failed for %: %', v_day, SQLERRM;
+      RAISE WARNING 'aggregate_retention: shape rollup failed for %: %', r.day, SQLERRM;
     END;
   END LOOP;
-  DELETE FROM public.aggregate_salts WHERE day < v_today;
-  DELETE FROM public.aggregate_visitors WHERE day < v_today;
-  DELETE FROM public.aggregate_shape_daily WHERE day < v_today - 400;
+
+  DELETE FROM public.aggregate_salts WHERE day < (p_now AT TIME ZONE 'UTC')::date;
+  -- Hashes made with a legacy UTC salt go with that salt, whatever the site's zone.
+  DELETE FROM public.aggregate_visitors v WHERE v.utc_salt AND v.day < (p_now AT TIME ZONE 'UTC')::date;
+
+  DELETE FROM public.aggregate_site_salts ss
+   WHERE NOT EXISTS (SELECT 1 FROM public.sites s
+                      WHERE s.id = ss.site_id AND s.timezone = ss.tz AND ss.day >= (p_now AT TIME ZONE s.timezone)::date);
+
+  DELETE FROM public.aggregate_visitors v
+   USING public.sites s
+   WHERE s.id = v.site_id AND v.day < (p_now AT TIME ZONE s.timezone)::date;
+
+  DELETE FROM public.aggregate_visitors v
+   WHERE NOT EXISTS (SELECT 1 FROM public.aggregate_site_salts ss WHERE ss.site_id = v.site_id AND ss.day = v.day)
+     AND NOT EXISTS (SELECT 1 FROM public.aggregate_salts l WHERE l.day = v.day);
+
+  DELETE FROM public.aggregate_shape_daily WHERE day < (p_now AT TIME ZONE 'UTC')::date - 400;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.aggregate_retention(timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.aggregate_retention(timestamptz) TO service_role;
 
 -- 4. Verified bots per class ------------------------------------------------------------------------------------
 DO $$
@@ -220,7 +245,7 @@ AS $$
 BEGIN
   IF p_site_id IS NULL OR coalesce(p_class, '') !~ '^[a-z_]{1,40}$' THEN RETURN false; END IF;
   INSERT INTO public.aggregate_filtered_daily AS f (site_id, day, reason, hits)
-  VALUES (p_site_id, (p_now AT TIME ZONE 'UTC')::date, 'bot:' || p_class, 1)
+  VALUES (p_site_id, public.site_day(p_site_id, p_now), 'bot:' || p_class, 1)
   ON CONFLICT (site_id, day, reason) DO UPDATE SET hits = f.hits + 1;
   RETURN true;
 END;
@@ -261,9 +286,11 @@ AS $$
 DECLARE
   v_host text;
   v_out jsonb;
+  v_tz text;
 BEGIN
   IF p_stream NOT IN ('aggregate', 'sessions') THEN RETURN '[]'::jsonb; END IF;
-  SELECT public.traffic_referrer_host(domain) INTO v_host FROM public.sites WHERE id = p_site_id;
+  -- Site days, like aggregate_sources_daily (20261231200014).
+  SELECT public.traffic_referrer_host(domain), coalesce(timezone, 'UTC') INTO v_host, v_tz FROM public.sites WHERE id = p_site_id;
 
   WITH src AS (
     SELECT s.day, public.traffic_segment(s.referrer_domain, s.utm_source, s.utm_medium) AS segment,
@@ -272,14 +299,14 @@ BEGIN
     WHERE p_stream = 'aggregate' AND s.site_id = p_site_id AND s.day BETWEEN p_from AND p_to
     UNION ALL
     SELECT x.day, public.traffic_segment(x.ref, x.utm_source, x.utm_medium), x.ref, 1
-    FROM (SELECT (t.started_at AT TIME ZONE 'UTC')::date AS day,
+    FROM (SELECT (t.started_at AT TIME ZONE v_tz)::date AS day,
                  CASE WHEN public.traffic_referrer_host(t.referrer) IN ('', v_host) THEN ''
                       ELSE public.traffic_referrer_host(t.referrer) END AS ref,
                  t.utm_source, t.utm_medium
           FROM public.tracking_sessions t
           WHERE p_stream = 'sessions' AND t.site_id = p_site_id
-            AND t.started_at >= p_from::timestamp AT TIME ZONE 'UTC'
-            AND t.started_at < (p_to + 1)::timestamp AT TIME ZONE 'UTC') x
+            AND t.started_at >= p_from::timestamp AT TIME ZONE v_tz
+            AND t.started_at < (p_to + 1)::timestamp AT TIME ZONE v_tz) x
   ),
   seg AS (SELECT day, segment, sum(visits)::int AS visits FROM src GROUP BY 1, 2),
   refs AS (
@@ -316,7 +343,9 @@ AS $$
 DECLARE
   v_logs boolean;
   v_out jsonb;
+  v_tz text;
 BEGIN
+  SELECT coalesce(timezone, 'UTC') INTO v_tz FROM public.sites WHERE id = p_site_id;
   SELECT EXISTS (SELECT 1 FROM public.ai_bot_traffic WHERE site_id = p_site_id AND source = 'server_log') INTO v_logs;
   WITH per AS (
     SELECT period_start, period_end, sum(clicks)::bigint AS clicks
@@ -329,11 +358,11 @@ BEGIN
       ON pr.period_end = c.period_start - 1 AND pr.period_end - pr.period_start = c.period_end - c.period_start
   ),
   logs AS (
-    SELECT (detected_at AT TIME ZONE 'UTC')::date AS day, count(*)::int AS hits
+    SELECT (detected_at AT TIME ZONE v_tz)::date AS day, count(*)::int AS hits
     FROM public.ai_bot_traffic
     WHERE v_logs AND site_id = p_site_id AND source = 'server_log'
-      AND detected_at >= (p_from - 28)::timestamp AT TIME ZONE 'UTC'
-      AND detected_at < (p_to + 1)::timestamp AT TIME ZONE 'UTC'
+      AND detected_at >= (p_from - 28)::timestamp AT TIME ZONE v_tz
+      AND detected_at < (p_to + 1)::timestamp AT TIME ZONE v_tz
     GROUP BY 1
   )
   SELECT jsonb_agg(jsonb_build_object(

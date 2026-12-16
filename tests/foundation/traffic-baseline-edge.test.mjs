@@ -78,7 +78,9 @@ test('pilot site: rollup, support, sessions then aggregate, rows upserted on the
   const res = await handler(post());
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.deepEqual([body.sites, body.failed, body.to], [1, 0, back(1)]);
+  assert.deepEqual([body.sites, body.failed], [1, 0]);
+  // No time zone on the site → UTC: the window ends with yesterday.
+  assert.equal(rpcCalls[1][1].p_to, back(1));
   assert.deepEqual(rpcCalls.slice(1).map(([fn, a]) => a.p_stream ? `${fn}:${a.p_stream}` : fn),
     ['rollup_sessions_shape_range', 'traffic_baseline_support', 'traffic_baseline_inputs:sessions', 'traffic_baseline_inputs:aggregate']);
   const upserts = calls.filter((c) => c.type === 'upsert');
@@ -101,7 +103,7 @@ test('a failing site is counted and does not stop the run; no site id in the res
 });
 
 test('cron entry and config: verify_jwt off, nightly job in the migration', () => {
-  assert.match(readFileSync('supabase/config.toml', 'utf8'), /\[functions\.traffic-baseline\]\nverify_jwt = false/);
-  const sql = readFileSync('supabase/migrations/20261224000001_traffic_baseline.sql', 'utf8');
+  assert.match(readFileSync('supabase/config.toml', 'utf8'), /\[functions\.traffic-baseline\]\r?\nverify_jwt = false/);
+  const sql = readFileSync('supabase/migrations/20261231200024_traffic_baseline.sql', 'utf8');
   assert.match(sql, /'traffic-baseline',\s*'30 2 \* \* \*'/);
 });
