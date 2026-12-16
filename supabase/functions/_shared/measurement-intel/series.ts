@@ -1,14 +1,16 @@
 // Measurement Intelligence series catalogue (spec 2026-12-16-measurement-intelligence-design.md §7.1, §8.1).
 // get_measurement_series() accepts exactly SERIES_KEYS and grades coverage by `collector`; site_changes emits only
-// settings in CHANGE_SERIES (tests/foundation/measurement-series.test.mjs, site-change-log.test.mjs). No imports.
+// settings in CHANGE_SERIES (tests/foundation/measurement-series.test.mjs, site-change-log.test.mjs).
+// Imports only the Collector type from evidence.ts.
 //
 // modes: 'full' and 'aggregate' are enforced in SQL (sites.tracking_mode, sites.aggregate_measurement). 'banner' and
 // 'adapter' have no site flag; there the series' own first data marks where measuring starts.
 
+import type { Collector } from './evidence.ts';
+export type { Collector };
+
 export type SeriesKey = 'sessions' | 'page_views' | 'aggregate_visits' | 'consent_choices' | 'analytics_accept_rate'
   | 'form_starts' | 'form_completions' | 'form_completion_rate' | 'goal_conversions' | 'server_hits';
-/** Which piece of CortIQ writes the series (§7.2): coverage asks whether THAT collector was alive. */
-export type Collector = 'tracker' | 'aggregate_beacon' | 'banner' | 'server_adapter' | 'import';
 export type SeriesMode = 'full' | 'cookieless' | 'aggregate' | 'banner' | 'adapter';
 export interface SeriesDef {
   label: string;
