@@ -52,6 +52,8 @@ Found while wiring (the first two fixed 2026-11-20):
 ## Not yet wired
 These collectors do not call the gate, so a customer Off does not reach them and the dashboard copy does not claim it
 does. Wire each through `jurisdictionGate` (or `decideAndLog`) and add it to the copy in `RulesByMarketTab.tsx` when done.
+The same list is `NOT_YET_WIRED` in `_shared/jurisdiction-collectors.ts` (shown in the admin Compliance Center);
+`tests/foundation/jurisdiction-admin.test.mjs` fails if the two differ.
 - `agent-telemetry`: not wired on purpose. It stores company-scoped OpenTelemetry spans from the customer's own AI agents
   (no `site_id`, no visitor data), so no site purpose applies. Revisit if it ever records site visitors.
 - Not assessed in the 2026-11-20 pass: `hubspot-lead-webhook` (updates lead quality on existing conversion rows).
