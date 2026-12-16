@@ -10,7 +10,7 @@ line facts are current. A PR starts only after the previous one is merged and de
 |---|---|---|
 | 0 | GA4 import fix (§4.1) — `2026-12-16-measurement-intelligence-pr0-ga4-import.md` | merged #282, db pushed + deployed 2026-12-16 |
 | 1 | Data model (§5, §6, §7.1–7.2, §10) — `2026-12-16-measurement-intelligence-pr1-data-model.md` | merged #283, db pushed 2026-12-16 |
-| 1b | P0 hardening: GA4 run contract (§4.2), coverage per collector (§7.2), `validate_api_key` ownership (§11.2), evidence v2 + contract test (§6), `MATERIAL_SETTINGS` (§5.4) — `2026-12-16-measurement-intelligence-pr1b-p0-hardening.md` | plan written |
+| 1b | P0 hardening: GA4 run contract (§4.2), coverage per collector (§7.2), `validate_api_key` ownership (§11.2), evidence v2 + contract test (§6), `MATERIAL_SETTINGS` (§5.4) — `2026-12-16-measurement-intelligence-pr1b-p0-hardening.md` | built |
 | 2 | Detector with run contract, diagnosis + history, grouping, incidents in shadow, backtest (§7.3–§10, §14) — `2026-12-16-measurement-intelligence-pr2-detector.md` | plan written against rev 1; **revise against rev 2 before implementation** |
 | 3 | UI: MI block, `IncidentCard`, `QualityMarkers` + `get_data_quality` (§16) | written after PR 2 merges |
 | 4 | Shared tool layer: access + data classes + shadow filter, response contract, MI tools, Ask AI + Insights on the catalog, causal validator, investigation (§11) | written after PR 3 merges |

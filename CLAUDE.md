@@ -442,6 +442,16 @@ Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Pl
 - **Evidence:** one shape, `_shared/measurement-intel/evidence.ts`; inferred evidence is never `confirmed`.
 - Retention: `measurement_intel_retention()` (cron `25 4 * * *`): change log site cutoff but ≥ 400 days; quality
   periods and external conversions at the site cutoff.
+- **Import run contract (PR 1b):** one `running` row per site and source (`external_import_runs_one_running`;
+  ga4-import answers 409 `import_running`). A truncated run must pass `p_through` (`replaceThrough`: the day before the
+  range when nothing is complete); `complete_through` records it. An older run never overwrites days a newer finished
+  run covers (`skipped_days`, status `superseded`). `get_import_coverage(site, source, from, to)` = vendor days.
+- **Coverage per collector:** `SERIES[k].collector` (`series.ts`) = the `v_collector` CASE in `get_measurement_series`
+  (test). "Another signal" counts only the series' own collector; banner and server-hit zero days are always
+  `unknown`; the server adapter ignores `snippet_missing`, a whole-day `down` stops every collector.
+- **API key ownership:** `validate_api_key` returns a key only while `sites.user_id = api_keys.created_by`.
+- **Evidence v2:** `subject.collector/page/checkKey`, `direct` only for `DIRECT_EVIDENCE_RULES` (observed + confirmed);
+  `page` is a path without query or fragment (`evidence-contract.test.mjs`).
 
 ---
 
