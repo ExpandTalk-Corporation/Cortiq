@@ -41,7 +41,6 @@ export const NAV_SECTIONS: NavSection[] = [
   ] },
   { id: 'reports', label: 'Reports', items: [
     { value: 'kpi', label: 'KPI dashboard' },
-    { value: 'kpi-catalog', label: 'AI KPI overview' },
     { value: 'report-builder', label: 'Report builder' },
     { value: 'alerts', label: 'Measurement health' },
   ] },
@@ -86,9 +85,10 @@ export const HIDDEN_TABS: Record<string, string> = {
 };
 
 // Old ?tab= values that now open another tab. The Ads tab reads the original value to pick
-// its source (paid-ads-server → CortIQ).
+// its source (paid-ads-server → CortIQ). kpi-catalog was merged into the KPI tab (2026-12-02).
 export const TAB_ALIASES: Record<string, string> = {
   'paid-ads-server': 'paid-ads',
+  'kpi-catalog': 'kpi',
 };
 
 // Menu items shown only once the site has data for them.
