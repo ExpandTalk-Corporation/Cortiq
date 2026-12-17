@@ -42,7 +42,7 @@ export const PRIVACY_SV: ContentPageData = {
             ['Besökare på cortiq.se', 'Personuppgiftsansvarig', 'info@expandtalk.se'],
             ['Kontoinnehavare i CortIQ, inklusive API, MCP-server och Tracking Check', 'Personuppgiftsansvarig', 'info@expandtalk.se'],
             ['Någon som mejlar oss eller skickar kontaktformuläret för företag', 'Personuppgiftsansvarig', 'info@expandtalk.se'],
-            ['Besökare på en webbplats som använder CortIQ', 'Personuppgiftsbiträde åt webbplatsens ägare, enligt vårt [personuppgiftsbiträdesavtal](https://github.com/ExpandTalk-Corporation/Cortiq/blob/main/DPA.md)', 'Webbplatsens ägare. Om du kontaktar oss i stället skickar vi din begäran vidare och hjälper ägaren att svara.'],
+            ['Besökare på en webbplats som använder CortIQ', 'Personuppgiftsbiträde åt webbplatsens ägare, enligt vårt [personuppgiftsbiträdesavtal](/dpa/)', 'Webbplatsens ägare. Om du kontaktar oss i stället skickar vi din begäran vidare och hjälper ägaren att svara.'],
           ],
         },
         { type: 'p', text: 'Vi har bedömt att vi för närvarande inte är skyldiga att utse ett dataskyddsombud (artikel 37 i dataskyddsförordningen), och vi gör om bedömningen när tjänsten växer. Skicka frågor om personuppgifter till info@expandtalk.se.' },
@@ -267,7 +267,7 @@ export const PRIVACY_SV: ContentPageData = {
       id: 'recipients',
       heading: '9. Mottagare och personuppgiftsbiträden',
       blocks: [
-        { type: 'p', text: 'Våra personuppgiftsbiträden agerar bara på våra instruktioner. När vi agerar åt en webbplatsägare är de underbiträden, och den gällande listan finns i avsnitt 6 i vårt [personuppgiftsbiträdesavtal](https://github.com/ExpandTalk-Corporation/Cortiq/blob/main/DPA.md).' },
+        { type: 'p', text: 'Våra personuppgiftsbiträden agerar bara på våra instruktioner. När vi agerar åt en webbplatsägare är de underbiträden, och den gällande listan finns i avsnitt 6 i vårt [personuppgiftsbiträdesavtal](/dpa/#sub-processors).' },
         {
           type: 'table',
           head: ['Mottagare', 'Vad de gör', 'Vad de får'],

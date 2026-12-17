@@ -70,7 +70,7 @@ export const SECURITY: ContentPageData = {
       id: 'subprocessors',
       heading: 'Subprocessors',
       blocks: [
-        { type: 'p', text: 'Section 6 of the [Data Processing Agreement](' + REPO + '/blob/main/DPA.md) is the authoritative list, with the transfer basis for each provider. In short:' },
+        { type: 'p', text: 'Section 6 of the [Data Processing Agreement](/dpa/#sub-processors) is the authoritative list, with the transfer basis for each provider. In short:' },
         { type: 'p', text: 'Always used:' },
         {
           type: 'list',
@@ -400,7 +400,7 @@ export const CHANGELOG: ContentPageData = {
           type: 'list',
           items: [
             '**Funnels (5.5.28).** Save multi-step funnels and see how many visits reach each step, within one visit. A step matches an event (page view, click, conversion, form submitted or abandoned, ecommerce event) and a page path, exact or by prefix, and can filter on properties your site sends with `props`. Built from consented visits only; visits a site keeps in memory only are left out of the report.',
-            '**Data Processing Agreement 1.9 (17 December 2026).** The sequence of events within one visit (event name, page path without query, time and limited event properties) is added to the visitor analytics data categories, for funnel reports. Same purpose, same analytics consent and same retention as the events it is built from; email-, ID- and token-like values are masked. Not a material change under section 12 of the Terms of Service. [Read the DPA](' + REPO + '/blob/main/DPA.md).',
+            '**Data Processing Agreement 1.9 (17 December 2026).** The sequence of events within one visit (event name, page path without query, time and limited event properties) is added to the visitor analytics data categories, for funnel reports. Same purpose, same analytics consent and same retention as the events it is built from; email-, ID- and token-like values are masked. Not a material change under section 12 of the Terms of Service. [Read the DPA](/dpa/).',
           ],
         },
       ],

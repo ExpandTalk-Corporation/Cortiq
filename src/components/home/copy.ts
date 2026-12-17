@@ -62,7 +62,7 @@ export const LEGAL_BASES = [
 
 export const LEGAL_DOCS = [
   { to: "/privacy/", label: "Privacy policy" },
-  { href: "https://github.com/ExpandTalk-Corporation/Cortiq/blob/main/DPA.md", label: "Data Processing Agreement" },
+  { to: "/dpa/", label: "Data Processing Agreement" },
   { to: "/cookies/", label: "Cookie policy" },
   { to: "/security/", label: "Security" },
 ];

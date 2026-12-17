@@ -355,6 +355,16 @@ export const MARKETING_ROUTES: MarketingRoute[] = [
     footer: { group: 'company', label: 'Terms of Service' },
   },
   {
+    path: '/dpa/',
+    title: 'Data Processing Agreement (GDPR Art. 28) — CortIQ',
+    description: 'The CortIQ Data Processing Agreement: what visitor data we process for you, sub-processors, international transfers, breach notification and liability.',
+    published: '2026-12-17',
+    changefreq: 'monthly',
+    priority: 0.4,
+    source: 'DPA.md',
+    footer: { group: 'company', label: 'Data Processing Agreement' },
+  },
+  {
     path: '/contact/',
     title: 'Contact CortIQ: Help With AI Bot & Cookieless Analytics',
     description: 'Get in touch with the CortIQ team. CortIQ is free during beta — ask about AI agent tracking, cookie-free analytics or Enterprise onboarding.',

@@ -31,17 +31,11 @@ export function LegalPanel({ onShowRouting }: { onShowRouting: () => void }) {
       {/* Deliberate deviation from the spec: these four legal document links stay visible under the
           <details> list (not inside one), because links cost little text and help visitors and crawlers. */}
       <div className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
-        {LEGAL_DOCS.map((d) =>
-          d.to ? (
-            <Link key={d.label} to={d.to} className="inline-flex items-center text-primary hover:underline">
-              <FileText className="mr-1.5 h-4 w-4" aria-hidden="true" />{d.label}
-            </Link>
-          ) : (
-            <a key={d.label} href={d.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-primary hover:underline">
-              <FileText className="mr-1.5 h-4 w-4" aria-hidden="true" />{d.label}
-            </a>
-          ),
-        )}
+        {LEGAL_DOCS.map((d) => (
+          <Link key={d.label} to={d.to} className="inline-flex items-center text-primary hover:underline">
+            <FileText className="mr-1.5 h-4 w-4" aria-hidden="true" />{d.label}
+          </Link>
+        ))}
       </div>
     </div>
   );
