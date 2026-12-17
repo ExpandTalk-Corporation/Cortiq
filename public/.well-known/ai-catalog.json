@@ -1,0 +1,45 @@
+{
+  "specVersion": "0.9",
+  "host": {
+    "displayName": "CortIQ",
+    "identifier": "https://cortiq.se",
+    "documentationUrl": "https://cortiq.se/api/",
+    "logoUrl": "https://cortiq.se/favicon.png"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:cortiq.se:analytics:mcp",
+      "displayName": "CortIQ Analytics MCP server",
+      "type": "application/mcp-server-card+json",
+      "url": "https://cortiq.se/.well-known/mcp/server-card.json",
+      "description": "Read-only MCP server for CortIQ web analytics: traffic, engagement, heatmaps, forms, Core Web Vitals and AI agent traffic for one site per API key.",
+      "representativeQueries": [
+        "Which AI agents visited my site last week?",
+        "What are the top pages and traffic sources for my site?",
+        "How do AI agent visits compare with human visits?",
+        "Show Core Web Vitals and form analytics for my site"
+      ],
+      "capabilities": [
+        "cortiq_ai_agent_traffic",
+        "cortiq_ai_vs_human",
+        "cortiq_top_pages",
+        "cortiq_top_sources",
+        "cortiq_web_vitals",
+        "cortiq_form_analytics"
+      ],
+      "tags": ["web-analytics", "ai-bots", "mcp", "read-only"]
+    },
+    {
+      "identifier": "urn:air:cortiq.se:analytics:openapi",
+      "displayName": "CortIQ REST API",
+      "type": "application/openapi+json",
+      "url": "https://cortiq.se/api-docs/swagger.json",
+      "description": "Read-only REST API for CortIQ web analytics, authenticated with a CortIQ API key per site.",
+      "representativeQueries": [
+        "Fetch daily visitors for my site over an API",
+        "Get AI bot traffic for my site as JSON"
+      ],
+      "tags": ["web-analytics", "ai-bots", "rest", "read-only"]
+    }
+  ]
+}

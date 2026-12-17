@@ -43,7 +43,12 @@
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^(.*[^/])$ https://%{HTTP_HOST}/$1/ [L,R=301]
 
-  # 4) SPA fallback for client-only routes (dashboard, auth, navigation …).
+  # 4) Unknown /.well-known/ paths get a real 404, not the SPA with 200, so agents and
+  #    Lighthouse never read an HTML page as a manifest (ai-catalog.json, agent.json …).
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^\.well-known/ - [R=404,L]
+
+  # 5) SPA fallback for client-only routes (dashboard, auth, navigation …).
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^ /index.html [L]
