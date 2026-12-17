@@ -115,10 +115,12 @@ SELECT v.a::uuid, v.b || '-' || n, v.c, v.d FROM (VALUES
   ('00000000-0000-4000-b000-0000000000b1', 'b1-form-sess', 'MARKER-B', 'MARKER-B')
 ) AS v(a, b, c, d) CROSS JOIN generate_series(0, 4) AS n;
 
--- cortiq_funnel_completion returns step_name.
+-- cortiq_funnel_completion lists step names (funnels_steps_valid needs 2-10 steps with a match).
 INSERT INTO public.funnels (id, site_id, funnel_name, steps)
-VALUES ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'A1 signup', '[]'),
-       ('00000000-0000-4000-9000-000000000003', '00000000-0000-4000-b000-0000000000b1', 'MARKER-B funnel', '[]')
+VALUES ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-b000-0000000000a1', 'A1 signup',
+        '[{"name":"a1-landing","match":{"event_name":"page_view"}},{"name":"a1-signup","match":{"event_name":"form_submit"}}]'),
+       ('00000000-0000-4000-9000-000000000003', '00000000-0000-4000-b000-0000000000b1', 'MARKER-B funnel',
+        '[{"name":"MARKER-B","match":{"event_name":"page_view"}},{"name":"MARKER-B end","match":{"event_name":"form_submit"}}]')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.funnel_analytics (funnel_id, site_id, step_index, step_name, date)
 VALUES ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-b000-0000000000a1', 0, 'a1-landing', current_date - 1),
