@@ -35,6 +35,46 @@ Free during beta — create an account at https://cortiq.se/auth. Website: https
 
 https://cortiq.se/spa-tracking.js — drop-in JavaScript for any site (heatmaps, link click counts, AI-agent detection, UTM, form analytics). Everything the script does, including its bot checks, waits for analytics consent; AI crawlers are measured server-side.
 
+## Product
+
+- [All features](https://cortiq.se/features/): overview of AI agent analytics, visitor analytics, bot security and the consent banner
+- [AI agent analytics](https://cortiq.se/features/ai/): training crawlers, agent fetches and citation crawlers, measured server-side
+- [Analytics and heatmaps](https://cortiq.se/features/analytics/): consent-gated visitor analytics, cookieless or full mode
+- [Cyber and bot security](https://cortiq.se/features/cyber/): bot checks, honeypots and click-fraud scoring
+- [Consent banner (CMP)](https://cortiq.se/cmp/): built-in banner, consent ledger, Google Consent Mode v2
+- [Pricing](https://cortiq.se/pricing/): free during beta
+
+## Free tools
+
+- [Tracking Check](https://cortiq.se/tracking-check/): what a site sends before and after consent
+- [GTM container audit](https://cortiq.se/gtm-audit/): audit a Google Tag Manager export in the browser
+- [Cookie consent checker](https://cortiq.se/cookie-consent-checker/)
+- [Website migration check](https://cortiq.se/website-migration-check/)
+- [Rule status per market](https://cortiq.se/markets/)
+
+## Docs
+
+- [Documentation](https://cortiq.se/docs/): getting started and setup
+- [Metrics](https://cortiq.se/docs/metrics/): how each number is defined
+- [API](https://cortiq.se/api/): REST API reference
+- [Integrations](https://cortiq.se/integrations/): WordPress, server-side adapters, Cloudflare, Google Analytics, MCP
+- [Server-side agent measurement](https://cortiq.se/integrations/server-side/)
+- [MCP server](https://cortiq.se/integrations/mcp/)
+- [Guides](https://cortiq.se/guides/)
+- [Glossary](https://cortiq.se/glossary/)
+- [Changelog](https://cortiq.se/changelog/)
+
+## Legal and security
+
+- [Privacy policy](https://cortiq.se/privacy/)
+- [Data Processing Agreement](https://cortiq.se/dpa/)
+- [Security](https://cortiq.se/security/)
+- [Terms of Service](https://cortiq.se/terms/)
+
+## Optional
+
+- [Full text for LLMs](https://cortiq.se/llms-full.txt): longer description of every capability
+
 ## Company
 
 Expandtalk Corporation AB — Göteborg, Sweden. EU-hosted, built for GDPR. AGPL-3.0.
