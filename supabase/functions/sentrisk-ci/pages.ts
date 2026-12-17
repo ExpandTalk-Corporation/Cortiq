@@ -209,6 +209,12 @@ export const PAGES: SentriskPage[] = [
     "published": "2026-10-03"
   },
   {
+    "path": "/dpa/",
+    "title": "Data Processing Agreement (GDPR Art. 28) — CortIQ",
+    "description": "The CortIQ Data Processing Agreement: what visitor data we process for you, sub-processors, international transfers, breach notification and liability.",
+    "published": "2026-12-17"
+  },
+  {
     "path": "/contact/",
     "title": "Contact CortIQ: Help With AI Bot & Cookieless Analytics",
     "description": "Get in touch with the CortIQ team. CortIQ is free during beta — ask about AI agent tracking, cookie-free analytics or Enterprise onboarding.",

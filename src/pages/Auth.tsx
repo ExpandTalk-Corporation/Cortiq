@@ -508,7 +508,7 @@ function AuthBody() {
                     />
                     <Label htmlFor="accept-terms" className="text-sm font-normal leading-snug cursor-pointer">
                       I accept the <a href="/terms/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Terms of Service</a>, including
-                      the <a href="https://github.com/ExpandTalk-Corporation/Cortiq/blob/main/DPA.md" target="_blank" rel="noopener noreferrer" className="text-primary underline">Data Processing Agreement</a>,
+                      the <a href="/dpa/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Data Processing Agreement</a>,
                       on behalf of my business or organisation.
                     </Label>
                   </div>

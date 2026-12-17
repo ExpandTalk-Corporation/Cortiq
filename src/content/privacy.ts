@@ -42,7 +42,7 @@ export const PRIVACY: ContentPageData = {
             ['A visitor to cortiq.se', 'Controller', 'info@expandtalk.se'],
             ['A CortIQ account holder, including use of the API, the MCP server and Tracking Check', 'Controller', 'info@expandtalk.se'],
             ['Someone who emails us or sends the enterprise contact form', 'Controller', 'info@expandtalk.se'],
-            ['A visitor to a website that uses CortIQ', 'Processor for the website owner, under our [Data Processing Agreement](https://github.com/ExpandTalk-Corporation/Cortiq/blob/main/DPA.md)', 'The owner of that website. If you contact us instead, we forward your request to the website owner and help them respond.'],
+            ['A visitor to a website that uses CortIQ', 'Processor for the website owner, under our [Data Processing Agreement](/dpa/)', 'The owner of that website. If you contact us instead, we forward your request to the website owner and help them respond.'],
           ],
         },
         { type: 'p', text: 'We have assessed that we are not currently required to appoint a data protection officer (art. 37 GDPR), and we review this as the service grows. Send privacy questions to info@expandtalk.se.' },
@@ -267,7 +267,7 @@ export const PRIVACY: ContentPageData = {
       id: 'recipients',
       heading: '9. Recipients and processors',
       blocks: [
-        { type: 'p', text: 'Our processors act only on our instructions. When we act for a website owner they are sub-processors, and the authoritative list is section 6 of our [Data Processing Agreement](https://github.com/ExpandTalk-Corporation/Cortiq/blob/main/DPA.md).' },
+        { type: 'p', text: 'Our processors act only on our instructions. When we act for a website owner they are sub-processors, and the authoritative list is section 6 of our [Data Processing Agreement](/dpa/#sub-processors).' },
         {
           type: 'table',
           head: ['Recipient', 'What they do', 'What they receive'],
