@@ -62,8 +62,9 @@ CortIQ.trackConversion('/signup', { conversion_type: 'signup', props: { plan: 'p
 -- Events are arriving (only consented sites with traffic):
 select site_id, count(*), max(occurred_at) from session_events where occurred_at > now() - interval '1 hour' group by 1;
 -- Jobs ran and nothing failed (look for WARNING refresh_funnels_* / run_funnels_nightly in the Postgres logs):
-select jobname, status, start_time, end_time from cron.job_run_details
- where jobname like 'funnels-%' order by start_time desc limit 10;
+select j.jobname, d.status, d.start_time, d.end_time - d.start_time as duration, d.return_message
+  from cron.job_run_details d join cron.job j using (jobid)
+ where j.jobname like 'funnels-%' order by d.start_time desc limit 10;
 -- Partitions exist three months ahead:
 select inhrelid::regclass from pg_inherits where inhparent = 'public.session_events'::regclass order by 1;
 -- Funnels still waiting for their backfill:
