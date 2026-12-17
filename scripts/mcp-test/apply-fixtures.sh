@@ -11,9 +11,9 @@ FIRST_MCP_MIGRATION="20261224000000"
 # Not re-runnable once 20261231200010/200011 have dropped the plaintext secret columns: the earlier
 # steps backfill from those columns and the drops guard on them. They create no object that relies
 # on default privileges (issue_company_api_key has explicit grants).
-# 20261231200025 drops the old 3-argument get_gsc_aggregated and CREATEs the new signature, so a second run
-# fails with "already exists"; its grants are explicit too.
-SKIP_REAPPLY=" 20261231200003 20261231200004 20261231200009 20261231200010 20261231200011 20261231200025 "
+# 20261231200025 (plain CREATE of the new get_gsc_aggregated signature) and 20261231200029 (unguarded ADD CONSTRAINT
+# funnels_steps_valid) fail with "already exists" on a second run; both have explicit grants/revokes.
+SKIP_REAPPLY=" 20261231200003 20261231200004 20261231200009 20261231200010 20261231200011 20261231200025 20261231200029 "
 
 DB_URL="${DB_URL:-$("$REPO/scripts/mcp-test/start-stack.sh" env | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')}"
 case "$DB_URL" in *127.0.0.1*|*localhost*) ;; *) echo "refusing non-local DB_URL: $DB_URL" >&2; exit 1;; esac
