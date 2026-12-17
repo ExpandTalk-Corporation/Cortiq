@@ -129,7 +129,8 @@ const TABS = {
   'ai-visibility':   ['src/components/dashboard/GSCAIPerformanceSection.tsx'],
   'zero-click-risk': ['src/components/dashboard/ZeroClickRiskIndex.tsx', 'src/components/dashboard/HighImpressionLowCTR.tsx'],
   segments:          ['src/components/dashboard/tabs/SegmentsTab.tsx'],
-  ecommerce:         ['src/components/dashboard/tabs/EcommerceTab.tsx'],
+  // Ecommerce delegates the global filter to its hook (useEcommerceSummary), not the tab itself.
+  ecommerce:         ['src/hooks/useEcommerceSummary.ts'],
   'social-media':    ['src/components/dashboard/tabs/SocialMediaTab.tsx'],
   kpi:               ['src/components/dashboard/tabs/KPITab.tsx', 'src/components/dashboard/kpi/AIKpiSection.tsx'],
   'paid-ads':        ['src/components/dashboard/tabs/PaidAdsTab.tsx'],
@@ -169,6 +170,7 @@ test('hooks put the range in the query key and query, not a hardcoded window', (
     'src/hooks/useGASegmentAnalytics.tsx': /rpc\('get_segment_stats', \{\s*p_site_id: siteId, p_from: startDate, p_to: endDate/,
     'src/hooks/useSocialMedia.tsx': /rpc\('get_social_overview'/,
     'src/hooks/useKPIDashboard.tsx': /comparisonStartDate: comparison\.from/,
+    'src/hooks/useEcommerceSummary.ts': /rpc\('get_ecommerce_summary'/,
   };
   for (const [file, pattern] of Object.entries(hooks)) {
     const code = src(file);
@@ -176,8 +178,8 @@ test('hooks put the range in the query key and query, not a hardcoded window', (
     assert.doesNotMatch(code, /subDays\(new Date\(\)|Date\.now\(\) - 30 \* 24/, `${file} still uses a rolling window`);
   }
   assert.match(src('src/hooks/useAIBotTracking.tsx'), /queryKey: \['ai-bot-tracking', siteId, range\.from, range\.to, path\]/);
-  assert.match(src('src/components/dashboard/tabs/EcommerceTab.tsx'),
-    /queryKey: \['ecommerce-analytics', selectedSiteId, filters\.from, filters\.to, timeZone\]/);
+  assert.match(src('src/hooks/useEcommerceSummary.ts'),
+    /queryKey: \['ecommerce-summary', siteId, filters\.from, filters\.to, timeZone\]/);
   assert.match(src('src/hooks/useKPIDashboard.tsx'), /sameRangeLastYear\(range\.from, range\.to\)/);
   assert.match(src('src/hooks/useSocialMedia.tsx'), /sameRangeLastYear\(range\.from, range\.to\)/);
 });

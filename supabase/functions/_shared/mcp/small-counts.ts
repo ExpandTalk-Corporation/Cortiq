@@ -101,6 +101,25 @@ function aiVsHuman(r: Result): Result {
   return out;
 }
 
+/** Funnel steps keep their order: a step from 1–4 visits shows "<5", and every rate or drop-off that uses it is null. */
+function funnel(r: Result): Result {
+  if (!Array.isArray(r.steps)) return r;
+  const steps = r.steps as Row[];
+  const first = steps[0]?.visits;
+  let any = false;
+  const shown = steps.map((s, i) => {
+    const prev = i === 0 ? undefined : steps[i - 1].visits;
+    const hide = small(s.visits) || small(prev) || small(first);
+    if (!hide) return s;
+    any = true;
+    return { ...s, visits: label(s.visits), conversion_from_previous: null,
+      conversion_from_first: null, drop_off: null };
+  });
+  const out: Result = { ...r, steps: shown, page_scope_visits: label(r.page_scope_visits) };
+  if (any || small(r.page_scope_visits)) out.privacy_note = SMALL_COUNT_NOTE;
+  return out;
+}
+
 const none: Rule = (r) => r;
 
 export const SMALL_COUNT_RULES: Readonly<Record<string, Rule>> = Object.freeze({
@@ -121,7 +140,7 @@ export const SMALL_COUNT_RULES: Readonly<Record<string, Rule>> = Object.freeze({
   cortiq_top_outbound: list('outbound', 'clicks'),
   cortiq_web_vitals: list('vitals', 'sample_count'),
   cortiq_form_analytics: list('forms', 'starts'),
-  cortiq_funnel_completion: list('funnel_steps', 'sessions_entered'),
+  cortiq_funnel_completion: funnel,            // list call has names only; report steps keep their order
   cortiq_ai_agent_traffic: list('ai_traffic', 'sessions'),
   cortiq_ai_bot_analysis: (r) => rows(r, 'bots', 'requests', (b) => PERSONLESS_BOTS.has(String(b.category))).r,
   cortiq_ai_agent_journey: journey,

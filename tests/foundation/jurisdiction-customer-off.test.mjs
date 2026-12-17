@@ -146,7 +146,8 @@ test('ai-bot-tracker: no tighten = answers before a slow ledger read and log', a
   assert.equal(answeredBeforeLog, true);
 });
 
-// ---------- track-event (form_session returns before the .gte() rate-limit query) ----------
+// ---------- track-event (form_session is a short, single-branch path; mockDatabase supports
+// .gte() too, so this is a convenience choice, not a workaround) ----------
 const formSession = (opts) => run('track-event', async () => post('track-event', {
   company_id: 'c-1', site_id: SITE, session_id: 's-1', event_type: 'form_session', content_type: 'page', content_id: 'x',
   metadata: { status: 'completed', form_id: 'f', fields: [] },

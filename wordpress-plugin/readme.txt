@@ -3,7 +3,7 @@ Contributors: cortiq
 Tags: analytics, ai-tracking, heatmap, cookie-free, gdpr, chatgpt, ai-bots
 Requires at least: 5.6
 Tested up to: 6.8
-Stable tag: 5.5.27
+Stable tag: 5.5.28
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -86,6 +86,9 @@ All data is stored in the EU (AWS eu-north-1 via Supabase).
 The tracking script is loaded with `defer` so it does not block rendering.
 
 == Changelog ==
+
+= 5.5.28 =
+* Each event says whether the visit is kept for the browser tab or only for the current page, so funnel reports can leave out visits that restart on every page load.
 
 = 5.5.27 =
 * Consent banners (CortIQ banner and the built-in WordPress banner): when aggregate measurement is on, the banner says that visits are counted in daily totals even without consent, that nothing is stored on the device, and that turning off Statistics stops it (the right to object, all 13 languages). The line is left out when the browser sends Global Privacy Control.

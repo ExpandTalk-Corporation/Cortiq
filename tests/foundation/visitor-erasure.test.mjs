@@ -7,7 +7,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
 const MIGRATIONS = new URL('../../supabase/migrations/', import.meta.url);
-const ERASE_FILE = '20261231200006_erase_visitor.sql';
+// The audit table comes from the first migration; ERASE is the latest definition of the function.
+const ERASE_BASE = readFileSync(new URL('20261231200006_erase_visitor.sql', MIGRATIONS), 'utf8');
+const ERASE_FILE = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()
+  .filter((f) => /CREATE OR REPLACE FUNCTION public\.erase_visitor\(/.test(readFileSync(new URL(f, MIGRATIONS), 'utf8'))).at(-1);
 const ERASE = readFileSync(new URL(ERASE_FILE, MIGRATIONS), 'utf8');
 
 // Columns that identify one visitor (or one of its sessions).
@@ -147,7 +150,8 @@ async function withDb(fn) {
     // Not an erasure target: the self-reported category goes with its conversion (as in its migration).
     await pg.exec(`CREATE TABLE public.conversion_reported_channel (
       conversion_id uuid PRIMARY KEY REFERENCES public.conversion_events(id) ON DELETE CASCADE);`);
-    await pg.exec(ERASE);
+    await pg.exec(ERASE_BASE);
+    if (ERASE !== ERASE_BASE) await pg.exec(ERASE);
     await pg.exec(SEED);
     await fn(pg);
   } finally { await pg.close(); }

@@ -118,3 +118,18 @@ test('describe_schema tells the caller about the threshold', () => {
   assert.ok(meta.includes(`fewer than ${SMALL_COUNT_MIN} sessions or events`));
   assert.ok(meta.includes(`"${SMALL_COUNT_LABEL}"`));
 });
+
+test('funnel report: steps keep their order, a step from 1–4 visits shows "<5" and its rates are null', () => {
+  const r = suppressSmallCounts('cortiq_funnel_completion', {
+    steps: [
+      { index: 1, name: 'A', visits: 40, conversion_from_previous: null, conversion_from_first: 1, drop_off: null },
+      { index: 2, name: 'B', visits: 3, conversion_from_previous: 0.075, conversion_from_first: 0.075, drop_off: 37 },
+      { index: 3, name: 'C', visits: 0, conversion_from_previous: 0, conversion_from_first: 0, drop_off: 3 },
+    ],
+    page_scope_visits: 2,
+  });
+  assert.deepEqual(r.steps.map((s) => s.visits), [40, '<5', 0]);
+  assert.deepEqual([r.steps[1].drop_off, r.steps[1].conversion_from_first, r.steps[2].drop_off], [null, null, null]);
+  assert.equal(r.page_scope_visits, '<5');
+  assert.ok(r.privacy_note);
+});

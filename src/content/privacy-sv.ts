@@ -2,7 +2,7 @@ import type { ContentPageData } from './types';
 
 // Swedish version of the privacy policy in privacy.ts. Same structure and section numbers;
 // change both in the same commit. tests/foundation/privacy-policy.test.mjs keeps the sections aligned.
-export const PRIVACY_SV_UPDATED = '10 december 2026';
+export const PRIVACY_SV_UPDATED = '17 december 2026';
 
 export const PRIVACY_SV: ContentPageData = {
   path: '/privacy/sv/',
@@ -209,6 +209,7 @@ export const PRIVACY_SV: ContentPageData = {
             'Scrolldjup och värmekartor',
             'Formulärinteraktioner och skickade formulär. Fältinnehåll samlas inte in, med ett undantag i fullt läge och bara om webbplatsens ägare ställer in det: när ett formulär frågar hur du hörde talas om webbplatsen sparas alternativet du väljer i listan eller valfältet som en källkategori från en fast lista (till exempel ”sökmotor” eller ”podd”). Inget annat fält läses för detta, och fritext läses aldrig för det. (Hashning av en e-postadress med samtycke till marknadsföring beskrivs i avsnitt 6.5.)',
             'Händelser i e-handel och konverteringar (fullt läge)',
+            'Trattsteg: ordningen på händelser inom ett besök (till exempel produktsida, varukorg, kassa), så att webbplatsen kan se hur många besök som når varje steg. Det som sparas är händelsens namn, tid, sidadress utan frågesträng och begränsade uppgifter om händelsen som webbplatsen skickar (till exempel produkt eller abonnemang). Värden som ser ut som e-postadresser eller id-nummer maskeras. Rapporterna räknar besök, inte personer.',
             'Botkontroller i webbläsaren – botprob (signaler om enhetens förmågor, skickas bara för klienter som ser automatiserade ut), fällänkar och kanarielänkar',
           ],
         },
@@ -323,7 +324,7 @@ export const PRIVACY_SV: ContentPageData = {
           type: 'table',
           head: ['Uppgifter', 'Lagringstid'],
           rows: [
-            ['Besöksanalys och trafik från AI-botar på en webbplats: sidvisningar, sessioner, interaktioner, data för värmekartor, formuläranalys, konverteringshändelser (inklusive hashad e-post och klick-id), besökarprofiler, hänvisningar från AI, trafik från AI-botar, sessioner och besöksvägar för AI-agenter', 'Lagringstiden i webbplatsens GDPR-inställningar (365 dagar om inget annat är inställt). Ett dagligt jobb raderar äldre uppgifter'],
+            ['Besöksanalys och trafik från AI-botar på en webbplats: sidvisningar, sessioner, interaktioner, data för värmekartor, formuläranalys, trattsteg, konverteringshändelser (inklusive hashad e-post och klick-id), besökarprofiler, hänvisningar från AI, trafik från AI-botar, sessioner och besöksvägar för AI-agenter', 'Lagringstiden i webbplatsens GDPR-inställningar (365 dagar om inget annat är inställt). Ett dagligt jobb raderar äldre uppgifter'],
             ['Förkortad IP-adress i poster om AI-botar', '30 dagar'],
             ['Poster från serverloggar (Cloudflare)', '90 dagar, eller webbplatsens lagringstid om den är kortare'],
             ['Poster om upptäckta botar och statistik om botar per timme', '365 dagar'],

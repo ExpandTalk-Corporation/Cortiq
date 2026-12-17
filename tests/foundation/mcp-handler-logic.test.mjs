@@ -118,8 +118,7 @@ test('date-keyed tables are filtered by local day labels, not by cut UTC instant
   const { client } = mockDatabase((op) => { ops.push(op); return { data: [], error: null }; });
   const ctx = (tables) => ({ db: scopedDb(client, 's1', tables), siteId: 's1', now: new Date(), timeZone: STO });
   await HANDLERS.cortiq_top_outbound(ctx(['link_click_counts']), { since: '2026-12-04', until: '2026-12-06' });
-  await HANDLERS.cortiq_funnel_completion(ctx(['funnel_analytics']), { since: '2026-12-04', until: '2026-12-06' });
-  for (const [table, col] of [['link_click_counts', 'day'], ['funnel_analytics', 'date']]) {
+  for (const [table, col] of [['link_click_counts', 'day']]) {
     const op = ops.find((o) => o.table === table);
     assert.equal(op.conditions.find((c) => c.op === 'gte' && c.column === col).value, '2026-12-04', table);
     assert.equal(op.conditions.find((c) => c.op === 'lt' && c.column === col).value, '2026-12-06', table);

@@ -18,6 +18,14 @@ type Deps = { client: DbClient; principal: Principal; now?: Date; timeoutMs?: nu
               suppress?: typeof suppressSmallCounts };
 type Result = { ok: true; result: unknown } | { ok: false; code: ErrorCode; message: string };
 
+// Narrow, site-bound reads a handler cannot express through the scoped table reads. Never a DbClient.
+function defaultServices(client: DbClient, siteId: string): ToolServices {
+  return {
+    funnelReport: (funnelId, from, to) =>
+      client.rpc('funnel_report_core', { p_site_id: siteId, p_funnel_id: funnelId, p_from: from, p_to: to }),
+  };
+}
+
 const fail = (code: ErrorCode): Result => ({ ok: false, code, message: ERRORS[code].message });
 
 export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Promise<Result> {
@@ -58,7 +66,7 @@ export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Pro
     const ctx = {
       db: scopedDb(client, siteId, meta.tables), siteId, now: deps.now ?? new Date(), timeZone,
       principal: Object.freeze({ keyId: principal.keyId, permissions: principal.permissions }),
-      services: (deps.services ?? (() => ({})))(siteId),
+      services: (deps.services ?? ((id: string) => defaultServices(client, id)))(siteId),
       annotate: (d: AuditDetail) => { detail = { ...detail, ...d }; },
     };
     // Small groups are suppressed for every tool before anything leaves CortIQ or is measured for the audit row.

@@ -317,7 +317,7 @@ run the generator and commit the result.
 ### Forms & Funnels
 
 - `cortiq_form_analytics` — Form performance: starts, completions, abandonment rate, average completion time. Identify which forms have conversion problems. (1 unit, `analytics:read`)
-- `cortiq_funnel_completion` — Funnel step completion rates showing where users drop off in defined conversion funnels. (1 unit, `analytics:read`)
+- `cortiq_funnel_completion` — Saved funnels: visits per step, step conversion and drop-off, counted from visits with consent within the same visit. Call without funnel_id to list the saved funnels and their steps, then with funnel_id for the report. Also returns how many visits were measured per page view and are not included. (1 unit, `analytics:read`)
 
 ### AI-Native
 

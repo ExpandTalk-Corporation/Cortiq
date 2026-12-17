@@ -18,24 +18,6 @@ export type FormAnalytics = {
   updated_at: string;
 };
 
-export type FormFieldAnalytics = {
-  id: string;
-  site_id: string;
-  form_id: string;
-  field_name: string;
-  field_type: string | null;
-  field_label: string | null;
-  field_position: number | null;
-  total_interactions: number;
-  total_errors: number;
-  total_skips: number;
-  avg_focus_time: number;
-  error_rate: number;
-  skip_rate: number;
-  created_at: string;
-  updated_at: string;
-};
-
 export type FormSession = {
   id: string;
   site_id: string;
@@ -72,29 +54,6 @@ export function useFormAnalytics(siteId: string) {
   });
 }
 
-export function useFormFieldAnalytics(siteId: string, formId?: string) {
-  return useQuery({
-    queryKey: ['form-field-analytics', siteId, formId],
-    queryFn: async () => {
-      let query = supabase
-        .from('form_field_analytics')
-        .select('*')
-        .eq('site_id', siteId);
-
-      if (formId) {
-        query = query.eq('form_id', formId);
-      }
-
-      const { data, error } = await query
-        .order('field_position', { ascending: true });
-
-      if (error) throw error;
-      return data as FormFieldAnalytics[];
-    },
-    enabled: !!siteId,
-  });
-}
-
 export function useFormSessions(siteId: string, formId?: string, limit = 100) {
   return useQuery({
     queryKey: ['form-sessions', siteId, formId, limit],
@@ -119,52 +78,39 @@ export function useFormSessions(siteId: string, formId?: string, limit = 100) {
   });
 }
 
-export function useFormFunnelAnalysis(siteId: string, formId: string) {
+export type FormFunnel = {
+  formId: string;
+  /** Form sessions in range (completed + abandoned). */
+  starts: number;
+  /** Form sessions with at least `fields` fields filled, for 1..N. */
+  steps: { fields: number; sessions: number }[];
+  submitted: number;
+  period: { from: string; to: string };
+};
+
+/** Fields filled 1..N + submitted for one form, counted in the database (get_form_funnel) for the global date filter. */
+export function useFormFunnel(siteId: string, formId: string) {
+  const { filters } = useDashboardFilters();
+  const p_from = filters.from;
+  const p_to = filters.to;
   return useQuery({
-    queryKey: ['form-funnel', siteId, formId],
-    queryFn: async () => {
-      // Get field analytics for funnel visualization
-      const { data: fieldData, error: fieldError } = await supabase
-        .from('form_field_analytics')
-        .select('*')
-        .eq('site_id', siteId)
-        .eq('form_id', formId)
-        .order('field_position', { ascending: true });
-
-      if (fieldError) throw fieldError;
-
-      // Get form completion rates
-      const { data: formData, error: formError } = await supabase
-        .from('form_analytics')
-        .select('*')
-        .eq('site_id', siteId)
-        .eq('form_id', formId)
-        .single();
-
-      if (formError) throw formError;
-
-      // Calculate funnel steps
-      const funnelSteps = fieldData.map((field, index) => {
-        const previousField = fieldData[index - 1];
-        const completionRate = previousField 
-          ? ((previousField.total_interactions - field.total_skips) / previousField.total_interactions) * 100
-          : 100; // First field starts at 100%
-
-        return {
-          ...field,
-          completionRate,
-          dropOffRate: 100 - completionRate,
-          users: Math.round((formData.total_starts * completionRate) / 100),
-        };
+    queryKey: ['form-funnel', siteId, formId, p_from, p_to],
+    queryFn: async (): Promise<FormFunnel> => {
+      // Newer than the generated types; cast at the boundary.
+      const { data, error } = await (supabase as any).rpc('get_form_funnel', {
+        p_site_id: siteId, p_form_id: formId, p_from, p_to,
       });
-
+      if (error) throw error;
+      const r = data ?? {};
       return {
-        form: formData,
-        steps: funnelSteps,
-        overallConversionRate: formData.conversion_rate,
+        formId,
+        starts: Number(r.starts ?? 0),
+        steps: (r.steps ?? []).map((s: any) => ({ fields: Number(s.fields), sessions: Number(s.sessions) })),
+        submitted: Number(r.submitted ?? 0),
+        period: { from: p_from, to: p_to },
       };
     },
-    enabled: !!siteId && !!formId,
+    enabled: !!siteId && !!formId && !!p_from && !!p_to,
   });
 }
 

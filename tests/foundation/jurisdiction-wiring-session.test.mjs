@@ -90,8 +90,8 @@ test('visitor-identification enforce: refused ledger = no profile, no fingerprin
 });
 
 // ---------- track-event ----------
-// form_session is used because it returns before the hourly rate-limit query, which uses .gte()
-// (not supported by mockDatabase).
+// form_session is used because it is a short, single-branch path; mockDatabase supports .gte()
+// too, so this is a convenience choice, not a workaround.
 async function formSession({ env = {}, ledger = null } = {}) {
   const d = db({
     site: { id: SITE }, ledger,
