@@ -416,6 +416,46 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
         </>
       )}
 
+      {/* Agent readiness: Lighthouse runs in a real browser, which this audit does not */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Bot className="h-4 w-4" /> Agent readiness (Lighthouse)
+          </CardTitle>
+          <CardDescription>
+            AI agents that browse (ChatGPT agent, Claude in Chrome, AI browsers) read the page's accessibility tree and
+            click its buttons and forms. Chrome's Lighthouse has an "Agentic Browsing" category that checks this in a
+            real browser; the audit above reads raw HTML only.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <ol className="list-decimal pl-5 space-y-1">
+            <li>Open the page in Chrome, right-click and choose <span className="font-medium">Inspect</span>.</li>
+            <li>Open the <span className="font-medium">Lighthouse</span> tab (under » if it is hidden).</li>
+            <li>Under Categories, tick <span className="font-medium">Agentic Browsing</span>.</li>
+            <li>Click <span className="font-medium">Analyze page load</span>. It takes 5–10 seconds.</li>
+          </ol>
+          <div className="rounded-md bg-muted/30 p-3 space-y-1 text-muted-foreground">
+            <p><span className="font-medium text-foreground">Accessibility tree:</span> every button, link and form field needs a name an agent can read (e.g. icon buttons need an aria-label).</p>
+            <p><span className="font-medium text-foreground">Layout shift (CLS):</span> content that jumps while loading makes an agent click the wrong thing.</p>
+            <p><span className="font-medium text-foreground">llms.txt:</span> a heading, a summary and Markdown links to key pages; the AI access score above checks the same.</p>
+            <p><span className="font-medium text-foreground">ARD manifest:</span> <span className="font-mono">/.well-known/ai-catalog.json</span> describing the site's resources for agents.</p>
+            <p><span className="font-medium text-foreground">WebMCP:</span> forms and tools exposed to agents through the browser. Listed in the report, not scored yet.</p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Which checks count towards the score changes between Lighthouse versions; the report shows the current list.{' '}
+            <a
+              href="https://developer.chrome.com/docs/lighthouse/overview"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-400 hover:underline inline-flex items-center gap-1"
+            >
+              Lighthouse docs <ExternalLink className="h-3 w-3" />
+            </a>
+          </p>
+        </CardContent>
+      </Card>
+
       {/* Audited pages */}
       {pages.length > 0 && (
         <Card>
