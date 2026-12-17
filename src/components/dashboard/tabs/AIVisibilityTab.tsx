@@ -64,8 +64,9 @@ interface AIVisibilityTabProps {
 const SCORE_COLOR = (score: number) =>
   score >= 75 ? 'text-green-400' : score >= 50 ? 'text-yellow-400' : 'text-red-400';
 
-const SCORE_BG = (score: number) =>
-  score >= 75 ? 'bg-green-500' : score >= 50 ? 'bg-yellow-500' : 'bg-red-500';
+// Full class names so Tailwind generates them (a runtime `[&>div]:${…}` never matched).
+const SCORE_BAR = (score: number) =>
+  score >= 75 ? '[&>div]:bg-green-500' : score >= 50 ? '[&>div]:bg-yellow-500' : '[&>div]:bg-red-500';
 
 const PRIORITY_BADGE: Record<string, string> = {
   high:   'bg-red-500/20 text-red-400 border-red-500/30',
@@ -221,7 +222,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                   {audit.overall_score}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1">GEO Score</div>
-                <Progress value={audit.overall_score} className={`mt-3 h-1.5 [&>div]:${SCORE_BG(audit.overall_score)}`} />
+                <Progress value={audit.overall_score} className={`mt-3 h-1.5 ${SCORE_BAR(audit.overall_score)}`} />
               </CardContent>
             </Card>
 
@@ -242,7 +243,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                     <span className="text-sm font-medium">{label}</span>
                   </div>
                   <div className={`text-3xl font-bold ${SCORE_COLOR(score)}`}>{score}</div>
-                  <Progress value={score} className={`mt-2 h-1 [&>div]:${SCORE_BG(score)}`} />
+                  <Progress value={score} className={`mt-2 h-1 ${SCORE_BAR(score)}`} />
                   <p className="text-xs text-muted-foreground mt-2">{desc}</p>
                 </CardContent>
               </Card>
