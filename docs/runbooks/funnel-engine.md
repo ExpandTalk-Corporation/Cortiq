@@ -158,7 +158,11 @@ signal (customers would see the same timeout), not noise in the harness.
 
 | Date | Compute | Metric | ms | Target | Result |
 |---|---|---|---|---|---|
-| (not run yet) | | | | | |
+| 2026-12-17 | — | (all) | — | — | SKIPPED — Daniel's decision, released without the load test |
+
+**2026-12-17: the load test was skipped and #291 released on Daniel's decision.** The targets were not
+measured in production-sized data; watch `explore_funnel` timeouts and the nightly/hourly job durations in
+`cron.job_run_details` instead, and run the load test before a large site turns funnels on.
 
 Release gate (spec §6F): no deploy until every row is PASS. If a target fails, record it here with the fix and run the test again. Never relax the target.
 
@@ -168,7 +172,7 @@ Each step needs Daniel's go. Spec §6F: nothing is enabled for customers until t
 
 Gate:
 - [ ] `npm run test:foundation` green on the branch.
-- [ ] Load-test table above is all PASS.
+- [ ] Load-test table above is all PASS. **Skipped 2026-12-17 on Daniel's decision** (see Results).
 - [ ] `docs/legal/2026-12-funnel-engine-review.md` is on file and its changes are applied.
 
 Order:
