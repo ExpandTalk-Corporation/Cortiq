@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { classifyProbe, runUaProbe, PROBE_USER_AGENTS, UA_PROBE_NOTE } from '../../supabase/functions/_shared/geo/ua-probe.ts';
+import { classifyProbe, runUaProbe, PROBE_USER_AGENTS, UA_PROBE_NOTE, PROBE_CONCURRENCY, UA_PROBE_VERSION } from '../../supabase/functions/_shared/geo/ua-probe.ts';
 import { safeFetch } from '../../supabase/functions/_shared/safe-fetch.ts';
 import { AI_BOT_REGISTRY, classifyBot, isCortiqProbe } from '../../supabase/functions/_shared/ai-bot-registry.ts';
 
@@ -41,6 +41,29 @@ test('probe user agents are registry bots, carry the marker and are classified a
   for (const [bot, ua] of Object.entries(PROBE_USER_AGENTS)) assert.equal(classifyBot(ua).botName, bot);
   assert.match(probe.note, /not proof/);
   assert.equal(UA_PROBE_NOTE, probe.note);
+});
+
+test('the probe never sends a burst: at most PROBE_CONCURRENCY requests in flight, starts spaced', async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const starts = [];
+  const fetchImpl = async () => {
+    starts.push(Date.now());
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 30));
+    inFlight--;
+    return new Response('<html>ok</html>', { status: 200 });
+  };
+  const probe = await runUaProbe('https://example.com/', 200, (u, o) => safeFetch(u, { ...o, fetchImpl, resolve: async () => ['93.184.216.34'] }), { gapMs: 20 });
+  assert.equal(probe.results.length, Object.keys(PROBE_USER_AGENTS).length);
+  assert.ok(probe.results.every((r) => r.status === 'allowed'));
+  assert.ok(maxInFlight <= PROBE_CONCURRENCY, `max in flight ${maxInFlight}`);
+  // Starts are spaced by gapMs; timer jitter can shift one start, never shorten the whole span.
+  const span = starts[starts.length - 1] - starts[0];
+  assert.ok(span >= (starts.length - 1) * 20 - 5, `span ${span} ms`);
+  assert.equal(PROBE_CONCURRENCY, 2);
+  assert.ok(UA_PROBE_VERSION >= 2);
 });
 
 test('a failed baseline makes every refusal inconclusive', async () => {
