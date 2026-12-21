@@ -3,8 +3,13 @@
 // call. Scores how likely an AI answer engine is to quote a passage, 0–100:
 //   answer-block quality 30 · self-containment 25 · structural readability 20 ·
 //   statistical density 15 · uniqueness signals 10
-// The patterns are English; non-English passages score lower on the pattern-based
-// parts (answer blocks, uniqueness) and the UI says so.
+// The language-bound patterns (definitions, pronouns, sources, transitions, units,
+// first-hand signals) exist in English and Swedish. A page in any other language is
+// scored with the English patterns and marked `reliable: false`: geo-analyze then leaves
+// citability out of the overall score and asks for a manual check instead of a rewrite.
+
+export type CitabilityLanguage = 'en' | 'sv';
+export type PageLanguage = CitabilityLanguage | 'other';
 
 export interface PassageScore {
   heading: string;
@@ -28,31 +33,127 @@ export interface PageCitability {
   gradeDistribution: Record<PassageScore['grade'], number>;
   top: PassageScore[];
   bottom: PassageScore[];
+  /** Language the patterns were picked for; 'other' = scored with English patterns. */
+  language: PageLanguage;
+  /** How the language was decided: the page's <html lang>, or stop words in the passages. */
+  languageSource: 'html_lang' | 'text';
+  /** What <html lang> says (null = no attribute). Differs from `language` when the text clearly disagrees. */
+  declaredLanguage: PageLanguage | null;
+  /** false when the page language has no patterns: the score is a rough guide only. */
+  reliable: boolean;
 }
+
+interface Patterns {
+  definitions: RegExp[];
+  answerFirst: RegExp[];          // signals of a direct answer in the first 60 words
+  sources: RegExp;                // "according to", "research shows"
+  pronouns: RegExp;               // words pointing outside the passage (global)
+  transitions: RegExp;
+  steps: RegExp;
+  money: RegExp;                  // global
+  units: RegExp;                  // number + countable noun (global)
+  attribution: RegExp[];          // named source patterns
+  firstHand: RegExp;
+  examples: RegExp;
+  tools: RegExp;
+}
+
+// Named sources are proper nouns and read the same in both languages.
+const NAMED_SOURCES = /(?:Gartner|Forrester|McKinsey|Harvard|Stanford|MIT|Google|Microsoft|OpenAI|Anthropic|SCB|Eurostat|Statistiska centralbyrån)/;
+
+const PATTERNS: Record<CitabilityLanguage, Patterns> = {
+  en: {
+    definitions: [
+      /\b\w+\s+is\s+(?:a|an|the)\s/i,
+      /\b\w+\s+refers?\s+to\s/i,
+      /\b\w+\s+means?\s/i,
+      /\b\w+\s+(?:can be |are )?defined\s+as\s/i,
+      /\bin\s+(?:simple|other)\s+(?:terms|words)\s*,/i,
+    ],
+    answerFirst: [/\b(?:is|are|was|were|means?|refers?)\b/i, /\d+\s?%/, /\$[\d,]+/, /\d+\s+(?:million|billion|thousand)/i],
+    sources: /(?:according to|research shows|studies? (?:show|indicate|suggest|found)|data (?:shows|indicates|suggests))/i,
+    pronouns: /\b(?:it|they|them|their|this|that|these|those|he|she|his|her)\b/gi,
+    transitions: /(?:first|second|third|finally|additionally|moreover|furthermore)/i,
+    steps: /(?:\d+[.)]\s|\b(?:step|tip|point)\s+\d+)/i,
+    money: /\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|M|B|K))?/g,
+    units: /\b\d+(?:,\d{3})*(?:\.\d+)?\s+(?:users|customers|pages|sites|companies|businesses|people|percent|times|x\b)/gi,
+    attribution: [/(?:according to|per|from|by)\s+[A-Z]/, NAMED_SOURCES, /\([A-Z][a-z]+(?:\s+\d{4})?\)/],
+    firstHand: /(?:our (?:research|study|data|analysis|survey|findings)|we (?:found|discovered|analyzed|surveyed|measured))/i,
+    examples: /(?:case study|for example|for instance|in practice|real-world|hands-on)/i,
+    tools: /(?:using|with|via|through)\s+[A-Z][a-z]+/,
+  },
+  // Swedish: same signals, Swedish wording. \b is ASCII-only in JS, so words that can start or end
+  // with å/ä/ö use explicit (?<![\p{L}]) / (?![\p{L}]) boundaries with the u flag.
+  sv: {
+    definitions: [
+      /(?<![\p{L}])[\p{L}]+\s+(?:är|var)\s+(?:en|ett|den|det)\s/iu,
+      /(?<![\p{L}])[\p{L}]+\s+(?:avser|syftar\s+på|innebär|betyder)\s/iu,
+      /(?<![\p{L}])[\p{L}]+\s+(?:kan\s+)?definieras\s+som\s/iu,
+      /(?<![\p{L}])(?:enkelt|kort)\s+(?:sagt|uttryckt)\s*,/iu,
+      /(?<![\p{L}])med\s+andra\s+ord\s*,/iu,
+    ],
+    answerFirst: [
+      /(?<![\p{L}])(?:är|var|innebär|betyder|avser)(?![\p{L}])/iu,
+      /\d+(?:,\d+)?\s?%/,
+      /\d[\d\s]*(?:kr|kronor|SEK|EUR|euro|€)(?![\p{L}])/iu,
+      /\d+(?:,\d+)?\s+(?:miljoner|miljarder|tusen)(?![\p{L}])/iu,
+    ],
+    sources: /(?<![\p{L}])(?:enligt|forskning\s+visar|studier\s+(?:visar|tyder\s+på|pekar\s+på)|undersökningar\s+visar|data\s+(?:visar|tyder\s+på)|siffror\s+från)(?![\p{L}])/iu,
+    pronouns: /(?<![\p{L}])(?:den|det|de|dem|deras|dess|denna|detta|dessa|han|hon|hans|hennes)(?![\p{L}])/giu,
+    transitions: /(?<![\p{L}])(?:för\s+det\s+första|för\s+det\s+andra|först|sedan|slutligen|dessutom|vidare|därutöver|till\s+sist)(?![\p{L}])/iu,
+    steps: /(?:\d+[.)]\s|(?<![\p{L}])(?:steg|tips|punkt)\s+\d+)/iu,
+    money: /\d[\d\s]*(?:,\d+)?\s?(?:kr|kronor|SEK|EUR|euro|€)(?![\p{L}])|(?:€|\$)\s?[\d\s,.]+/giu,
+    units: /\d+(?:[\s ]\d{3})*(?:,\d+)?\s+(?:användare|kunder|sidor|sajter|webbplatser|företag|bolag|personer|procent|gånger|anställda|besökare)(?![\p{L}])/giu,
+    attribution: [/(?<![\p{L}])(?:enligt|från|av)\s+[A-ZÅÄÖ]/u, NAMED_SOURCES, /\([A-ZÅÄÖ][a-zåäö]+(?:\s+\d{4})?\)/u],
+    firstHand: /(?<![\p{L}])(?:vår(?:a)?\s+(?:undersökning|studie|data|analys|enkät|mätning|resultat)|vi\s+(?:fann|upptäckte|analyserade|mätte|undersökte|såg))(?![\p{L}])/iu,
+    examples: /(?<![\p{L}])(?:till\s+exempel|exempelvis|t\.\s?ex\.|i\s+praktiken|kundcase|fallstudie|på\s+riktigt)/iu,
+    tools: /(?<![\p{L}])(?:med|via|genom|i)\s+[A-ZÅÄÖ][a-zåäö]+/u,
+  },
+};
 
 const count = (re: RegExp, text: string) => (text.match(re) ?? []).length;
 
-export function scorePassage(text: string, heading = ''): PassageScore {
+// Common short function words; a passage's language is the list with the most hits.
+const STOP_WORDS: Record<CitabilityLanguage, Set<string>> = {
+  en: new Set(['the', 'and', 'is', 'are', 'of', 'to', 'in', 'for', 'with', 'that', 'this', 'you', 'your', 'it', 'on', 'be', 'or', 'can', 'from', 'what']),
+  sv: new Set(['och', 'är', 'att', 'det', 'som', 'en', 'ett', 'för', 'med', 'på', 'av', 'till', 'du', 'din', 'inte', 'har', 'kan', 'vi', 'om', 'eller', 'vad', 'från']),
+};
+
+/** Language of a text by stop-word hits; 'other' when neither list reaches 5 % of the words. */
+export function detectLanguage(text: string): PageLanguage {
+  const words = text.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+  if (words.length < 20) return 'other';
+  const hits = { en: 0, sv: 0 };
+  for (const w of words) {
+    if (STOP_WORDS.en.has(w)) hits.en++;
+    if (STOP_WORDS.sv.has(w)) hits.sv++;
+  }
+  const best: CitabilityLanguage = hits.sv > hits.en ? 'sv' : 'en';
+  return hits[best] / words.length >= 0.05 ? best : 'other';
+}
+
+/** The primary subtag of <html lang="…">, mapped to a supported language, or null when absent. */
+export function htmlLanguage(html: string): PageLanguage | null {
+  const lang = html.match(/<html\b[^>]*\blang=["']?([a-zA-Z]{2,3})/i)?.[1]?.toLowerCase();
+  if (!lang) return null;
+  return lang === 'en' ? 'en' : lang === 'sv' ? 'sv' : 'other';
+}
+
+export function scorePassage(text: string, heading = '', language: CitabilityLanguage = 'en'): PassageScore {
+  const p = PATTERNS[language];
   const words = text.split(/\s+/).filter(Boolean);
   const wordCount = words.length;
   const sentences = text.split(/[.!?]+/);
 
   // 1. Answer block quality (30)
   let abq = 0;
-  const definitions = [
-    /\b\w+\s+is\s+(?:a|an|the)\s/i,
-    /\b\w+\s+refers?\s+to\s/i,
-    /\b\w+\s+means?\s/i,
-    /\b\w+\s+(?:can be |are )?defined\s+as\s/i,
-    /\bin\s+(?:simple|other)\s+(?:terms|words)\s*,/i,
-  ];
-  if (definitions.some((re) => re.test(text))) abq += 15;
+  if (p.definitions.some((re) => re.test(text))) abq += 15;
   const first60 = words.slice(0, 60).join(' ');
-  if ([/\b(?:is|are|was|were|means?|refers?)\b/i, /\d+%/, /\$[\d,]+/, /\d+\s+(?:million|billion|thousand)/i].some((re) => re.test(first60))) abq += 15;
+  if (p.answerFirst.some((re) => re.test(first60))) abq += 15;
   if (heading.trim().endsWith('?')) abq += 10;
   const clear = sentences.filter((s) => { const n = s.split(/\s+/).filter(Boolean).length; return n >= 5 && n <= 25; }).length;
   if (sentences.length) abq += Math.floor((clear / sentences.length) * 10);
-  if (/(?:according to|research shows|studies? (?:show|indicate|suggest|found)|data (?:shows|indicates|suggests))/i.test(text)) abq += 10;
+  if (p.sources.test(text)) abq += 10;
 
   // 2. Self-containment (25)
   let sc = 0;
@@ -61,10 +162,12 @@ export function scorePassage(text: string, heading = ''): PassageScore {
   else if (wordCount >= 80 && wordCount <= 250) sc += 4;
   else if (wordCount >= 30 && wordCount <= 400) sc += 2;
   if (wordCount > 0) {
-    const ratio = count(/\b(?:it|they|them|their|this|that|these|those|he|she|his|her)\b/gi, text) / wordCount;
-    if (ratio < 0.02) sc += 8; else if (ratio < 0.04) sc += 5; else if (ratio < 0.06) sc += 3;
+    // Swedish "den/det/de" double as articles, so the same ratio means less there: thresholds are doubled.
+    const scale = language === 'sv' ? 2 : 1;
+    const ratio = count(p.pronouns, text) / wordCount;
+    if (ratio < 0.02 * scale) sc += 8; else if (ratio < 0.04 * scale) sc += 5; else if (ratio < 0.06 * scale) sc += 3;
   }
-  const properNouns = count(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/g, text);
+  const properNouns = count(/(?<![\p{L}])\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)*/gu, text);
   if (properNouns >= 3) sc += 7; else if (properNouns >= 1) sc += 4;
 
   // 3. Structural readability (20)
@@ -73,25 +176,23 @@ export function scorePassage(text: string, heading = ''): PassageScore {
     const avg = wordCount / sentences.length;
     sr += avg >= 10 && avg <= 20 ? 8 : avg >= 8 && avg <= 25 ? 5 : 2;
   }
-  if (/(?:first|second|third|finally|additionally|moreover|furthermore)/i.test(text)) sr += 4;
-  if (/(?:\d+[.)]\s|\b(?:step|tip|point)\s+\d+)/i.test(text)) sr += 4;
+  if (p.transitions.test(text)) sr += 4;
+  if (p.steps.test(text)) sr += 4;
   if (text.includes('\n')) sr += 4;
 
   // 4. Statistical density (15)
   let sd = 0;
-  sd += Math.min(count(/\d+(?:\.\d+)?%/g, text) * 3, 6);
-  sd += Math.min(count(/\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|M|B|K))?/g, text) * 3, 5);
-  sd += Math.min(count(/\b\d+(?:,\d{3})*(?:\.\d+)?\s+(?:users|customers|pages|sites|companies|businesses|people|percent|times|x\b)/gi, text) * 2, 4);
+  sd += Math.min(count(/\d+(?:[.,]\d+)?\s?%/g, text) * 3, 6);
+  sd += Math.min(count(p.money, text) * 3, 5);
+  sd += Math.min(count(p.units, text) * 2, 4);
   if (/\b20(?:2\d|1\d)\b/.test(text)) sd += 2;
-  for (const re of [/(?:according to|per|from|by)\s+[A-Z]/, /(?:Gartner|Forrester|McKinsey|Harvard|Stanford|MIT|Google|Microsoft|OpenAI|Anthropic)/, /\([A-Z][a-z]+(?:\s+\d{4})?\)/]) {
-    if (re.test(text)) sd += 2;
-  }
+  for (const re of p.attribution) if (re.test(text)) sd += 2;
 
   // 5. Uniqueness signals (10)
   let us = 0;
-  if (/(?:our (?:research|study|data|analysis|survey|findings)|we (?:found|discovered|analyzed|surveyed|measured))/i.test(text)) us += 5;
-  if (/(?:case study|for example|for instance|in practice|real-world|hands-on)/i.test(text)) us += 3;
-  if (/(?:using|with|via|through)\s+[A-Z][a-z]+/.test(text)) us += 2;
+  if (p.firstHand.test(text)) us += 5;
+  if (p.examples.test(text)) us += 3;
+  if (p.tools.test(text)) us += 2;
 
   const breakdown = {
     answerBlockQuality: Math.min(abq, 30),
@@ -145,8 +246,16 @@ export function extractBlocks(html: string): { heading: string; content: string 
   return blocks;
 }
 
+// The page language comes from the passages' text when it is clearly English or Swedish (a template
+// left at lang="en" on a Swedish site is common); otherwise from <html lang>; otherwise 'other'.
 export function analyzeCitability(html: string): PageCitability {
-  const scored = extractBlocks(html).map((b) => scorePassage(b.content, b.heading));
+  const blocks = extractBlocks(html);
+  const declared = htmlLanguage(html);
+  const detected = detectLanguage(blocks.map((b) => b.content).join(' '));
+  const fromText = detected !== 'other' || declared === null;
+  const language = fromText ? detected : declared;
+  const patterns: CitabilityLanguage = language === 'other' ? 'en' : language;
+  const scored = blocks.map((b) => scorePassage(b.content, b.heading, patterns));
   const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
   for (const s of scored) gradeDistribution[s.grade]++;
   const byScore = [...scored].sort((a, b) => b.total - a.total);
@@ -157,5 +266,9 @@ export function analyzeCitability(html: string): PageCitability {
     gradeDistribution,
     top: byScore.slice(0, 5),
     bottom: byScore.slice(-5).reverse(),
+    language,
+    languageSource: fromText ? 'text' : 'html_lang',
+    declaredLanguage: declared,
+    reliable: language !== 'other',
   };
 }

@@ -13,7 +13,9 @@ import {
 // Score model version stored with each audit. v2 (2026-10) adds deterministic passage
 // citability, 14 AI crawlers with proper robots.txt groups, llms.txt validation,
 // JavaScript-rendering and security-header checks, and rebalances the weights.
-const SCORE_VERSION = 2;
+// v3 (2026-12) scores citability with English or Swedish patterns by page language; a page in another
+// language gets an overall score without citability (the other weights renormalised).
+const SCORE_VERSION = 3;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -226,9 +228,42 @@ function scoreFreshness(modified: string | null, published: string | null): numb
   return 10; // has a date but very old
 }
 
-// Weights follow the GEO audit toolkit, with citability as the largest single factor.
-function overallScore(cit: number, c: number, t: number, s: number, cr: number, fr: number): number {
-  return Math.round(cit * 0.25 + c * 0.20 + t * 0.20 + s * 0.15 + cr * 0.10 + fr * 0.10);
+// Weights follow the GEO audit toolkit, with citability as the largest single factor. When the page
+// language has no citability patterns (cit = null), the other weights are scaled up to sum to 1.
+function overallScore(cit: number | null, c: number, t: number, s: number, cr: number, fr: number): number {
+  const rest = c * 0.20 + t * 0.20 + s * 0.15 + cr * 0.10 + fr * 0.10;
+  return Math.round(cit === null ? rest / 0.75 : cit * 0.25 + rest);
+}
+
+// Same-origin links in the page's <nav>/<header>, as candidates for the llms.txt draft in the fix brief.
+function extractKeyLinks(html: string, pageUrl: string): Array<{ text: string; url: string }> {
+  const origin = new URL(pageUrl).origin;
+  const seen = new Set<string>();
+  const out: Array<{ text: string; url: string }> = [];
+  for (const block of html.matchAll(/<(nav|header)\b[\s\S]*?<\/\1>/gi)) {
+    for (const a of block[0].matchAll(/<a\b[^>]*\bhref=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+      let url: URL;
+      try { url = new URL(a[1], pageUrl); } catch { continue; }
+      if (url.origin !== origin) continue;
+      url.search = '';
+      const text = a[2].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+      if (!text || text.length > 80 || seen.has(url.href)) continue;
+      seen.add(url.href);
+      out.push({ text, url: url.href });
+      if (out.length >= 15) return out;
+    }
+  }
+  return out;
+}
+
+interface AiCatalogCheck { present: boolean; valid: boolean }
+
+// /.well-known/ai-catalog.json (Lighthouse Agentic Browsing "ard-schema"). An SPA fallback answers any
+// path with HTML 200, so only a JSON content type counts as present.
+function checkAiCatalog(r: PromiseSettledResult<{ status: number; body: string; headers: Headers }>): AiCatalogCheck {
+  if (r.status !== 'fulfilled' || r.value.status < 200 || r.value.status >= 300) return { present: false, valid: false };
+  if (!(r.value.headers.get('content-type') ?? '').includes('json')) return { present: false, valid: false };
+  try { JSON.parse(r.value.body); return { present: true, valid: true }; } catch { return { present: true, valid: false }; }
 }
 
 // ── Recommendations ───────────────────────────────────────────────────────────
@@ -244,23 +279,41 @@ function buildRecommendations(
   localBusiness: { hasAddress: boolean; hasTelephone: boolean; hasOpeningHours: boolean; hasPriceRange: boolean } | null,
   freshnessScore: number,
   pageModified: string | null,
-): Array<{ priority: string; category: string; issue: string; fix: string }> {
-  const recs = [];
+  aiCatalog: AiCatalogCheck,
+): Array<{ key: string; priority: string; category: string; issue: string; fix: string }> {
+  // `key` is a stable id per check: the fix brief (_shared/geo/fix-brief.ts) adds drafts and verify steps by it.
+  const recs: Array<{ key: string; priority: string; category: string; issue: string; fix: string }> = [];
 
   if (!llms.present) {
-    recs.push({ priority: 'medium', category: 'AI access', issue: 'No llms.txt file found', fix: 'Create /llms.txt in the site root: a "# Site name" heading, a "> one-line summary", and "## " sections linking to your key pages.' });
+    recs.push({ key: 'llms_missing', priority: 'medium', category: 'AI access', issue: 'No llms.txt file found', fix: 'Create /llms.txt in the site root: a "# Site name" heading, a "> one-line summary", and "## " sections linking to your key pages.' });
   } else if (llms.issues.length > 0) {
-    recs.push({ priority: 'low', category: 'AI access', issue: `llms.txt structure: ${llms.issues.join('; ')}`, fix: 'Follow the llms.txt format (llmstxt.org): H1 name, blockquote summary, H2 sections with markdown links.' });
+    recs.push({ key: 'llms_structure', priority: 'low', category: 'AI access', issue: `llms.txt structure: ${llms.issues.join('; ')}`, fix: 'Follow the llms.txt format (llmstxt.org): H1 name, blockquote summary, H2 sections with markdown links.' });
   }
   if (rendering.verdict === 'javascript-only') {
-    recs.push({ priority: 'high', category: 'Technical', issue: `Content is rendered by JavaScript only${rendering.framework ? ` (${rendering.framework})` : ''}: ${rendering.textWords} words in the raw HTML`, fix: 'Most AI crawlers do not run JavaScript. Use server-side rendering or prerendering so the text is in the HTML response.' });
+    recs.push({ key: 'rendering_js_only', priority: 'high', category: 'Technical', issue: `Content is rendered by JavaScript only${rendering.framework ? ` (${rendering.framework})` : ''}: ${rendering.textWords} words in the raw HTML`, fix: 'Most AI crawlers do not run JavaScript. Use server-side rendering or prerendering so the text is in the HTML response.' });
   } else if (rendering.verdict === 'partly') {
-    recs.push({ priority: 'medium', category: 'Technical', issue: `Little text in the raw HTML (${rendering.textWords} words)`, fix: 'Check that the main content is in the HTML response and not loaded later by JavaScript.' });
+    recs.push({ key: 'rendering_partly', priority: 'medium', category: 'Technical', issue: `Little text in the raw HTML (${rendering.textWords} words)`, fix: 'Check that the main content is in the HTML response and not loaded later by JavaScript.' });
   }
   if (citability.passages === 0) {
-    recs.push({ priority: 'high', category: 'Citability', issue: 'No quotable text passages found in the HTML', fix: 'Add sections of 2–3 paragraphs under clear headings. AI answers quote self-contained passages of roughly 130–170 words.' });
+    recs.push({ key: 'citability_none', priority: 'high', category: 'Citability', issue: 'No quotable text passages found in the HTML', fix: 'Add sections of 2–3 paragraphs under clear headings. AI answers quote self-contained passages of roughly 130–170 words.' });
+  } else if (!citability.reliable) {
+    recs.push({ key: 'citability_unsupported_language', priority: 'low', category: 'Citability', issue: 'Citability not scored: the page language is neither English nor Swedish', fix: 'The passage patterns exist for English and Swedish only, so the overall score leaves citability out. Check by hand that key sections open with a direct answer, use concrete numbers and named sources, and make sense on their own.' });
   } else if (citability.score < 50) {
-    recs.push({ priority: 'high', category: 'Citability', issue: `Low passage citability (${citability.score}/100 across ${citability.passages} passages)`, fix: 'Start sections with a direct answer ("X is …"), use concrete numbers and named sources, and write passages that make sense on their own without "this" or "it" pointing elsewhere.' });
+    const example = citability.language === 'sv' ? '"X är …"' : '"X is …"';
+    const pronouns = citability.language === 'sv' ? '"detta" or "den"' : '"this" or "it"';
+    recs.push({ key: 'citability_low', priority: 'high', category: 'Citability', issue: `Low passage citability (${citability.score}/100 across ${citability.passages} passages)`, fix: `Start sections with a direct answer (${example}), use concrete numbers and named sources, and write passages that make sense on their own without ${pronouns} pointing elsewhere.` });
+  }
+  if (citability.declaredLanguage && citability.language !== 'other' && citability.declaredLanguage !== citability.language) {
+    const declared = citability.declaredLanguage === 'other' ? 'another language' : `"${citability.declaredLanguage}"`;
+    recs.push({ key: 'html_lang_mismatch', priority: 'medium', category: 'Technical', issue: `<html lang> says ${declared} but the text reads as ${citability.language === 'sv' ? 'Swedish' : 'English'}`, fix: `Set <html lang="${citability.language}"> so crawlers and AI systems read the page in the right language.` });
+  } else if (!citability.declaredLanguage) {
+    const code = citability.language === 'other' ? 'the page\'s language code' : `"${citability.language}"`;
+    recs.push({ key: 'html_lang_missing', priority: 'low', category: 'Technical', issue: 'No lang attribute on <html>', fix: `Add lang=${code} to the <html> tag so crawlers and AI systems know the page language.` });
+  }
+  if (!aiCatalog.present) {
+    recs.push({ key: 'ai_catalog_missing', priority: 'low', category: 'AI access', issue: 'No /.well-known/ai-catalog.json', fix: 'Optional: publish an agent resource catalog (ARD) at /.well-known/ai-catalog.json listing your APIs or MCP servers, served as JSON. Lighthouse Agentic Browsing checks it. Skip it if the site has no agent-facing resources.' });
+  } else if (!aiCatalog.valid) {
+    recs.push({ key: 'ai_catalog_invalid', priority: 'medium', category: 'AI access', issue: '/.well-known/ai-catalog.json is not valid JSON', fix: 'Fix the JSON syntax so agents and Lighthouse can read the catalog.' });
   }
   const missingHeaders = [
     !security.hsts && 'Strict-Transport-Security',
@@ -270,30 +323,30 @@ function buildRecommendations(
     !security.referrerPolicy && 'Referrer-Policy',
   ].filter(Boolean);
   if (missingHeaders.length >= 3) {
-    recs.push({ priority: 'low', category: 'Technical', issue: `Missing security headers: ${missingHeaders.join(', ')}`, fix: 'Add the missing headers at your web server or CDN. They protect visitors and are a basic trust signal.' });
+    recs.push({ key: 'security_headers', priority: 'low', category: 'Technical', issue: `Missing security headers: ${missingHeaders.join(', ')}`, fix: 'Add the missing headers at your web server or CDN. They protect visitors and are a basic trust signal.' });
   }
   if ((f.h1Count as number) === 0) {
-    recs.push({ priority: 'high', category: 'Content', issue: 'Missing H1 heading', fix: 'Add a clear H1 heading that describes the page topic.' });
+    recs.push({ key: 'h1_missing', priority: 'high', category: 'Content', issue: 'Missing H1 heading', fix: 'Add a clear H1 heading that describes the page topic.' });
   }
   if ((f.metaDescription as string)?.length < 50) {
-    recs.push({ priority: 'high', category: 'Technical', issue: 'Meta description missing or too short', fix: 'Write a meta description of 120–160 characters summarising the page content with relevant keywords.' });
+    recs.push({ key: 'meta_description', priority: 'high', category: 'Technical', issue: 'Meta description missing or too short', fix: 'Write a meta description of 120–160 characters summarising the page content with relevant keywords.' });
   }
   if ((f.wordCount as number) < 300) {
-    recs.push({ priority: 'high', category: 'Content', issue: `Thin content (${f.wordCount} words)`, fix: 'AI systems cite pages with substance. Aim for at least 500 words of concrete, factual content.' });
+    recs.push({ key: 'thin_content', priority: 'high', category: 'Content', issue: `Thin content (${f.wordCount} words)`, fix: 'AI systems cite pages with substance. Aim for at least 500 words of concrete, factual content.' });
   }
   if (schemaTypes.length === 0) {
-    recs.push({ priority: 'high', category: 'Schema', issue: 'No schema.org markup found', fix: 'Add JSON-LD with an appropriate type: Article, Organization, FAQPage or Product.' });
+    recs.push({ key: 'schema_missing', priority: 'high', category: 'Schema', issue: 'No schema.org markup found', fix: 'Add JSON-LD with an appropriate type: Article, Organization, FAQPage or Product.' });
   } else if (!schemaTypes.some(t => ['Article','NewsArticle','BlogPosting','FAQPage','HowTo','Product','SoftwareApplication','Service'].includes(t))) {
-    recs.push({ priority: 'medium', category: 'Schema', issue: 'Schema lacks content or product type', fix: `Current types: ${schemaTypes.join(', ')}. Add Article, FAQPage, Product or SoftwareApplication depending on page purpose.` });
+    recs.push({ key: 'schema_no_content_type', priority: 'medium', category: 'Schema', issue: 'Schema lacks content or product type', fix: `Current types: ${schemaTypes.join(', ')}. Add Article, FAQPage, Product or SoftwareApplication depending on page purpose.` });
   }
   if (!f.hasCanonical) {
-    recs.push({ priority: 'medium', category: 'Technical', issue: 'Missing canonical tag', fix: 'Add <link rel="canonical"> to prevent duplicate content issues in AI indexing.' });
+    recs.push({ key: 'canonical_missing', priority: 'medium', category: 'Technical', issue: 'Missing canonical tag', fix: 'Add <link rel="canonical"> to prevent duplicate content issues in AI indexing.' });
   }
   if (!f.hasOgTitle || !f.hasOgDescription) {
-    recs.push({ priority: 'medium', category: 'Technical', issue: 'Incomplete Open Graph tags', fix: 'Add og:title, og:description and og:image for better representation in AI-generated answers.' });
+    recs.push({ key: 'open_graph', priority: 'medium', category: 'Technical', issue: 'Incomplete Open Graph tags', fix: 'Add og:title, og:description and og:image for better representation in AI-generated answers.' });
   }
   if ((f.h2Count as number) < 2) {
-    recs.push({ priority: 'medium', category: 'Content', issue: 'Few subheadings', fix: 'Structure content with H2/H3 headings. AI systems prefer well-structured pages.' });
+    recs.push({ key: 'few_subheadings', priority: 'medium', category: 'Content', issue: 'Few subheadings', fix: 'Structure content with H2/H3 headings. AI systems prefer well-structured pages.' });
   }
 
   const blockedCrawlers = Object.entries(crawlerAccess)
@@ -302,6 +355,7 @@ function buildRecommendations(
   if (blockedCrawlers.length > 0) {
     const blockedCitation = blockedCrawlers.filter((c) => CITATION_CRAWLERS.includes(c));
     recs.push({
+      key: 'crawlers_blocked',
       priority: blockedCitation.length > 0 ? 'high' : 'low',
       category: 'Crawlers',
       issue: `${blockedCrawlers.join(', ')} blocked in robots.txt`,
@@ -313,10 +367,10 @@ function buildRecommendations(
 
   // Freshness
   if (freshnessScore === 0) {
-    recs.push({ priority: 'medium', category: 'Freshness', issue: 'No date signal found', fix: 'Add datePublished and dateModified to your JSON-LD schema so AI systems can assess content recency.' });
+    recs.push({ key: 'freshness_no_date', priority: 'medium', category: 'Freshness', issue: 'No date signal found', fix: 'Add datePublished and dateModified to your JSON-LD schema so AI systems can assess content recency.' });
   } else if (freshnessScore <= 20) {
     const date = pageModified ? new Date(pageModified).toLocaleDateString('en-GB') : 'unknown';
-    recs.push({ priority: 'medium', category: 'Freshness', issue: `Content not updated since ${date}`, fix: 'AI systems favour recently updated content. Review and update key pages, then update dateModified in your JSON-LD.' });
+    recs.push({ key: 'freshness_old', priority: 'medium', category: 'Freshness', issue: `Content not updated since ${date}`, fix: 'AI systems favour recently updated content. Review and update key pages, then update dateModified in your JSON-LD.' });
   }
 
   // LocalBusiness completeness
@@ -327,7 +381,7 @@ function buildRecommendations(
     if (!localBusiness.hasOpeningHours) missing.push('openingHours');
     if (!localBusiness.hasPriceRange) missing.push('priceRange');
     if (missing.length > 0) {
-      recs.push({ priority: 'high', category: 'Schema', issue: `LocalBusiness schema missing: ${missing.join(', ')}`, fix: `AI agents need complete contact and hours data to act on your listing. Add the missing fields to your LocalBusiness JSON-LD: ${missing.map(f => `"${f}"`).join(', ')}.` });
+      recs.push({ key: 'local_business', priority: 'high', category: 'Schema', issue: `LocalBusiness schema missing: ${missing.join(', ')}`, fix: `AI agents need complete contact and hours data to act on your listing. Add the missing fields to your LocalBusiness JSON-LD: ${missing.map(f => `"${f}"`).join(', ')}.` });
     }
   }
 
@@ -432,13 +486,14 @@ serve(async (req) => {
     // Fetch page, robots.txt and llms.txt concurrently. safeFetch re-validates SSRF safety on every
     // redirect hop (a plain fetch follows redirects unchecked after the one assertSafeUrl call above)
     // and caps how much of the response is read into memory.
-    const [pageRes, robotsRes, llmsRes, llmsFullRes] = await Promise.allSettled([
+    const [pageRes, robotsRes, llmsRes, llmsFullRes, aiCatalogRes] = await Promise.allSettled([
       safeFetch(targetUrl, { maxBytes: 2_000_000, timeoutMs: 10000, headers: () => ({ 'User-Agent': 'CortIQ-GEO-Audit/2.0' }) }),
       safeFetch(`${origin}/robots.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
       safeFetch(`${origin}/llms.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
       // safeFetch has no HEAD mode; llms-full.txt's body is never read below (presence/content-type
       // only), so a capped GET in place of the previous HEAD is a harmless adaptation.
       safeFetch(`${origin}/llms-full.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
+      safeFetch(`${origin}/.well-known/ai-catalog.json`, { maxBytes: 200_000, timeoutMs: 5000 }),
     ]);
 
     // A blocked/failed main-page fetch — including an SSRF hit discovered on a redirect hop, which a
@@ -465,6 +520,7 @@ serve(async (req) => {
     const rendering = checkRendering(html);
     const security = checkSecurityHeaders(pageRes.value.headers);
     const citability = scorePageCitability(html);
+    const aiCatalog = checkAiCatalog(aiCatalogRes);
 
     // Parse HTML
     const title = extractTitle(html);
@@ -496,6 +552,7 @@ serve(async (req) => {
       pagePublished,
       pageModified,
       localBusiness,
+      keyLinks: extractKeyLinks(html, targetUrl),
     };
 
     // No robots.txt means no restrictions.
@@ -509,9 +566,9 @@ serve(async (req) => {
     const schemaScore    = scoreSchema(schemaTypes, localBusiness);
     const crawlerScore   = scoreCrawlers(crawlerAccess, llms);
     const freshnessScore = scoreFreshness(pageModified, pagePublished);
-    const overall        = overallScore(citability.score, contentScore, technicalScore, schemaScore, crawlerScore, freshnessScore);
+    const overall        = overallScore(citability.reliable ? citability.score : null, contentScore, technicalScore, schemaScore, crawlerScore, freshnessScore);
 
-    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified);
+    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog);
 
     // AI citability is BYOK-only — no platform ANTHROPIC_API_KEY fallback (consistent
     // with ai-assistant). A site without a company key still gets the full non-AI audit;
@@ -573,7 +630,7 @@ serve(async (req) => {
         crawler_score: crawlerScore,
         freshness_score: freshnessScore,
         page_last_modified: pageModified ?? null,
-        findings: { ...findings, rendering, security, llms },
+        findings: { ...findings, rendering, security, llms, aiCatalog },
         recommendations,
         citability_score: citability.score,
         citability_details: citability,
