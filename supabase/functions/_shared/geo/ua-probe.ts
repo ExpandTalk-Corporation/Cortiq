@@ -10,7 +10,13 @@ import { AI_BOT_REGISTRY, CORTIQ_PROBE_MARKER, type BotCategory } from '../ai-bo
 import type { safeFetch } from '../safe-fetch.ts';
 import { CHALLENGE } from '../uptime.ts';
 
-export const UA_PROBE_VERSION = 1;
+export const UA_PROBE_VERSION = 2;
+
+// Eight requests at once from one IP looked like a burst and drew 429s (version 1). Version 2 keeps at most
+// PROBE_CONCURRENCY requests in flight and spaces their starts by PROBE_GAP_MS. Worst case with the 8 s timeout:
+// 4 rounds x 8 s = 32 s, which geo-analyze runs next to its other fetches.
+export const PROBE_CONCURRENCY = 2;
+export const PROBE_GAP_MS = 400;
 
 const SUFFIX = `${CORTIQ_PROBE_MARKER}/1.0 (+https://cortiq.se/)`;
 
@@ -73,24 +79,39 @@ export function classifyProbe(httpStatus: number | null, body: string, baselineO
 
 const categoryOf = (bot: string): BotCategory => AI_BOT_REGISTRY.find((b) => b.name === bot)?.category ?? 'training';
 
-/** Fetch `url` once per probe user agent, in parallel. Never throws. */
+/** Fetch `url` once per probe user agent, paced (see PROBE_CONCURRENCY). Never throws. */
 export async function runUaProbe(
   url: string,
   baselineStatus: number | null | Promise<number | null>,
   // The caller's safeFetch (SSRF-guarded on every hop), passed in so the Edge Function and its tests share one.
   fetcher: typeof safeFetch,
+  pacing: { concurrency?: number; gapMs?: number } = {},
 ): Promise<UaProbe> {
-  const answers = await Promise.all(Object.entries(PROBE_USER_AGENTS).map(async ([bot, ua]) => {
-    let httpStatus: number | null = null;
-    let body = '';
-    try {
-      // 200 kB is enough to see a challenge or block page; the content itself is not used.
-      const res = await fetcher(url, { maxBytes: 200_000, timeoutMs: 8000, headers: () => ({ 'User-Agent': `${ua} ${SUFFIX}` }) });
-      httpStatus = res.status;
-      body = res.body;
-    } catch { /* no answer: inconclusive */ }
-    return { bot, httpStatus, body };
-  }));
+  const concurrency = Math.max(1, pacing.concurrency ?? PROBE_CONCURRENCY);
+  const gapMs = Math.max(0, pacing.gapMs ?? PROBE_GAP_MS);
+  const entries = Object.entries(PROBE_USER_AGENTS);
+  const answers: { bot: string; httpStatus: number | null; body: string }[] = new Array(entries.length);
+  let next = 0;
+  let lastStart = 0;
+  const worker = async () => {
+    while (next < entries.length) {
+      const i = next++;
+      const [bot, ua] = entries[i];
+      const wait = lastStart + gapMs - Date.now();
+      lastStart = Math.max(Date.now(), lastStart + gapMs);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      let httpStatus: number | null = null;
+      let body = '';
+      try {
+        // 200 kB is enough to see a challenge or block page; the content itself is not used.
+        const res = await fetcher(url, { maxBytes: 200_000, timeoutMs: 8000, headers: () => ({ 'User-Agent': `${ua} ${SUFFIX}` }) });
+        httpStatus = res.status;
+        body = res.body;
+      } catch { /* no answer: inconclusive */ }
+      answers[i] = { bot, httpStatus, body };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, entries.length) }, worker));
   const baseline = await baselineStatus;
   const baselineOk = isOk(baseline);
   const results = answers.map(({ bot, httpStatus, body }): ProbeResult =>

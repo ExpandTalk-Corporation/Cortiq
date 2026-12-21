@@ -30,6 +30,7 @@ import { createClient } from "../_shared/supabase.ts";
 import { anonymizeIP } from "../_shared/ip.ts";
 import { classifyBot, isCortiqProbe, storedBotCategory } from "../_shared/ai-bot-registry.ts";
 import { normHost, ownsHost } from "../_shared/site-host.ts";
+import { findCompanyByAccountKey } from "../_shared/account-key.ts";
 import { normalizeGeoClaims } from "../_shared/geo-token.js";
 import { jurisdictionGate, runShadow, signalsFrom } from "../_shared/jurisdiction-edge.ts";
 
@@ -78,13 +79,49 @@ function cleanReferrer(v: unknown): string | null {
   try { const u = new URL(r); return (u.origin + u.pathname).slice(0, 1024); } catch { return null; }
 }
 
+/** What a rejected key looked like, for the log: prefix and length only, never the key. */
+function keyShape(key: string) {
+  return { keyPrefix: key.startsWith('tk_') ? 'tk_' : key ? 'other' : 'none', keyLength: key.length };
+}
+
+/** Host of the first hit, for the log and the account-key lookup. */
+function hitHost(hits: unknown[]): string | null {
+  // deno-lint-ignore no-explicit-any
+  const u = (hits[0] as any)?.url;
+  try { return typeof u === 'string' ? normHost(new URL(u).hostname) || null : null; } catch { return null; }
+}
+
+type SiteRow = { id: string; is_active: boolean | null; domain: string | null; user_id?: string };
+
+// The site key (sites.tracking_id) is the normal credential. Older WordPress installs keep the account key in
+// the plugin's Tracking ID field: it is accepted like in aggregate-hit, and the site is the owner's site for the
+// first hit's host (resolve_site_by_domain). Every hit is still checked against that site's host below.
+// deno-lint-ignore no-explicit-any
+async function resolveSite(supabase: any, key: string, hits: unknown[]): Promise<{ site: SiteRow } | { reason: string }> {
+  const { data: byKey } = await supabase.from('sites').select('id, is_active, domain').eq('tracking_id', key).maybeSingle();
+  if (byKey) return byKey.is_active === false ? { reason: 'inactive_site' } : { site: byKey };
+  const company = await findCompanyByAccountKey<{ id: string; is_active: boolean }>(supabase, key, 'id, is_active');
+  if (!company) return { reason: 'unknown_key' };
+  if (company.is_active === false) return { reason: 'inactive_account' };
+  const host = hitHost(hits);
+  if (!host) return { reason: 'account_key_no_host' };
+  const { data: siteId } = await supabase.rpc('resolve_site_by_domain', { p_url: `https://${host}` });
+  if (!siteId) return { reason: 'account_key_unknown_host' };
+  const { data: site } = await supabase.from('sites').select('id, is_active, domain, user_id').eq('id', siteId as string).maybeSingle();
+  if (!site || site.user_id !== company.id) return { reason: 'account_key_other_owner' };
+  return site.is_active === false ? { reason: 'inactive_site' } : { site };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
 
   const key = readKey(req);
   // tk_ + 32 hex for new sites; older sites have a 44-char base64 key.
-  if (!/^[A-Za-z0-9+/=_-]{20,128}$/.test(key)) return json({ error: 'Missing or malformed site key' }, 401);
+  if (!/^[A-Za-z0-9+/=_-]{20,128}$/.test(key)) {
+    console.warn('server-hit 401', JSON.stringify({ reason: 'malformed_key', ...keyShape(key) }));
+    return json({ error: 'Missing or malformed site key' }, 401);
+  }
   if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'Body too large' }, 413);
 
   let body: { hits?: unknown };
@@ -94,8 +131,12 @@ Deno.serve(async (req) => {
 
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-  const { data: site } = await supabase.from('sites').select('id, is_active, domain').eq('tracking_id', key).maybeSingle();
-  if (!site || site.is_active === false) return json({ error: 'Unknown or inactive site key' }, 401);
+  const resolved = await resolveSite(supabase, key, hits);
+  if ('reason' in resolved) {
+    console.warn('server-hit 401', JSON.stringify({ reason: resolved.reason, ...keyShape(key), host: hitHost(hits) }));
+    return json({ error: 'Unknown or inactive site key' }, 401);
+  }
+  const site = resolved.site;
   const siteHost = normHost(site.domain ?? '');
   if (!siteHost) return json({ error: 'Site has no domain configured' }, 422);
 
