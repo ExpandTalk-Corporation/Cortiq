@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scorePassage, extractBlocks, analyzeCitability } from '../../supabase/functions/_shared/geo/citability.ts';
-import { parseRobots, checkLlmsTxt, checkRendering } from '../../supabase/functions/_shared/geo/site-checks.ts';
+import { parseRobots, checkLlmsTxt, checkRendering, checkHeadingOrder, checkControlNames } from '../../supabase/functions/_shared/geo/site-checks.ts';
 
 test('robots.txt: path disallows are normal, root disallow blocks, specific group beats *', () => {
   const access = parseRobots([
@@ -61,4 +61,30 @@ test('citability: blocks are grouped under headings and nav/footer text is ignor
   const page = analyzeCitability(html);
   assert.equal(page.passages, 1);
   assert.ok(page.score > 0 && page.score <= 100);
+});
+
+test('heading order: a jump down is a skip, going back up is not', () => {
+  const skips = checkHeadingOrder('<h1>A</h1><h2>B</h2><h4 class="x">Deep <em>one</em></h4><h2>C</h2><h3>D</h3>');
+  assert.deepEqual(skips, [{ from: 2, to: 4, text: 'Deep one' }]);
+  assert.deepEqual(checkHeadingOrder('<h1>A</h1><h3>B</h3>'), [{ from: 1, to: 3, text: 'B' }]);
+  assert.deepEqual(checkHeadingOrder('<h1>A</h1><h2>B</h2><h3>C</h3><h2>D</h2>'), []);
+  // Headings inside templates and scripts are not part of the page.
+  assert.deepEqual(checkHeadingOrder('<h1>A</h1><template><h4>x</h4></template><h2>B</h2>'), []);
+});
+
+test('control names: icon-only buttons and links without a name are counted', () => {
+  const html = [
+    '<button><svg viewBox="0 0 1 1"><path d="M0"/></svg></button>',            // unnamed
+    '<button aria-label="Close"><svg><path/></svg></button>',                    // aria-label
+    '<button><svg><title>Menu</title><path/></svg></button>',                     // svg title
+    '<button>Save</button>',
+    '<button hidden></button>',                                                   // not rendered
+    '<a href="/x"><img src="a.png"></a>',                                         // unnamed link
+    '<a href="/y"><img src="b.png" alt="Home"></a>',
+    '<a name="anchor"></a>',                                                      // no href: not a link
+    '<a href="/z" title="Profile"><i class="icon"></i></a>',
+    '<script>document.write("<button></button>")</script>',
+  ].join('');
+  assert.deepEqual(checkControlNames(html), { buttons: 1, links: 1 });
+  assert.deepEqual(checkControlNames('<button>&nbsp;</button>'), { buttons: 1, links: 0 });
 });

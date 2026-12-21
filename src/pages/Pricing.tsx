@@ -121,6 +121,8 @@ export default function Pricing() {
         </div>
 
         {/* Pricing Cards */}
+        {/* Outline level for the plan cards (CardTitle is an h3). */}
+        <h2 className="sr-only">Plans</h2>
         <div className="grid lg:grid-cols-2 gap-8 max-w-6xl mx-auto mb-16">
           {/* Beta Plan */}
           <Card className="relative overflow-hidden border-2 border-primary hover:shadow-xl transition-shadow bg-gradient-to-br from-primary/5 to-accent/5">

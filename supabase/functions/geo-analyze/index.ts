@@ -7,8 +7,7 @@ import { buildGeoFacts, finalizeGeoNote, geoLiterals, geoNoteErrors, geoPrompt, 
 import { checkAiBudget, recordAiUsage } from '../_shared/ai-budget.ts';
 import {
   AI_CRAWLERS, CITATION_CRAWLERS, parseRobots, checkLlmsTxt, checkRendering, checkSecurityHeaders,
-  type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders,
-} from '../_shared/geo/site-checks.ts';
+  type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders, checkHeadingOrder, checkControlNames, type HeadingSkip, type ControlNames } from '../_shared/geo/site-checks.ts';
 
 // Score model version stored with each audit. v2 (2026-10) adds deterministic passage
 // citability, 14 AI crawlers with proper robots.txt groups, llms.txt validation,
@@ -280,6 +279,8 @@ function buildRecommendations(
   freshnessScore: number,
   pageModified: string | null,
   aiCatalog: AiCatalogCheck,
+  headingSkips: HeadingSkip[],
+  controlNames: ControlNames,
 ): Array<{ key: string; priority: string; category: string; issue: string; fix: string }> {
   // `key` is a stable id per check: the fix brief (_shared/geo/fix-brief.ts) adds drafts and verify steps by it.
   const recs: Array<{ key: string; priority: string; category: string; issue: string; fix: string }> = [];
@@ -344,6 +345,19 @@ function buildRecommendations(
   }
   if (!f.hasOgTitle || !f.hasOgDescription) {
     recs.push({ key: 'open_graph', priority: 'medium', category: 'Technical', issue: 'Incomplete Open Graph tags', fix: 'Add og:title, og:description and og:image for better representation in AI-generated answers.' });
+  }
+  // Both checks read the HTML response only; on a JavaScript-only page there is nothing to judge.
+  if (rendering.verdict !== 'javascript-only') {
+    if (headingSkips.length > 0) {
+      const first = headingSkips[0];
+      const where = first.text ? ` (first: h${first.from} → h${first.to} at "${first.text}")` : ` (first: h${first.from} → h${first.to})`;
+      recs.push({ key: 'heading_order', priority: 'low', category: 'AI access', issue: `Heading levels skip in the HTML response: ${headingSkips.length}${where}`, fix: 'Go down one level at a time (h1 → h2 → h3). Agents and screen readers use the heading levels as the page outline. Keep the look with CSS, not by picking a smaller heading.' });
+    }
+    const unnamed = controlNames.buttons + controlNames.links;
+    if (unnamed > 0) {
+      const parts = [controlNames.buttons && `${controlNames.buttons} button${controlNames.buttons === 1 ? '' : 's'}`, controlNames.links && `${controlNames.links} link${controlNames.links === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+      recs.push({ key: 'control_names', priority: 'medium', category: 'AI access', issue: `${parts} without an accessible name in the HTML response`, fix: 'Give every icon-only button and link a name an agent can read: visible text, aria-label, or alt text on the image inside. Lighthouse Agentic Browsing counts these as an ill-formed accessibility tree.' });
+    }
   }
   if ((f.h2Count as number) < 2) {
     recs.push({ key: 'few_subheadings', priority: 'medium', category: 'Content', issue: 'Few subheadings', fix: 'Structure content with H2/H3 headings. AI systems prefer well-structured pages.' });
@@ -521,6 +535,8 @@ serve(async (req) => {
     const security = checkSecurityHeaders(pageRes.value.headers);
     const citability = scorePageCitability(html);
     const aiCatalog = checkAiCatalog(aiCatalogRes);
+    const headingSkips = checkHeadingOrder(html);
+    const controlNames = checkControlNames(html);
 
     // Parse HTML
     const title = extractTitle(html);
@@ -553,6 +569,9 @@ serve(async (req) => {
       pageModified,
       localBusiness,
       keyLinks: extractKeyLinks(html, targetUrl),
+      headingSkips: headingSkips.length,
+      unnamedButtons: controlNames.buttons,
+      unnamedLinks: controlNames.links,
     };
 
     // No robots.txt means no restrictions.
@@ -568,7 +587,7 @@ serve(async (req) => {
     const freshnessScore = scoreFreshness(pageModified, pagePublished);
     const overall        = overallScore(citability.reliable ? citability.score : null, contentScore, technicalScore, schemaScore, crawlerScore, freshnessScore);
 
-    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog);
+    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames);
 
     // AI citability is BYOK-only — no platform ANTHROPIC_API_KEY fallback (consistent
     // with ai-assistant). A site without a company key still gets the full non-AI audit;

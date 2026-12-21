@@ -128,3 +128,66 @@ export function checkSecurityHeaders(headers: Headers): SecurityHeaders {
     referrerPolicy: headers.has('referrer-policy'),
   };
 }
+
+// ── Accessibility tree in the served HTML (Lighthouse Agentic Browsing) ─────────────────────────
+// Agents read the accessibility tree: headings give the outline, names say what a control does.
+// Only the HTML response is checked; controls added later by JavaScript are not seen, so a clean
+// result means "none found in the served HTML", never "none on the page".
+
+// Content that is never part of the rendered tree.
+function stripInert(html: string): string {
+  return html.replace(/<(script|style|template|noscript|svg)\b[\s\S]*?<\/\1>/gi, (m, tag) =>
+    // An inline SVG keeps its <title>: it names an icon-only control.
+    tag.toLowerCase() === 'svg' ? (m.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '') : '');
+}
+
+export interface HeadingSkip { from: number; to: number; text: string }
+
+/** Heading levels that jump down by more than one (h2 → h4). Going back up (h4 → h2) is fine. */
+export function checkHeadingOrder(html: string): HeadingSkip[] {
+  const skips: HeadingSkip[] = [];
+  let prev = 0;
+  for (const m of stripInert(html).matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)) {
+    const level = Number(m[1]);
+    if (prev > 0 && level > prev + 1) {
+      const text = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      skips.push({ from: prev, to: level, text });
+    }
+    prev = level;
+  }
+  return skips;
+}
+
+export interface ControlNames { buttons: number; links: number }
+
+const attr = (tag: string, name: string): string | null => {
+  const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
+  return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null;
+};
+
+function hasName(openTag: string, inner: string): boolean {
+  if ((attr(openTag, 'aria-label') ?? '').trim()) return true;
+  if ((attr(openTag, 'aria-labelledby') ?? '').trim()) return true; // target not resolved: trust it
+  if ((attr(openTag, 'title') ?? '').trim()) return true;
+  if (inner.replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').trim()) return true;
+  for (const img of inner.matchAll(/<img\b[^>]*>/gi)) if ((attr(img[0], 'alt') ?? '').trim()) return true;
+  return false;
+}
+
+const hidden = (openTag: string) =>
+  /\shidden(\s|=|>|\/)/i.test(openTag) || (attr(openTag, 'aria-hidden') ?? '').toLowerCase() === 'true';
+
+/** Buttons and links with no accessible name (no text, aria-label, aria-labelledby, title or img alt). */
+export function checkControlNames(html: string): ControlNames {
+  const doc = stripInert(html);
+  let buttons = 0;
+  let links = 0;
+  for (const m of doc.matchAll(/(<button\b[^>]*>)([\s\S]*?)<\/button>/gi)) {
+    if (!hidden(m[1]) && !hasName(m[1], m[2])) buttons++;
+  }
+  for (const m of doc.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi)) {
+    if (attr(m[1], 'href') === null || hidden(m[1])) continue;
+    if (!hasName(m[1], m[2])) links++;
+  }
+  return { buttons, links };
+}

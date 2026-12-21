@@ -38,6 +38,8 @@ const Contact = () => {
 
       {/* Contact Information Section */}
       <section className="py-24 px-4 bg-gradient-subtle">
+        {/* Outline level for the card below (CardTitle is an h3). */}
+        <h2 className="sr-only">Contact</h2>
         <div className="container mx-auto">
           <div className="max-w-4xl mx-auto">
             <Card className="glass shadow-elegant border-2 border-primary/20">
