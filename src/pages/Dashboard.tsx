@@ -10,6 +10,7 @@ import { TAB_ALIASES } from '@/components/dashboard/nav/navSections';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useHasConversions } from '@/hooks/useHasConversions';
 import { useSites } from '@/hooks/useSites';
+import { useNewVersionNotice } from '@/hooks/useNewVersionNotice';
 import { cn } from '@/lib/utils';
 import { DashboardFiltersProvider, useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 import { UTMSegmentProvider } from '@/contexts/UTMSegmentContext';
@@ -24,6 +25,7 @@ function readCollapsed(): boolean {
 export default function Dashboard() {
   // Sites load above the filter provider so report days follow the selected site's timezone.
   const sitesState = useSites();
+  useNewVersionNotice();
   return (
     <DashboardFiltersProvider timeZone={sitesState.selectedSite?.timezone}>
       <AIAssistantProvider>

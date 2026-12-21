@@ -104,6 +104,15 @@ function citabilityLanguageNote(d: GeoAudit['citability_details'], scoreVersion:
   return `Scored with ${LANGUAGE_NAME[d.language]} patterns.`;
 }
 
+// The page language the audit used, for the label above the scores.
+function pageLanguageLabel(d: GeoAudit['citability_details'], scoreVersion: number): string {
+  if (!d?.language || scoreVersion < 3) return 'Page language: not detected (older audit)';
+  if (d.language === 'other') return 'Page language: not English or Swedish';
+  return `Page language: ${LANGUAGE_NAME[d.language]}`;
+}
+
+const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
 function briefFileName(url: string): string {
   const slug = url.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60);
   return `ai-visibility-fix-brief-${slug || 'page'}.md`;
@@ -256,10 +265,35 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
         </Card>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">
-            Results for <span className="font-mono">{audit.url}</span>
-            {!isOnSite(audit.url, siteDomain) && ' (not this site: run an audit to see your own page)'}
-          </p>
+          {/* Fix brief: the hand-off to the audited site's developers */}
+          <Card className="border-primary/30 bg-primary/5">
+            <CardContent className="pt-5 flex flex-col lg:flex-row lg:items-center gap-4">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-sm">
+                  Results for <span className="font-mono break-all">{audit.url}</span>
+                  {!isOnSite(audit.url, siteDomain) && <span className="text-muted-foreground"> (not this site: run an audit to see your own page)</span>}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="text-xs">{pageLanguageLabel(audit.citability_details, audit.score_version)}</Badge>
+                  {audit.score_version < 3 && (
+                    <span className="text-xs text-muted-foreground">Re-run the audit for language-aware scoring.</span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Send the fix brief to the site's developers or their coding assistant: every action with evidence,
+                  the change and a check, plus drafts built from the page's own HTML.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <Button size="sm" onClick={copyBrief}>
+                  <ClipboardCopy className="h-4 w-4 mr-2" /> Copy fix brief
+                </Button>
+                <Button size="sm" variant="outline" onClick={downloadBrief}>
+                  <Download className="h-4 w-4 mr-2" /> Download .md
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
           {/* Score cards */}
           <div className="grid grid-cols-2 lg:grid-cols-7 gap-4">
             <Card className="col-span-2 lg:col-span-1 bg-card border-border">
@@ -431,22 +465,12 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                   <AlertTriangle className="h-4 w-4" />
                   Actions ({audit.recommendations.length})
                 </CardTitle>
-                <CardDescription>Sorted by priority — fix High issues first</CardDescription>
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <Button size="sm" variant="secondary" onClick={copyBrief}>
-                    <ClipboardCopy className="h-4 w-4 mr-2" /> Copy fix brief
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={downloadBrief}>
-                    <Download className="h-4 w-4 mr-2" /> Download .md
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  A Markdown instruction for the site's developers or their coding assistant: evidence, change and check
-                  per task, with drafts built from the page's own HTML.
-                </p>
+                <CardDescription>Sorted by priority — fix High issues first. All of them are in the fix brief above.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                {audit.recommendations.map((rec, i) => (
+                {[...audit.recommendations]
+                  .sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 3) - (PRIORITY_ORDER[b.priority] ?? 3))
+                  .map((rec, i) => (
                   <div key={i} className="rounded-lg border bg-card overflow-hidden">
                     <button
                       className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
