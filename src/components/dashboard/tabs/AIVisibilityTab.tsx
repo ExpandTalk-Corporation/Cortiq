@@ -4,6 +4,8 @@ import { isOnSite, siteHomeUrl } from '@/lib/siteUrl';
 import { GSCAIPerformanceSection } from '@/components/dashboard/GSCAIPerformanceSection';
 import { buildFixBrief } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
 import { ROBOTS_TXT_ONLY_TOKENS } from '@/lib/aiBotRegistry';
+import { KEY_CRAWLERS } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
+import type { UaProbe, ProbeReason } from '../../../../supabase/functions/_shared/geo/ua-probe.ts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -88,8 +90,37 @@ const CRAWLER_ICON = (status: string) =>
     ? <XCircle className="h-4 w-4 text-red-400" />
     : <Clock className="h-4 w-4 text-muted-foreground" />;
 
-// The crawlers that feed AI search answers (geo-analyze CITATION_CRAWLERS).
-const KEY_CRAWLERS = ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot', 'GPTBot', 'Google-Extended'];
+// HTTP answers per bot from the server paths (get_ai_bot_observed_status, last 30 days).
+interface ObservedStatus {
+  bot_name: string; with_status: number; s2xx: number; s3xx: number; s4xx: number; s429: number; s5xx: number;
+  without_status: number; last_seen: string;
+}
+type ObservedStatusRpc = {
+  rpc(fn: 'get_ai_bot_observed_status', args: { p_site_id: string; p_days: number }): Promise<{ data: ObservedStatus[] | null; error: unknown }>;
+};
+
+const PROBE_REASON: Record<ProbeReason, string> = {
+  loaded: 'Page loaded',
+  refused: 'Refused while the normal fetch loaded',
+  block_page: 'CDN block page',
+  challenge: 'Bot challenge',
+  auth_or_rate_limit: 'Login or rate limit',
+  server_error: 'Server error',
+  no_answer: 'No answer',
+  baseline_failed: 'Normal fetch failed too',
+};
+
+const PROBE_STATUS_CLASS: Record<string, string> = {
+  allowed: 'text-green-400', blocked: 'text-red-400', inconclusive: 'text-muted-foreground',
+};
+
+function observedSummary(o: ObservedStatus | undefined): string {
+  if (!o || Number(o.with_status) === 0) return 'No server data';
+  const parts = [
+    ['2xx', o.s2xx], ['3xx', o.s3xx], ['4xx', o.s4xx], ['429', o.s429], ['5xx', o.s5xx],
+  ].filter(([, n]) => Number(n) > 0).map(([k, n]) => `${k} ×${n}`);
+  return parts.join(' · ');
+}
 
 // robots.txt-only tokens (Google-Extended): a rule for that name, never a crawler that visits.
 const ROBOTS_TOKEN = new Set(Object.keys(ROBOTS_TXT_ONLY_TOKENS));
@@ -127,6 +158,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
   const [running, setRunning] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [auditUrl, setAuditUrl] = useState(defaultUrl);
+  const [observed, setObserved] = useState<ObservedStatus[]>([]);
 
   // The URL field follows the site picker.
   useEffect(() => { setAuditUrl(defaultUrl); }, [defaultUrl]);
@@ -163,6 +195,17 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
   }, [siteId, siteDomain]);
 
   useEffect(() => { fetchLatest(); }, [fetchLatest]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setObserved([]);
+    (supabase as unknown as ObservedStatusRpc).rpc('get_ai_bot_observed_status', { p_site_id: siteId, p_days: 30 })
+      .then(({ data }) => { if (!cancelled) setObserved(data ?? []); });
+    return () => { cancelled = true; };
+  }, [siteId]);
+  const hasObserved = observed.some((o) => Number(o.with_status) > 0);
+  const uaProbe = audit?.findings.uaProbe as UaProbe | undefined;
+  const probeOnSite = !!audit && isOnSite(audit.url, siteDomain);
 
   async function runAudit() {
     const url = auditUrl.trim();
@@ -415,6 +458,60 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
               </CardContent>
             </Card>
           </div>
+
+          {/* UA probe (score v4) + observed answers from the server paths */}
+          {uaProbe && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Bot className="h-4 w-4" /> Bot user-agent probe
+                </CardTitle>
+                <CardDescription>{uaProbe.note}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="hidden sm:grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] gap-3 px-3 text-xs text-muted-foreground">
+                  <span>Bot</span>
+                  <span>Probe from CortIQ servers</span>
+                  <span>{probeOnSite ? 'Responses that reached your server/Worker (30 days)' : 'Your server data'}</span>
+                </div>
+                {uaProbe.results.map((r) => {
+                  const o = observed.find((x) => x.bot_name === r.bot);
+                  return (
+                    <div key={r.bot} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] gap-1 sm:gap-3 py-1.5 px-3 rounded-md bg-muted/30 text-sm">
+                      <span className="font-mono">
+                        {r.bot}
+                        <span className="ml-2 font-sans text-xs text-muted-foreground">{r.category}</span>
+                      </span>
+                      <span>
+                        <span className={`capitalize ${PROBE_STATUS_CLASS[r.status]}`}>
+                          {r.status === 'blocked' ? 'Possibly blocked' : r.status}
+                        </span>
+                        <span className="text-xs text-muted-foreground"> · {PROBE_REASON[r.reason]}{r.httpStatus != null ? ` (HTTP ${r.httpStatus})` : ''}</span>
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {probeOnSite ? observedSummary(o) : 'Not this site'}
+                      </span>
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-muted-foreground pt-2">
+                  Normal fetch: {uaProbe.baseline.httpStatus != null ? `HTTP ${uaProbe.baseline.httpStatus}` : 'no answer'}.
+                  {' '}Server data counts requests with the bot's user agent that reached your server adapter or Cloudflare Worker.
+                  A request a CDN or WAF stops before that is never seen there.
+                  {probeOnSite && !hasObserved && (
+                    <>
+                      {' '}No server data yet: install a server adapter or the Cloudflare Worker to see what your site answered.
+                      {onNavigateToIntegrations && (
+                        <Button variant="link" size="sm" className="h-auto p-0 ml-1 text-xs" onClick={onNavigateToIntegrations}>
+                          Open integrations
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </p>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Passage citability (score v2) */}
           {audit.citability_details && audit.citability_details.top.length > 0 && (

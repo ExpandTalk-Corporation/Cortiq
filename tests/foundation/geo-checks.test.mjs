@@ -1,8 +1,9 @@
 // GEO audit building blocks used by supabase/functions/geo-analyze.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { AI_BOT_REGISTRY, ROBOTS_TXT_ONLY_TOKENS } from '../../supabase/functions/_shared/ai-bot-registry.ts';
 import { scorePassage, extractBlocks, analyzeCitability } from '../../supabase/functions/_shared/geo/citability.ts';
-import { parseRobots, checkLlmsTxt, checkRendering, checkHeadingOrder, checkControlNames } from '../../supabase/functions/_shared/geo/site-checks.ts';
+import { parseRobots, AI_CRAWLERS, CITATION_CRAWLERS, KEY_CRAWLERS, crawlerCategory, checkLlmsTxt, checkRendering, checkHeadingOrder, checkControlNames } from '../../supabase/functions/_shared/geo/site-checks.ts';
 
 test('robots.txt: path disallows are normal, root disallow blocks, specific group beats *', () => {
   const access = parseRobots([
@@ -27,6 +28,42 @@ test('robots.txt: a global Disallow: / blocks bots without their own group', () 
   const access = parseRobots('User-agent: *\nDisallow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n');
   assert.equal(access.Bytespider, 'blocked');
   assert.equal(access['OAI-SearchBot'], 'allowed');
+});
+
+test('robots.txt (RFC 9309): groups naming the same agent are merged', () => {
+  const access = parseRobots('User-agent: GPTBot\nAllow: /blog\n\nUser-agent: *\nAllow: /\n\nUser-agent: gptbot\nDisallow: /\n');
+  assert.equal(access.GPTBot, 'blocked');
+  assert.equal(access.ClaudeBot, 'allowed');
+});
+
+test('robots.txt (RFC 9309): wildcard root rules and longest match', () => {
+  assert.equal(parseRobots('User-agent: *\nDisallow: /*\n').PerplexityBot, 'blocked');
+  assert.equal(parseRobots('User-agent: *\nDisallow: *\n').PerplexityBot, 'blocked');
+  // Only the home page is disallowed: the site is still readable.
+  assert.equal(parseRobots('User-agent: *\nDisallow: /$\n').PerplexityBot, 'allowed');
+  // A longer Allow beats the shorter Disallow; equal length goes to Allow.
+  assert.equal(parseRobots('User-agent: GPTBot\nDisallow: /\nAllow: /*\n').GPTBot, 'allowed');
+  assert.equal(parseRobots('User-agent: GPTBot\nAllow: /\nDisallow: /*\n').GPTBot, 'blocked');
+  // An empty Disallow carries no rule; Sitemap lines do not end a group.
+  assert.equal(parseRobots('User-agent: CCBot\nSitemap: https://x.se/s.xml\nUser-agent: GPTBot\nDisallow: /\n').CCBot, 'blocked');
+  assert.equal(parseRobots('User-agent: *\nDisallow:\n').GPTBot, 'allowed');
+});
+
+test('robots.txt: a bot with its own group ignores *, even when its group is empty of root rules', () => {
+  const access = parseRobots('User-agent: *\nDisallow: /\n\nUser-agent: Claude-SearchBot\nDisallow: /private\n');
+  assert.equal(access['Claude-SearchBot'], 'allowed');
+  assert.equal(access.ClaudeBot, 'blocked');
+});
+
+test('robots tokens come from the registry and the robots-only tokens, never a separate list', () => {
+  const names = new Set(AI_BOT_REGISTRY.map((b) => b.name));
+  for (const t of AI_CRAWLERS) assert.ok(names.has(t) || t in ROBOTS_TXT_ONLY_TOKENS, t);
+  for (const t of Object.keys(ROBOTS_TXT_ONLY_TOKENS)) assert.ok(AI_CRAWLERS.includes(t), t);
+  for (const t of KEY_CRAWLERS) assert.ok(AI_CRAWLERS.includes(t), t);
+  // Scored crawlers are citation or agentic bots in the registry, never training crawlers.
+  for (const t of CITATION_CRAWLERS) assert.notEqual(crawlerCategory(t), 'training', t);
+  assert.ok(CITATION_CRAWLERS.includes('OAI-SearchBot') && CITATION_CRAWLERS.includes('PerplexityBot'));
+  assert.ok(!CITATION_CRAWLERS.includes('GPTBot') && !CITATION_CRAWLERS.includes('Google-Extended'));
 });
 
 test('llms.txt structure check follows llmstxt.org', () => {

@@ -108,6 +108,7 @@ const VERIFY: Record<string, string> = {
   open_graph: 'View source: `og:title`, `og:description` and `og:image` meta tags are present.',
   few_subheadings: 'View source: at least two `<h2>` headings.',
   crawlers_blocked: 'Run `curl -s {origin}/robots.txt` and check the groups for the named crawlers.',
+  ua_probe_blocked: 'Run `curl -s -o /dev/null -w "%{http_code}" -A "GPTBot/1.3" {url}` with each named bot in place of GPTBot: 200 after the change. Then check your CDN security events for requests from the real bot (Cloudflare: Security → Events, filtered on the user agent); a request from CortIQ servers is not the real bot.',
   freshness_no_date: 'Paste the page URL into https://validator.schema.org/ — `dateModified` is shown.',
   freshness_old: 'Paste the page URL into https://validator.schema.org/ — `dateModified` shows the update date.',
   local_business: 'Paste the page URL into https://validator.schema.org/ — the LocalBusiness fields are filled in.',

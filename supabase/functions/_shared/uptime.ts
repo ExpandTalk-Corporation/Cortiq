@@ -34,7 +34,7 @@ const MAX_HOPS = 5;
 // The install snippet, the WordPress plugin and self-hosted copies all leave one of these in the HTML.
 const SNIPPET = /cortiqConfig|<script\b[^>]*\bsrc=["'][^"']*cortiq/i;
 // Bot challenges and walls that answer our fetch differently from a visitor.
-const CHALLENGE = /cf-chl|challenges\.cloudflare\.com|Just a moment\.\.\.|Attention Required! \| Cloudflare|captcha-delivery\.com|verify you are human/i;
+export const CHALLENGE = /cf-chl|challenges\.cloudflare\.com|Just a moment\.\.\.|Attention Required! \| Cloudflare|captcha-delivery\.com|verify you are human/i;
 
 /** https://<host>/ for a sites.domain value ("ekonom.biz", "https://www.x.se/"), or null. */
 export function siteUrl(domain: string | null | undefined): string | null {

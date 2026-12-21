@@ -2,28 +2,68 @@
 // geo-crawlers / geo-llmstxt / geo-technical skills), limited to what runs on raw
 // HTML and HTTP headers inside an Edge Function (no headless browser).
 
-// The 14 AI crawlers the toolkit checks. Each entry is the robots.txt product token.
-export const AI_CRAWLERS = [
-  'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'anthropic-ai', 'PerplexityBot',
-  'CCBot', 'Bytespider', 'cohere-ai', 'Google-Extended', 'GoogleOther', 'Applebot-Extended',
-  'FacebookBot', 'Amazonbot',
-] as const;
+import { AI_BOT_REGISTRY, ROBOTS_TXT_ONLY_TOKENS, type BotCategory } from '../ai-bot-registry.ts';
 
-// Crawlers that feed AI search answers and citations; blocking these costs visibility.
-export const CITATION_CRAWLERS = ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot', 'GPTBot', 'Google-Extended'];
+// robots.txt product tokens checked: every registry bot (its name is the token it obeys) plus the
+// robots.txt-only tokens. Never a separate list; a name with a space (ChatGPT Atlas) is a browser, not a token.
+export const AI_CRAWLERS: readonly string[] = [
+  ...new Set(AI_BOT_REGISTRY.map((b) => b.name).filter((n) => !/\s/.test(n))),
+  ...Object.keys(ROBOTS_TXT_ONLY_TOKENS),
+];
+
+// Vendors whose assistants and AI search answer most questions. Their citation and agentic bots are
+// the ones that cost visibility when blocked; their training crawlers are shown but never scored.
+const ANSWER_VENDORS = ['chatgpt', 'claude', 'perplexity', 'gemini', 'bingbot'];
+
+/** Registry category of a robots token; robots.txt-only tokens are training controls. */
+export function crawlerCategory(token: string): BotCategory {
+  return AI_BOT_REGISTRY.find((b) => b.name === token)?.category ?? 'training';
+}
+
+// Crawlers that feed AI search answers and citations (registry citation + agentic bots of ANSWER_VENDORS).
+export const CITATION_CRAWLERS: readonly string[] = AI_BOT_REGISTRY
+  .filter((b) => ANSWER_VENDORS.includes(b.type) && b.category !== 'training' && AI_CRAWLERS.includes(b.name))
+  .map((b) => b.name);
+
+// Shown in the dashboard: the answer crawlers, the same vendors' training crawlers and the robots-only tokens.
+export const KEY_CRAWLERS: readonly string[] = [
+  ...CITATION_CRAWLERS,
+  ...AI_BOT_REGISTRY.filter((b) => ANSWER_VENDORS.includes(b.type) && b.category === 'training').map((b) => b.name),
+  ...Object.keys(ROBOTS_TXT_ONLY_TOKENS),
+];
 
 export type CrawlerAccess = 'allowed' | 'blocked';
 
-// robots.txt per RFC 9309: consecutive User-agent lines form one group; a crawler
-// obeys the group whose user-agent matches its token (case-insensitive), else '*'.
-// Only the site root matters for "can this bot read the site": blocked when the
-// group disallows '/' without allowing it back. Disallowing individual paths
-// (/admin, /dashboard) is normal and still counts as allowed.
-export function parseRobots(robotsTxt: string): Record<string, CrawlerAccess> {
-  const groups: { agents: string[]; allow: string[]; disallow: string[] }[] = [];
+interface RobotsRule { allow: boolean; pattern: string }
+
+// RFC 9309 2.2.2: '*' matches any characters, a trailing '$' anchors the end; otherwise a prefix match.
+function ruleMatches(pattern: string, path: string): boolean {
+  const anchored = pattern.endsWith('$');
+  const body = anchored ? pattern.slice(0, -1) : pattern;
+  const re = body.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^${re}${anchored ? '$' : ''}`).test(path);
+}
+
+// The most specific (longest) matching rule decides; on a tie Allow wins (RFC 9309 2.2.2).
+function pathAllowed(rules: RobotsRule[], path: string): boolean {
+  let best: RobotsRule | null = null;
+  for (const r of rules) {
+    if (!ruleMatches(r.pattern, path)) continue;
+    if (!best || r.pattern.length > best.pattern.length || (r.pattern.length === best.pattern.length && r.allow)) best = r;
+  }
+  return !best || best.allow;
+}
+
+// robots.txt per RFC 9309: consecutive User-agent lines form one group, and every group naming the
+// crawler's token (case-insensitive) is merged into one rule set; without one, all '*' groups are merged.
+// "Can this bot read the site" = both the root and an ordinary page are disallowed for it. Disallowing
+// individual paths (/admin, /dashboard) or only the home page ('/$') is normal and counts as allowed.
+// Empty Disallow lines carry no rule.
+export function parseRobots(robotsTxt: string, tokens: readonly string[] = AI_CRAWLERS): Record<string, CrawlerAccess> {
+  const groups: { agents: string[]; rules: RobotsRule[] }[] = [];
   let current: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
-  for (const raw of robotsTxt.split(/\r?\n/)) {
+  for (const raw of robotsTxt.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = raw.replace(/#.*/, '').trim();
     if (!line) continue;
     const idx = line.indexOf(':');
@@ -31,25 +71,22 @@ export function parseRobots(robotsTxt: string): Record<string, CrawlerAccess> {
     const key = line.slice(0, idx).trim().toLowerCase();
     const value = line.slice(idx + 1).trim();
     if (key === 'user-agent') {
-      if (!current || !lastWasAgent) { current = { agents: [], allow: [], disallow: [] }; groups.push(current); }
+      if (!current || !lastWasAgent) { current = { agents: [], rules: [] }; groups.push(current); }
       current.agents.push(value.toLowerCase());
       lastWasAgent = true;
-    } else {
+    } else if (key === 'allow' || key === 'disallow') {
       lastWasAgent = false;
-      if (!current) continue;
-      if (key === 'allow') current.allow.push(value);
-      if (key === 'disallow') current.disallow.push(value);
+      if (current && value) current.rules.push({ allow: key === 'allow', pattern: value });
     }
+    // Other lines (Sitemap, Crawl-delay, Content-Signal) neither end a group nor carry a rule.
   }
-  const verdict = (g: (typeof groups)[number] | undefined): CrawlerAccess => {
-    if (!g) return 'allowed';
-    return g.disallow.includes('/') && !g.allow.includes('/') ? 'blocked' : 'allowed';
-  };
-  const wildcard = groups.find((g) => g.agents.includes('*'));
+  const rulesFor = (agent: string) => groups.filter((g) => g.agents.includes(agent)).flatMap((g) => g.rules);
+  const wildcard = rulesFor('*');
   const result: Record<string, CrawlerAccess> = {};
-  for (const bot of AI_CRAWLERS) {
-    const specific = groups.find((g) => g.agents.includes(bot.toLowerCase()));
-    result[bot] = verdict(specific ?? wildcard);
+  for (const bot of tokens) {
+    const own = groups.some((g) => g.agents.includes(bot.toLowerCase()));
+    const rules = own ? rulesFor(bot.toLowerCase()) : wildcard;
+    result[bot] = !pathAllowed(rules, '/') && !pathAllowed(rules, '/cortiq-sample-page') ? 'blocked' : 'allowed';
   }
   return result;
 }

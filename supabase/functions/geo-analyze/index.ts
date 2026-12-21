@@ -8,13 +8,16 @@ import { checkAiBudget, recordAiUsage } from '../_shared/ai-budget.ts';
 import {
   AI_CRAWLERS, CITATION_CRAWLERS, parseRobots, checkLlmsTxt, checkRendering, checkSecurityHeaders,
   type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders, checkHeadingOrder, checkControlNames, type HeadingSkip, type ControlNames } from '../_shared/geo/site-checks.ts';
+import { runUaProbe, type UaProbe } from '../_shared/geo/ua-probe.ts';
 
 // Score model version stored with each audit. v2 (2026-10) adds deterministic passage
 // citability, 14 AI crawlers with proper robots.txt groups, llms.txt validation,
 // JavaScript-rendering and security-header checks, and rebalances the weights.
 // v3 (2026-12) scores citability with English or Swedish patterns by page language; a page in another
 // language gets an overall score without citability (the other weights renormalised).
-const SCORE_VERSION = 3;
+// v4 (2026-12) reads every registry bot in robots.txt (RFC 9309 group merging and longest match) and scores
+// the registry's citation and agentic bots of the main answer vendors, never training crawlers.
+const SCORE_VERSION = 4;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -281,6 +284,7 @@ function buildRecommendations(
   aiCatalog: AiCatalogCheck,
   headingSkips: HeadingSkip[],
   controlNames: ControlNames,
+  uaProbe: UaProbe,
 ): Array<{ key: string; priority: string; category: string; issue: string; fix: string }> {
   // `key` is a stable id per check: the fix brief (_shared/geo/fix-brief.ts) adds drafts and verify steps by it.
   const recs: Array<{ key: string; priority: string; category: string; issue: string; fix: string }> = [];
@@ -376,6 +380,22 @@ function buildRecommendations(
       fix: blockedCitation.length > 0
         ? `${blockedCitation.join(', ')} feed AI search answers. Allow them if you want to be cited; blocking pure training crawlers (CCBot, Bytespider) is a separate choice.`
         : 'These are training or general-purpose crawlers. Blocking them does not affect AI search citations; keep it if that is your policy.',
+    });
+  }
+
+  // UA probe: a possible CDN/WAF block, never stated as fact (_shared/geo/ua-probe.ts).
+  const probeBlocked = uaProbe.results.filter((r) => r.status === 'blocked');
+  if (probeBlocked.length > 0) {
+    const answer = probeBlocked.filter((r) => CITATION_CRAWLERS.includes(r.bot));
+    const codes = [...new Set(probeBlocked.map((r) => r.httpStatus ?? 0))].join('/');
+    recs.push({
+      key: 'ua_probe_blocked',
+      priority: answer.length > 0 ? 'medium' : 'low',
+      category: 'Crawlers',
+      issue: `Possible CDN/WAF block: ${probeBlocked.map((r) => r.bot).join(', ')}`,
+      fix: `The page answered these AI user agents with HTTP ${codes} or a block page, while the audit's own request loaded. ` +
+        'If you want to be read and cited, check your CDN/WAF rules for AI bots (Cloudflare: Security → Bots, "Block AI bots" / AI Scrapers and Crawlers, or a custom rule on the user agent). ' +
+        'This test sends imitated user agents from CortIQ servers; your CDN may treat the real bots, verified by IP and signature, differently.',
     });
   }
 
@@ -500,8 +520,11 @@ serve(async (req) => {
     // Fetch page, robots.txt and llms.txt concurrently. safeFetch re-validates SSRF safety on every
     // redirect hop (a plain fetch follows redirects unchecked after the one assertSafeUrl call above)
     // and caps how much of the response is read into memory.
+    const pageFetch = safeFetch(targetUrl, { maxBytes: 2_000_000, timeoutMs: 10000, headers: () => ({ 'User-Agent': 'CortIQ-GEO-Audit/2.0' }) });
+    // The UA probe runs alongside; its verdicts wait for the page fetch, which is the baseline.
+    const probePromise = runUaProbe(targetUrl, pageFetch.then((r) => r.status, () => null), safeFetch);
     const [pageRes, robotsRes, llmsRes, llmsFullRes, aiCatalogRes] = await Promise.allSettled([
-      safeFetch(targetUrl, { maxBytes: 2_000_000, timeoutMs: 10000, headers: () => ({ 'User-Agent': 'CortIQ-GEO-Audit/2.0' }) }),
+      pageFetch,
       safeFetch(`${origin}/robots.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
       safeFetch(`${origin}/llms.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
       // safeFetch has no HEAD mode; llms-full.txt's body is never read below (presence/content-type
@@ -537,6 +560,7 @@ serve(async (req) => {
     const aiCatalog = checkAiCatalog(aiCatalogRes);
     const headingSkips = checkHeadingOrder(html);
     const controlNames = checkControlNames(html);
+    const uaProbe = await probePromise;
 
     // Parse HTML
     const title = extractTitle(html);
@@ -587,7 +611,7 @@ serve(async (req) => {
     const freshnessScore = scoreFreshness(pageModified, pagePublished);
     const overall        = overallScore(citability.reliable ? citability.score : null, contentScore, technicalScore, schemaScore, crawlerScore, freshnessScore);
 
-    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames);
+    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames, uaProbe);
 
     // AI citability is BYOK-only — no platform ANTHROPIC_API_KEY fallback (consistent
     // with ai-assistant). A site without a company key still gets the full non-AI audit;
@@ -649,7 +673,7 @@ serve(async (req) => {
         crawler_score: crawlerScore,
         freshness_score: freshnessScore,
         page_last_modified: pageModified ?? null,
-        findings: { ...findings, rendering, security, llms, aiCatalog },
+        findings: { ...findings, rendering, security, llms, aiCatalog, uaProbe },
         recommendations,
         citability_score: citability.score,
         citability_details: citability,

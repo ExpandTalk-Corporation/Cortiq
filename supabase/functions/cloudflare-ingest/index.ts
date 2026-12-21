@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
 // Canonical AI-bot classifier — shared with ai-bot-tracker so server-log hits are
 // classified identically to JS-tag hits and merge cleanly in the dashboard.
-import { classifyBot, storedBotCategory } from "../_shared/ai-bot-registry.ts";
+import { classifyBot, isCortiqProbe, storedBotCategory } from "../_shared/ai-bot-registry.ts";
 import { classifyAgent, visitorTypeFor, type VisitorType } from "../_shared/agent-ontology.ts";
 import { jurisdictionGate, runShadow, signalsFrom } from "../_shared/jurisdiction-edge.ts";
 import { anonymizeIP } from "../_shared/ip.ts";
@@ -125,7 +125,12 @@ serve(async (req) => {
 
     const { visitorType, botName } = classifyUA(userAgent);
 
-    // Skip cdn-cgi internal Cloudflare paths
+    // Skip cdn-cgi internal Cloudflare paths, and CortIQ's own UA probe (not a visit by the bot it imitates)
+    if (isCortiqProbe(userAgent)) {
+      return new Response(JSON.stringify({ ok: true, skipped: 'cortiq-probe' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
     if (urlPath.startsWith('/cdn-cgi/')) {
       return new Response(JSON.stringify({ ok: true, skipped: 'cdn-cgi' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -204,6 +209,7 @@ serve(async (req) => {
         // The merge trigger folds this into a row server-hit or the browser layer already
         // stored for the same request (migration 20261231200005).
         seen_by:         ['cloudflare'],
+        status_code:     Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599 ? statusCode : null,
       });
       if (aiErr) console.error('cloudflare-ingest ai_bot_traffic insert error:', aiErr);
     }
