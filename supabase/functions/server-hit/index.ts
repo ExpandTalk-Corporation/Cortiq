@@ -28,7 +28,7 @@
  */
 import { createClient } from "../_shared/supabase.ts";
 import { anonymizeIP } from "../_shared/ip.ts";
-import { classifyBot, storedBotCategory } from "../_shared/ai-bot-registry.ts";
+import { classifyBot, isCortiqProbe, storedBotCategory } from "../_shared/ai-bot-registry.ts";
 import { normHost, ownsHost } from "../_shared/site-host.ts";
 import { normalizeGeoClaims } from "../_shared/geo-token.js";
 import { jurisdictionGate, runShadow, signalsFrom } from "../_shared/jurisdiction-edge.ts";
@@ -112,6 +112,8 @@ Deno.serve(async (req) => {
   const hosts = new Set<string>();
 
   const rows: Record<string, unknown>[] = [];
+  // The answer the adapter saw (shown next to the UA probe); anything that is not an HTTP status is dropped.
+  const httpStatus = (v: unknown) => (Number.isInteger(v) && (v as number) >= 100 && (v as number) <= 599 ? v as number : null);
   let ignored = 0, rejected = 0, objected = 0;
   for (const raw of hits as Record<string, unknown>[]) {
     let url: URL;
@@ -123,6 +125,8 @@ Deno.serve(async (req) => {
     if (hosts.size > MAX_HOSTS_PER_BATCH) return json({ error: 'Too many hosts in one batch' }, 400);
 
     const ua = clip(raw.userAgent, 512) ?? '';
+    // CortIQ's own UA probe (AI Visibility audit) is not a visit by the bot it imitates.
+    if (isCortiqProbe(ua)) { ignored++; continue; }
     const signal = signalForPath(url.pathname);
     const bot = classifyBot(ua);
     // Store registry-classified AI bots, and anyone following the honeypot link
@@ -156,6 +160,7 @@ Deno.serve(async (req) => {
       server_signal: signal,
       country_code: g.c,
       region_code: g.r,
+      status_code: httpStatus(raw.status),
     });
   }
 

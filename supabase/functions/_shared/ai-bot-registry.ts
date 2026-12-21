@@ -105,6 +105,11 @@ export const ROBOTS_TXT_ONLY_TOKENS: Readonly<Record<string, string>> = {
   'Applebot-Extended': 'Applebot',  // support.apple.com/en-us/119829
 };
 
+// CortIQ's UA probe (geo/ua-probe.ts) sends a bot's user agent with this marker appended, so a site owner can
+// tell it apart in their logs. server-hit and cloudflare-ingest drop such requests: a probe is never a visit.
+export const CORTIQ_PROBE_MARKER = 'CortIQ-Probe';
+export const isCortiqProbe = (ua: string | null | undefined): boolean => !!ua && ua.includes(CORTIQ_PROBE_MARKER);
+
 // NOTE on agentic browsers (Perplexity Comet, ChatGPT Atlas in browse mode, Claude
 // for Chrome): these deliberately send a stock Chrome user-agent and are NOT reliably
 // distinguishable by UA — matching e.g. /Comet/ or /Atlas/ would either never fire or
