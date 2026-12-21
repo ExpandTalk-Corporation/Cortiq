@@ -156,6 +156,8 @@ export default function FeaturesCyber() {
 
         {/* Features */}
         <section className="mb-20">
+          {/* Outline level for the feature cards (CardTitle is an h3). */}
+          <h2 className="sr-only">Features</h2>
           <div className="grid lg:grid-cols-2 gap-6">
             {features.map((f, i) => (
               <Card key={i} className="hover:shadow-lg transition-shadow">

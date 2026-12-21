@@ -114,6 +114,8 @@ const VERIFY: Record<string, string> = {
   html_lang_mismatch: 'View source: the `<html>` tag has the right `lang` value.',
   html_lang_missing: 'View source: the `<html>` tag has a `lang` attribute.',
   ai_catalog_missing: 'Run `curl -sI {origin}/.well-known/ai-catalog.json`: status 200 and `application/json`. Lighthouse → Agentic Browsing → "ard-schema" passes.',
+  heading_order: 'Run `curl -s {url}` and list the `<h1>`–`<h6>` tags in order: no level is skipped going down. Lighthouse → Accessibility → "Heading elements appear in a sequentially-descending order" passes.',
+  control_names: 'Run Lighthouse on {url}: Accessibility → "Buttons have an accessible name" and "Links have a discernible name" pass, and Agentic Browsing no longer reports an ill-formed accessibility tree.',
   ai_catalog_invalid: 'Run `curl -s {origin}/.well-known/ai-catalog.json | python -m json.tool`: no error.',
 };
 

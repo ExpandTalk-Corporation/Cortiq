@@ -14,8 +14,8 @@ export function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <Button variant="ghost" size="icon" className="w-9 h-9">
-        <div className="h-4 w-4" />
+      <Button variant="ghost" size="icon" className="w-9 h-9" aria-label="Toggle theme">
+        <div className="h-4 w-4" aria-hidden="true" />
       </Button>
     );
   }

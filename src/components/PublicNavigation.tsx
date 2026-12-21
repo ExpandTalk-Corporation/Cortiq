@@ -121,8 +121,9 @@ export default function PublicNavigation() {
             target="_blank"
             rel="noopener noreferrer"
             className="text-foreground hover:text-primary transition-colors"
+            aria-label="CortIQ on GitHub"
           >
-            <Github className="h-5 w-5" />
+            <Github className="h-5 w-5" aria-hidden="true" />
           </a>
           <ThemeToggle />
           {user ? (
