@@ -1,0 +1,306 @@
+// Fix brief: turns a stored geo_audits row into a Markdown instruction for the audited site's developers
+// or their coding assistant. Pure and deterministic: no fetch, no LLM. Every task carries the audit's own
+// evidence, the change and a check the developer can run. Drafts (llms.txt, JSON-LD, meta tags) are built
+// only from the page's own HTML; anything the audit cannot know is a `TODO: verify` placeholder, never a
+// guessed value. Copy promises a better audit result, never citations.
+// Used by the AI Visibility tab (Copy fix brief / Download .md). Older audits (no rec keys, no keyLinks,
+// no citability language) still produce a brief: keys are inferred from the issue text.
+
+export interface FixBriefRecommendation {
+  key?: string;
+  priority: string;
+  category: string;
+  issue: string;
+  fix: string;
+}
+
+interface BriefPassage {
+  heading: string;
+  wordCount: number;
+  total: number;
+  grade: string;
+  preview: string;
+  breakdown?: {
+    answerBlockQuality: number;
+    selfContainment: number;
+    structuralReadability: number;
+    statisticalDensity: number;
+    uniquenessSignals: number;
+  };
+}
+
+export interface FixBriefAudit {
+  url: string;
+  created_at: string;
+  score_version?: number | null;
+  overall_score: number;
+  content_score: number;
+  technical_score: number;
+  schema_score: number;
+  crawler_score: number;
+  freshness_score: number;
+  citability_score: number | null;
+  citability_details: {
+    passages?: number;
+    optimalLengthPassages?: number;
+    bottom?: BriefPassage[];
+    language?: 'en' | 'sv' | 'other';
+    reliable?: boolean;
+  } | null;
+  findings: Record<string, unknown>;
+  recommendations: FixBriefRecommendation[];
+  schema_types: string[];
+  crawler_access: Record<string, string>;
+}
+
+export const FIX_BRIEF_DISCLAIMER =
+  'CortIQ\'s technical audit of one page\'s raw HTML, robots.txt and llms.txt. The changes improve what this audit ' +
+  'measures; they do not guarantee that any AI system will crawl, quote or cite the site.';
+
+const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
+// Audits from before rec keys (score v2) are matched on their fixed issue wording.
+const LEGACY_KEYS: Array<[RegExp, string]> = [
+  [/^No llms\.txt file found/, 'llms_missing'],
+  [/^llms\.txt structure/, 'llms_structure'],
+  [/^Content is rendered by JavaScript only/, 'rendering_js_only'],
+  [/^Little text in the raw HTML/, 'rendering_partly'],
+  [/^No quotable text passages/, 'citability_none'],
+  [/^Low passage citability/, 'citability_low'],
+  [/^Missing security headers/, 'security_headers'],
+  [/^Missing H1 heading/, 'h1_missing'],
+  [/^Meta description/, 'meta_description'],
+  [/^Thin content/, 'thin_content'],
+  [/^No schema\.org markup found/, 'schema_missing'],
+  [/^Schema lacks content or product type/, 'schema_no_content_type'],
+  [/^Missing canonical tag/, 'canonical_missing'],
+  [/^Incomplete Open Graph tags/, 'open_graph'],
+  [/^Few subheadings/, 'few_subheadings'],
+  [/blocked in robots\.txt$/, 'crawlers_blocked'],
+  [/^No date signal found/, 'freshness_no_date'],
+  [/^Content not updated/, 'freshness_old'],
+  [/^LocalBusiness schema missing/, 'local_business'],
+];
+
+export function recKey(rec: FixBriefRecommendation): string {
+  if (rec.key) return rec.key;
+  return LEGACY_KEYS.find(([re]) => re.test(rec.issue))?.[1] ?? 'other';
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+// How the developer checks the change, per check key. `{url}` and `{origin}` are filled in.
+const VERIFY: Record<string, string> = {
+  llms_missing: 'Run `curl -sI {origin}/llms.txt`: status 200 and a `text/plain` or `text/markdown` content type (not `text/html`). The file starts with `# `.',
+  llms_structure: 'Open {origin}/llms.txt: one `# ` heading, a `> ` summary line, and `## ` sections with `- [Name](url)` links.',
+  rendering_js_only: 'Run `curl -s {url}` (or View source, not DevTools): the main text is in the HTML response.',
+  rendering_partly: 'Run `curl -s {url}` (or View source, not DevTools): the main text is in the HTML response.',
+  citability_none: 'Re-run the CortIQ AI Visibility audit: the passage count is above 0.',
+  citability_low: 'Re-run the CortIQ AI Visibility audit and compare the passage scores.',
+  citability_unsupported_language: 'Read the key sections against the checklist in the change; the audit does not score this language.',
+  security_headers: 'Run `curl -sI {url}` and look for the listed headers.',
+  h1_missing: 'View source: exactly one `<h1>` with the page topic.',
+  meta_description: 'View source: `<meta name="description" content="…">` with 120–160 characters.',
+  thin_content: 'Re-run the CortIQ AI Visibility audit: the word count is 500 or more.',
+  schema_missing: 'Paste the page URL into https://validator.schema.org/ — no errors, and the types appear.',
+  schema_no_content_type: 'Paste the page URL into https://validator.schema.org/ — the new type appears without errors.',
+  canonical_missing: 'View source: one `<link rel="canonical" href="…">` pointing to the preferred URL.',
+  open_graph: 'View source: `og:title`, `og:description` and `og:image` meta tags are present.',
+  few_subheadings: 'View source: at least two `<h2>` headings.',
+  crawlers_blocked: 'Run `curl -s {origin}/robots.txt` and check the groups for the named crawlers.',
+  freshness_no_date: 'Paste the page URL into https://validator.schema.org/ — `dateModified` is shown.',
+  freshness_old: 'Paste the page URL into https://validator.schema.org/ — `dateModified` shows the update date.',
+  local_business: 'Paste the page URL into https://validator.schema.org/ — the LocalBusiness fields are filled in.',
+  html_lang_mismatch: 'View source: the `<html>` tag has the right `lang` value.',
+  html_lang_missing: 'View source: the `<html>` tag has a `lang` attribute.',
+  ai_catalog_missing: 'Run `curl -sI {origin}/.well-known/ai-catalog.json`: status 200 and `application/json`. Lighthouse → Agentic Browsing → "ard-schema" passes.',
+  ai_catalog_invalid: 'Run `curl -s {origin}/.well-known/ai-catalog.json | python -m json.tool`: no error.',
+};
+
+function llmsDraft(audit: FixBriefAudit, origin: string): string {
+  const f = audit.findings ?? {};
+  const title = str(f.title) || 'TODO: verify site name';
+  const summary = str(f.metaDescription) || 'TODO: verify one-sentence summary of what the site offers';
+  const links = Array.isArray(f.keyLinks) ? (f.keyLinks as Array<{ text: string; url: string }>) : [];
+  const lines = links.length
+    ? links.map((l) => `- [${l.text}](${l.url}): TODO: verify one-line description`)
+    : [`- [TODO: page name](${origin}/TODO-path): TODO: verify one-line description`];
+  return [
+    `# ${title}`,
+    '',
+    `> ${summary}`,
+    '',
+    '## Key pages',
+    '',
+    ...lines,
+    '',
+  ].join('\n');
+}
+
+function jsonLdDraft(audit: FixBriefAudit, origin: string): string {
+  const f = audit.findings ?? {};
+  const name = str(f.title) || 'TODO: verify name';
+  const description = str(f.metaDescription) || 'TODO: verify description';
+  const graph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${origin}/#organization`,
+        name: 'TODO: verify legal or brand name',
+        url: `${origin}/`,
+        logo: `TODO: verify absolute URL of the logo`,
+        sameAs: ['TODO: verify profile URLs (LinkedIn, etc.) or remove'],
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${origin}/#website`,
+        url: `${origin}/`,
+        name: 'TODO: verify site name',
+        publisher: { '@id': `${origin}/#organization` },
+      },
+      {
+        '@type': 'WebPage',
+        '@id': `${audit.url}#webpage`,
+        url: audit.url,
+        name,
+        description,
+        isPartOf: { '@id': `${origin}/#website` },
+        dateModified: 'TODO: verify ISO date of the last real content change',
+      },
+    ],
+  };
+  return `<script type="application/ld+json">\n${JSON.stringify(graph, null, 2)}\n</script>`;
+}
+
+function draftFor(key: string, audit: FixBriefAudit, origin: string): string | null {
+  const lang = audit.citability_details?.language;
+  switch (key) {
+    case 'llms_missing':
+      return `Draft for \`/llms.txt\` (links taken from the page's navigation; keep only the pages that matter):\n\n\`\`\`markdown\n${llmsDraft(audit, origin)}\`\`\``;
+    case 'schema_missing':
+      return `Draft JSON-LD for the page \`<head>\`. Replace every \`TODO: verify\` value or remove the property; never publish a placeholder:\n\n\`\`\`html\n${jsonLdDraft(audit, origin)}\n\`\`\``;
+    case 'meta_description':
+      return '```html\n<meta name="description" content="TODO: verify — 120–160 characters saying what the page offers and for whom">\n```';
+    case 'html_lang_mismatch':
+    case 'html_lang_missing':
+      return lang && lang !== 'other' ? `\`\`\`html\n<html lang="${lang}">\n\`\`\`` : null;
+    default:
+      return null;
+  }
+}
+
+const DIMENSIONS = [
+  ['answerBlockQuality', 30],
+  ['selfContainment', 25],
+  ['structuralReadability', 20],
+  ['statisticalDensity', 15],
+  ['uniquenessSignals', 10],
+] as const;
+
+function passageHints(p: BriefPassage, lang: 'en' | 'sv'): string[] {
+  const sv = lang === 'sv';
+  const hint: Record<(typeof DIMENSIONS)[number][0], string> = {
+    answerBlockQuality: `Open with a direct answer (${sv ? '"X är …", "X innebär …"' : '"X is …", "X means …"'}) and name a source (${sv ? '"enligt …"' : '"according to …"'}).`,
+    selfContainment: `Aim for 134–167 words (now ${p.wordCount}) and replace words that point outside the passage (${sv ? '"detta", "den", "de"' : '"this", "it", "they"'}) with the noun.`,
+    structuralReadability: 'Use sentences of 10–20 words, and a list or numbered steps where it fits.',
+    statisticalDensity: `Add concrete figures with units (${sv ? '"42 %", "1 200 kunder", "3 500 kr"' : '"42%", "1,200 customers", "$3,500"'}) and a named source with a year — real figures only.`,
+    uniquenessSignals: `Add first-hand evidence (${sv ? '"vi mätte …", "till exempel …"' : '"we measured …", "for example …"'}) — only what is true.`,
+  };
+  if (!p.breakdown) return [hint.answerBlockQuality, hint.selfContainment];
+  return DIMENSIONS.filter(([k, max]) => p.breakdown![k] < max / 2).map(([k]) => hint[k]);
+}
+
+function citabilitySection(audit: FixBriefAudit): string[] {
+  const d = audit.citability_details;
+  if (!d?.bottom?.length) return [];
+  const lang = d.language ?? 'en';
+  if (lang === 'other' || d.reliable === false) return [];
+  const weak = d.bottom.filter((p) => p.total < 65).slice(0, 5);
+  if (!weak.length) return [];
+  const out = [
+    '## Passages to rewrite',
+    '',
+    `The weakest sections by passage citability (${lang === 'sv' ? 'Swedish' : 'English'} patterns). Rewrite the text, keep the facts: do not add figures, sources or claims the site owner has not confirmed.`,
+    '',
+  ];
+  weak.forEach((p, i) => {
+    out.push(`### ${i + 1}. "${p.heading}" — ${p.total}/100 (${p.grade}), ${p.wordCount} words`, '');
+    out.push(`Starts with: > ${p.preview}`, '');
+    for (const h of passageHints(p, lang)) out.push(`- ${h}`);
+    out.push('');
+  });
+  return out;
+}
+
+export function buildFixBrief(audit: FixBriefAudit): string {
+  const origin = new URL(audit.url).origin;
+  const date = audit.created_at.slice(0, 10);
+  const recs = [...(audit.recommendations ?? [])]
+    .sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 3) - (PRIORITY_ORDER[b.priority] ?? 3));
+  const cit = audit.citability_details;
+  const citUnscored = cit?.reliable === false;
+
+  const out: string[] = [
+    `# AI visibility fix brief: ${audit.url}`,
+    '',
+    `From the CortIQ AI Visibility audit of ${audit.url} on ${date} (score model v${audit.score_version ?? 1}). GEO score ${audit.overall_score}/100.`,
+    '',
+    'Hand this file to the developers of the site or to their coding assistant. Each task lists what the audit found, what to change and how to check the change.',
+    '',
+    '## Rules for whoever makes the changes',
+    '',
+    '- Change only what a task asks for, on the page and files named.',
+    '- Never invent facts, figures, dates, prices, names or contact details. Every `TODO: verify` value comes from the site owner; if nobody can confirm it, leave the property out.',
+    '- Drafts below are built from the audited page\'s own HTML and are starting points, not finished copy.',
+    '- After the changes, re-run the audit in CortIQ to compare.',
+    '',
+    '## Scores',
+    '',
+    '| Area | Score |',
+    '|---|---|',
+    `| Citability | ${citUnscored || audit.citability_score == null ? 'not scored' : `${audit.citability_score}/100`} |`,
+    `| Content | ${audit.content_score}/100 |`,
+    `| Technical | ${audit.technical_score}/100 |`,
+    `| Schema | ${audit.schema_score}/100 |`,
+    `| AI access | ${audit.crawler_score}/100 |`,
+    `| Freshness | ${audit.freshness_score}/100 |`,
+    '',
+  ];
+  if ((audit.score_version ?? 1) < 3) {
+    out.push('> This audit uses an older score model: citability was scored with English patterns only. Re-run the audit for a language-aware score.', '');
+  }
+
+  out.push('## Tasks', '');
+  if (!recs.length) out.push('The audit found nothing to fix on this page.', '');
+  recs.forEach((rec, i) => {
+    const key = recKey(rec);
+    const verify = (VERIFY[key] ?? 'Re-run the CortIQ AI Visibility audit: the issue is gone.')
+      .replace(/{url}/g, () => audit.url).replace(/{origin}/g, () => origin);
+    out.push(
+      `### ${i + 1}. [${rec.priority.toUpperCase()}] ${rec.issue}`,
+      '',
+      `- **Area:** ${rec.category}`,
+      `- **Found:** ${rec.issue}`,
+      `- **Change:** ${rec.fix}`,
+      `- **Check:** ${verify}`,
+      '',
+    );
+    const draft = draftFor(key, audit, origin);
+    if (draft) out.push(draft, '');
+  });
+
+  out.push(...citabilitySection(audit));
+
+  out.push(
+    '## Not measured by this audit',
+    '',
+    'The audit reads raw HTML. Agents that browse use the rendered page: run Chrome DevTools → Lighthouse → category "Agentic Browsing" on the page and fix what it lists (names on buttons and form fields, layout shift, llms.txt, `/.well-known/ai-catalog.json`).',
+    '',
+    '---',
+    '',
+    `_${FIX_BRIEF_DISCLAIMER}_`,
+    '',
+  );
+  return out.join('\n');
+}

@@ -8,13 +8,14 @@
  */
 import {
   AI_BOT_REGISTRY,
+  ROBOTS_TXT_ONLY_TOKENS,
   classifyBot,
   type BotCategory,
   type BotSignature,
 } from '../../supabase/functions/_shared/ai-bot-registry.ts';
 import { AGENT_CLASSES, BOT_VENDORS, CATEGORY_CLASS, botCatalog, vendorOf } from '../../supabase/functions/_shared/agent-ontology.ts';
 
-export { AI_BOT_REGISTRY, classifyBot };
+export { AI_BOT_REGISTRY, ROBOTS_TXT_ONLY_TOKENS, classifyBot };
 export type { BotCategory, BotSignature };
 
 export const BOT_CATEGORIES: BotCategory[] = ['training', 'agentic', 'citation'];

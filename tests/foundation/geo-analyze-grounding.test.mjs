@@ -126,3 +126,17 @@ test('geo-analyze retries once, then drops a note with invented numbers', async 
   assert.equal(calls.inserts.find((i) => i.table === 'geo_audits').row.citability_analysis, null);
   assert.equal(calls.rpc.find((c) => c.name === 'record_ai_usage').args.p_input_tokens, 100);
 });
+
+test('geo-analyze v3: every rec has a key, a soft-404 ai-catalog counts as missing, an unknown language is left out', async () => {
+  const { handler, calls } = endpoint();
+  await (await handler(request())).json();
+  const row = calls.inserts.find((i) => i.table === 'geo_audits').row;
+  assert.equal(row.score_version, 3);
+  assert.ok(row.recommendations.every((r) => typeof r.key === 'string' && r.key.length > 0));
+  assert.equal(row.findings.aiCatalog.present, false);
+  assert.ok(row.recommendations.some((r) => r.key === 'ai_catalog_missing'));
+  // "word word …" is no language: citability is unreliable and gets the manual-check rec, not a rewrite.
+  assert.equal(row.citability_details.reliable, false);
+  assert.ok(row.recommendations.some((r) => r.key === 'citability_unsupported_language'));
+  assert.ok(!row.recommendations.some((r) => r.key === 'citability_low'));
+});

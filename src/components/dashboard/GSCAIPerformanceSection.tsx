@@ -37,7 +37,7 @@ export function GSCAIPerformanceSection({ siteId, onNavigateToIntegrations }: Pr
             <Sparkles className="h-5 w-5" />
             Google AI Search Performance
             <Badge variant="outline" className="ml-auto text-xs border-purple-500/40 text-purple-400">
-              Rolling out globally
+              Rolling out in stages
             </Badge>
           </CardTitle>
           <CardDescription>
@@ -49,9 +49,9 @@ export function GSCAIPerformanceSection({ siteId, onNavigateToIntegrations }: Pr
           <div className="flex items-start gap-3 rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">
             <Info className="h-4 w-4 mt-0.5 shrink-0 text-purple-400" />
             <div>
-              Google lanserade sina Generative AI Performance Reports den 3 juni 2026.
-              The rollout begins with a selection of site owners in the UK — Sweden is expected to gain access
-              in H2 2026. As soon as your GSC property gets access, CortIQ fetches data automatically on the next sync.
+              Google is rolling out generative AI performance reports in Search Console to properties in stages;
+              which properties have them, and when, is Google's choice. When your GSC property has them, CortIQ
+              fetches the data on the next sync.
             </div>
           </div>
           {onNavigateToIntegrations && (

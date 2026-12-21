@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { isOnSite, siteHomeUrl } from '@/lib/siteUrl';
 import { GSCAIPerformanceSection } from '@/components/dashboard/GSCAIPerformanceSection';
+import { buildFixBrief } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
+import { ROBOTS_TXT_ONLY_TOKENS } from '@/lib/aiBotRegistry';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +14,7 @@ import { toast } from 'sonner';
 import {
   RefreshCw, Globe, FileText, Code2, Bot, AlertTriangle,
   CheckCircle2, XCircle, Clock, ChevronDown, ChevronUp, Sparkles, CalendarClock, ExternalLink, Quote,
+  ClipboardCopy, Download,
 } from 'lucide-react';
 
 interface PassageScore {
@@ -33,14 +36,18 @@ interface GeoAudit {
   freshness_score: number;
   page_last_modified: string | null;
   findings: Record<string, unknown>;
-  recommendations: Array<{ priority: string; category: string; issue: string; fix: string }>;
+  recommendations: Array<{ key?: string; priority: string; category: string; issue: string; fix: string }>;
   schema_types: string[];
   crawler_access: Record<string, string>;
   has_llms_txt: boolean;
   citability_analysis: string | null;
   // Score model v2 (geo-analyze SCORE_VERSION); null/1 on older audits.
   citability_score: number | null;
-  citability_details: { passages: number; optimalLengthPassages: number; top: PassageScore[]; bottom: PassageScore[] } | null;
+  // language/reliable from score v3; absent on older audits (English patterns).
+  citability_details: {
+    passages: number; optimalLengthPassages: number; top: PassageScore[]; bottom: PassageScore[];
+    language?: 'en' | 'sv' | 'other'; reliable?: boolean;
+  } | null;
   score_version: number;
   audit_duration_ms: number;
   created_at: string;
@@ -83,6 +90,24 @@ const CRAWLER_ICON = (status: string) =>
 
 // The crawlers that feed AI search answers (geo-analyze CITATION_CRAWLERS).
 const KEY_CRAWLERS = ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot', 'GPTBot', 'Google-Extended'];
+
+// robots.txt-only tokens (Google-Extended): a rule for that name, never a crawler that visits.
+const ROBOTS_TOKEN = new Set(Object.keys(ROBOTS_TXT_ONLY_TOKENS));
+
+const LANGUAGE_NAME: Record<string, string> = { en: 'English', sv: 'Swedish' };
+
+function citabilityLanguageNote(d: GeoAudit['citability_details'], scoreVersion: number): string {
+  if (!d?.language || scoreVersion < 3) return 'Scored with English patterns (older audit: re-run for a language-aware score).';
+  if (d.language === 'other' || d.reliable === false) {
+    return 'The page language is neither English nor Swedish: passages are shown as a rough guide only, and the GEO score leaves citability out.';
+  }
+  return `Scored with ${LANGUAGE_NAME[d.language]} patterns.`;
+}
+
+function briefFileName(url: string): string {
+  const slug = url.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60);
+  return `ai-visibility-fix-brief-${slug || 'page'}.md`;
+}
 
 export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }: AIVisibilityTabProps) {
   const defaultUrl = siteHomeUrl(siteDomain);
@@ -163,6 +188,27 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
     }
   }
 
+  async function copyBrief() {
+    if (!audit) return;
+    try {
+      await navigator.clipboard.writeText(buildFixBrief(audit));
+      toast.success('Fix brief copied as Markdown');
+    } catch {
+      toast.error('Could not copy: use Download .md instead');
+    }
+  }
+
+  function downloadBrief() {
+    if (!audit) return;
+    const blob = new Blob([buildFixBrief(audit)], { type: 'text/markdown;charset=utf-8' });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = briefFileName(audit.url);
+    a.click();
+    URL.revokeObjectURL(href);
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-muted-foreground">
@@ -228,22 +274,28 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
 
             {[
               ...(audit.citability_score != null
-                ? [{ label: 'Citability', score: audit.citability_score, icon: Quote, desc: `${audit.citability_details?.passages ?? 0} passages scored` }]
+                ? [{
+                    label: 'Citability', score: audit.citability_score, icon: Quote,
+                    unscored: audit.citability_details?.reliable === false,
+                    desc: audit.citability_details?.reliable === false
+                      ? 'Not scored: language not supported'
+                      : `${audit.citability_details?.passages ?? 0} passages${audit.citability_details?.language && audit.citability_details.language !== 'other' ? ` · ${LANGUAGE_NAME[audit.citability_details.language]}` : ''}`,
+                  }]
                 : []),
               { label: 'Content', score: audit.content_score, icon: FileText, desc: 'Headings, word count, structure' },
               { label: 'Technical', score: audit.technical_score, icon: Code2, desc: audit.score_version >= 2 ? 'Meta, HTML rendering, security headers' : 'Meta, canonical, HTTPS' },
               { label: 'Schema', score: audit.schema_score, icon: Globe, desc: 'JSON-LD structured data' },
               { label: 'AI access', score: audit.crawler_score, icon: Bot, desc: audit.score_version >= 2 ? 'AI search crawlers and llms.txt' : 'Robots.txt AI access' },
               { label: 'Freshness', score: audit.freshness_score, icon: CalendarClock, desc: audit.page_last_modified ? `Updated ${new Date(audit.page_last_modified).toLocaleDateString('en-GB')}` : 'No date signal found' },
-            ].map(({ label, score, icon: Icon, desc }) => (
+            ].map(({ label, score, icon: Icon, desc, unscored }: { label: string; score: number; icon: typeof Quote; desc: string; unscored?: boolean }) => (
               <Card key={label} className="bg-card border-border">
                 <CardContent className="pt-5">
                   <div className="flex items-center gap-2 mb-2">
                     <Icon className="h-4 w-4 text-muted-foreground" />
                     <span className="text-sm font-medium">{label}</span>
                   </div>
-                  <div className={`text-3xl font-bold ${SCORE_COLOR(score)}`}>{score}</div>
-                  <Progress value={score} className={`mt-2 h-1 ${SCORE_BAR(score)}`} />
+                  <div className={`text-3xl font-bold ${unscored ? 'text-muted-foreground' : SCORE_COLOR(score)}`}>{unscored ? '—' : score}</div>
+                  <Progress value={unscored ? 0 : score} className={`mt-2 h-1 ${SCORE_BAR(score)}`} />
                   <p className="text-xs text-muted-foreground mt-2">{desc}</p>
                 </CardContent>
               </Card>
@@ -266,7 +318,14 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
               <CardContent className="space-y-2">
                 {KEY_CRAWLERS.map(crawler => (
                   <div key={crawler} className="flex items-center justify-between py-1.5 px-3 rounded-md bg-muted/30">
-                    <span className="text-sm font-mono">{crawler}</span>
+                    <span className="text-sm font-mono">
+                      {crawler}
+                      {ROBOTS_TOKEN.has(crawler) && (
+                        <span className="ml-2 font-sans text-xs text-muted-foreground" title="A robots.txt rule only: no crawler visits with this name. It controls use of Google's crawl for Gemini.">
+                          robots.txt token
+                        </span>
+                      )}
+                    </span>
                     <div className="flex items-center gap-2">
                       {CRAWLER_ICON(audit.crawler_access[crawler] ?? 'unknown')}
                       <span className="text-xs text-muted-foreground capitalize">
@@ -333,7 +392,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                 <CardDescription>
                   How likely an AI answer is to quote each section: a direct answer early, concrete numbers and sources,
                   and text that makes sense on its own. {audit.citability_details.optimalLengthPassages} of {audit.citability_details.passages} passages
-                  are in the 134–167 word range AI answers quote most. Scoring patterns are tuned for English text.
+                  are in the 134–167 word range AI answers quote most. {citabilityLanguageNote(audit.citability_details, audit.score_version)}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -373,6 +432,18 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                   Actions ({audit.recommendations.length})
                 </CardTitle>
                 <CardDescription>Sorted by priority — fix High issues first</CardDescription>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Button size="sm" variant="secondary" onClick={copyBrief}>
+                    <ClipboardCopy className="h-4 w-4 mr-2" /> Copy fix brief
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={downloadBrief}>
+                    <Download className="h-4 w-4 mr-2" /> Download .md
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  A Markdown instruction for the site's developers or their coding assistant: evidence, change and check
+                  per task, with drafts built from the page's own HTML.
+                </p>
               </CardHeader>
               <CardContent className="space-y-3">
                 {audit.recommendations.map((rec, i) => (
