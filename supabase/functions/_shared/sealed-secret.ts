@@ -21,6 +21,7 @@ export const SECRET_PURPOSES = [
   'anthropic-api-key',
   'bing-api-key',
   'company-integration-secrets',
+  'outgoing-webhook-secret',
 ] as const;
 export type SecretPurpose = (typeof SECRET_PURPOSES)[number] | 'google-ads-refresh-token';
 

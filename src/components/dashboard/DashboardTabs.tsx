@@ -43,6 +43,7 @@ const HighImpressionLowCTR        = lazy(() => import('./HighImpressionLowCTR').
 const GSCVisibilitySection         = lazy(() => import('./GSCVisibilitySection').then(m => ({ default: m.GSCVisibilitySection })));
 const AIVisibilityTab              = lazy(() => import('./tabs/AIVisibilityTab').then(m => ({ default: m.AIVisibilityTab })));
 const NotificationChannelsConfig   = lazy(() => import('./NotificationChannelsConfig').then(m => ({ default: m.NotificationChannelsConfig })));
+const WebhookManager               = lazy(() => import('./WebhookManager').then(m => ({ default: m.WebhookManager })));
 const SocialMediaTab               = lazy(() => import('./tabs/SocialMediaTab').then(m => ({ default: m.SocialMediaTab })));
 const UTMSegmentsTab               = lazy(() => import('./tabs/UTMSegmentsTab').then(m => ({ default: m.UTMSegmentsTab })));
 const AgentMacroManager            = lazy(() => import('./AgentMacroManager').then(m => ({ default: m.AgentMacroManager })));
@@ -330,6 +331,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
       <TabsContent value="notifications" className="space-y-6">
         <TabErrorBoundary tabName="Notifications">
           <NotificationChannelsConfig selectedSite={selectedSite} />
+          <WebhookManager selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 

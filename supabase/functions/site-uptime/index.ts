@@ -1,10 +1,12 @@
 import { createClient } from '../_shared/supabase.ts';
 import { UPTIME_KINDS, checkSite, hostOf, siteUrl, uptimeSentence, type UptimeAlert, type UptimeKind } from '../_shared/uptime.ts';
 import { escapeHtml as escape, sendAlertEmail } from '../_shared/resend.ts';
+import { dispatchWebhooks } from '../_shared/webhook-dispatch.ts';
 
 // Every 5 minutes from pg_cron (x-cron-secret, checked against a vault secret; verify_jwt is off in config.toml).
 // Fetches every active site's home page, records the result with record_uptime_check() (which opens and
 // resolves alerts), and with RESEND_API_KEY set emails the owner once when an alert opens and once when it resolves.
+// Webhooks (uptime.down / uptime.snippet_missing / uptime.resolved) go out on their own track, with or without Resend.
 
 const CONCURRENCY = 8;
 
@@ -51,12 +53,14 @@ Deno.serve(async (req) => {
     }));
   }
 
+  const webhooked = await sendUptimeWebhooks(supabase, targets);
+
   const { data: alerts } = await supabase.rpc('uptime_alerts_to_email');
   const pending = (alerts ?? []) as UptimeAlert[];
   const resendKey = Deno.env.get('RESEND_API_KEY');
   // Lets the dashboard say that alert emails are off until Resend is set up.
   await supabase.rpc('record_alert_email_status', { p_configured: !!resendKey });
-  if (!resendKey || !pending.length) return Response.json({ checked, pending: pending.length, emailed: 0 });
+  if (!resendKey || !pending.length) return Response.json({ checked, pending: pending.length, emailed: 0, webhooked });
 
   const bySite = Map.groupBy(pending, (a) => a.site_id);
   let emailed = 0;
@@ -74,5 +78,30 @@ Deno.serve(async (req) => {
     if (resolved.length) await supabase.from('uptime_alerts').update({ resolved_notified_at: sentAt }).in('id', resolved.map((a) => a.id));
     emailed++;
   }
-  return Response.json({ checked, pending: pending.length, emailed });
+  return Response.json({ checked, pending: pending.length, emailed, webhooked });
 });
+
+/** One webhook per alert opening and one per resolution. Marked sent after the attempt, whatever its result. */
+async function sendUptimeWebhooks(
+  supabase: ReturnType<typeof createClient>,
+  targets: { id: string; domain: string }[],
+): Promise<number> {
+  const { data } = await supabase.rpc('uptime_alerts_to_webhook');
+  const alerts = (data ?? []) as (UptimeAlert & { opened_webhook_at: string | null })[];
+  let sent = 0;
+  for (const a of alerts) {
+    const site = targets.find((t) => t.id === a.site_id);
+    if (!site) continue;
+    const host = hostOf(site.domain);
+    const resolved = !!a.resolved_at;
+    const event = resolved ? 'uptime.resolved' : a.kind === 'down' ? 'uptime.down' : 'uptime.snippet_missing';
+    sent += await dispatchWebhooks(supabase, a.site_id, event, {
+      kind: a.kind, host, opened_at: a.opened_at, resolved_at: a.resolved_at ?? null,
+      summary: resolved ? `${UPTIME_KINDS[a.kind as UptimeKind]?.title(host) ?? a.kind}: resolved.` : uptimeSentence(a, host),
+    });
+    await supabase.from('uptime_alerts')
+      .update(resolved ? { resolved_webhook_at: new Date().toISOString() } : { opened_webhook_at: new Date().toISOString() })
+      .eq('id', a.id);
+  }
+  return sent;
+}

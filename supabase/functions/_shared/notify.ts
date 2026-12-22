@@ -11,10 +11,12 @@
  * Best-effort: errors are caught internally and logged, never thrown.
  * A delivery failure must never block the incident that triggered it.
  *
- * Supported channels: telegram, webhook.
+ * Supported channels: telegram, webhook (signed, SSRF-checked sender in webhook-dispatch.ts; the payload carries
+ * only the fields in webhookData, never visitor identifiers).
  */
 
 import { createClient } from './supabase.ts';
+import { deliverToChannel } from './webhook-dispatch.ts';
 
 type SupabaseClient = ReturnType<typeof createClient>;
 
@@ -48,13 +50,21 @@ export async function dispatchNotifications(
   if (!channels?.length) return;
 
   const message = formatMessage(incidentType, severity, details);
-  const payload = { event: incidentType, severity, site_id: siteId, timestamp: new Date().toISOString(), details };
 
   await Promise.allSettled(
     channels.map(ch =>
-      dispatch(supabase, ch.id, ch.channel, ch.config as Record<string, string>, message, siteId, incidentType, payload)
+      dispatch(supabase, ch.id, ch.channel, ch.config as Record<string, string>, message, siteId, incidentType, severity, details)
     )
   );
+}
+
+/** Webhook data for an incident: an allow-list, so IPs, referrers and token hashes never leave CortIQ. */
+export function webhookData(severity: string, details: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { severity };
+  for (const k of ['canary_type', 'ua_category', 'country']) {
+    if (details[k] !== undefined && details[k] !== null) out[k] = details[k];
+  }
+  return out;
 }
 
 // ── Formatting ────────────────────────────────────────────────────────────────
@@ -95,81 +105,21 @@ async function dispatch(
   message: string,
   siteId: string,
   eventType: string,
-  payload: Record<string, unknown>,
+  severity: string,
+  details: Record<string, unknown>,
 ): Promise<void> {
   switch (channel) {
     case 'telegram':
       await sendTelegram(config.bot_token, config.chat_id, message);
       break;
     case 'webhook':
-      await sendWebhook(supabase, channelId, siteId, eventType, config.url, config.secret, payload);
+      if (eventType !== 'canary_hit') return; // only events listed in WEBHOOK_EVENTS are sent
+      await deliverToChannel(supabase, { id: channelId, site_id: siteId, config }, 'canary.hit', webhookData(severity, details));
       break;
     // Future: case 'email': case 'slack':
     default:
       console.warn('[notify] Unknown channel type:', channel);
   }
-}
-
-// ── Webhook ───────────────────────────────────────────────────────────────────
-
-async function sendWebhook(
-  supabase: SupabaseClient,
-  channelId: string,
-  siteId: string,
-  eventType: string,
-  url: string,
-  secret: string | undefined,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  if (!url) {
-    console.warn('[notify] Webhook url missing — skipping');
-    return;
-  }
-
-  const body = JSON.stringify(payload);
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-
-  if (secret) {
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(secret),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign'],
-    );
-    const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body));
-    headers['X-CortIQ-Signature'] = 'sha256=' + Array.from(new Uint8Array(sig))
-      .map(b => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-
-  let httpStatus: number | null = null;
-  let responseBody: string | null = null;
-  let status: 'success' | 'failed' = 'failed';
-
-  try {
-    const res = await fetch(url, { method: 'POST', headers, body });
-    httpStatus = res.status;
-    responseBody = await res.text().catch(() => null);
-    status = res.ok ? 'success' : 'failed';
-    if (!res.ok) {
-      console.warn(`[notify] Webhook returned ${res.status} for ${url}`);
-    }
-  } catch (err) {
-    console.warn('[notify] Webhook fetch error:', err);
-  }
-
-  await supabase.from('webhook_deliveries').insert({
-    channel_id: channelId,
-    site_id: siteId,
-    event_type: eventType,
-    payload,
-    status,
-    http_status: httpStatus,
-    response_body: responseBody?.slice(0, 2000) ?? null,
-  }).then(({ error }) => {
-    if (error) console.warn('[notify] Failed to log webhook delivery:', error.message);
-  });
 }
 
 // ── Telegram ──────────────────────────────────────────────────────────────────
