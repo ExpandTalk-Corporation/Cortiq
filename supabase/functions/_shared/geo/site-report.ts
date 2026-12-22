@@ -52,7 +52,7 @@ export function siteScopeLine(scope: AuditScope): string {
   return `Scope: ${plural(scope.audited.length, 'page')} audited, sampled by section from ${SOURCE_PHRASE[scope.source]}${found}` +
     `${scope.notAudited.length ? `; ${scope.notAudited.length} not audited (${skipped})` : ''}. ` +
     'Page checks cover the sampled pages only, and figures for pages not sampled are estimates. ' +
-    'robots.txt, llms.txt and ai-catalog.json are site-wide files; the scores are the home page\'s.';
+    'robots.txt, llms.txt and the ARD manifest (/.well-known/ard.json) are site-wide files; the scores are the home page\'s.';
 }
 
 const escapeHost = (h: string) => h.replace(/\./g, '\\.');

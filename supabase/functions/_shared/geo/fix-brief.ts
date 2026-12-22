@@ -6,7 +6,9 @@
 // Used by the AI Visibility tab (Copy fix brief / Download .md). Older audits (no rec keys, no keyLinks,
 // no citability language) still produce a brief: keys are inferred from the issue text.
 
-import { auditScopeLine } from './site-checks.ts';
+import { auditScopeLine, LIGHTHOUSE_WIDTHS, lighthouseCommands } from './site-checks.ts';
+import type { PassageSignals } from './citability.ts';
+import { ardDraft } from './ard.ts';
 import { htaccessRedirectRule, isSiteScope, NOT_AUDITED_LABEL, REDIRECT_HOSTING_NOTE, siteScopeLine } from './site-report.ts';
 
 export interface FixBriefRecommendation {
@@ -34,6 +36,7 @@ interface BriefPassage {
     statisticalDensity: number;
     uniquenessSignals: number;
   };
+  signals?: PassageSignals;
 }
 
 export interface FixBriefAudit {
@@ -126,14 +129,14 @@ const VERIFY: Record<string, string> = {
   local_business: 'Paste the page URL into https://validator.schema.org/ — the LocalBusiness fields are filled in.',
   html_lang_mismatch: 'View source: the `<html>` tag has the right `lang` value.',
   html_lang_missing: 'View source: the `<html>` tag has a `lang` attribute.',
-  ai_catalog_missing: 'Run `curl -sI {origin}/.well-known/ai-catalog.json`: status 200 and `application/json`. Lighthouse → Agentic Browsing → "ard-schema" passes.',
-  heading_order: 'Run `curl -s {url}` and list the `<h1>`–`<h6>` tags in order: no level is skipped going down. Lighthouse → Accessibility → "Heading elements appear in a sequentially-descending order" passes.',
-  control_names: 'Run Lighthouse on {url}: Accessibility → "Buttons have an accessible name" and "Links have a discernible name" pass, and Agentic Browsing no longer reports an ill-formed accessibility tree.',
+  ai_catalog_missing: 'Run `curl -sI {origin}/.well-known/ard.json`: status 200 and `application/json` (not `text/html`). Then `{lighthouseAgentic}`: Agentic Browsing → "ard-schema" passes (Lighthouse 13.5+).',
+  heading_order: 'Run `curl -s {url}` and list the `<h1>`–`<h6>` tags in order: no level is skipped going down. Then `{lighthouseMobile}` (mobile, {mobileWidth} px) and `{lighthouseDesktop}` (desktop, {desktopWidth} px): Accessibility → "Heading elements appear in a sequentially-descending order" passes in both.',
+  control_names: 'The audit reads the HTML response, which is the same at every screen width, so it also counts controls shown only in the mobile menu or only on desktop. Lighthouse tests one width per run; run both:\n  - Mobile (default, emulated {mobileWidth} px wide): `{lighthouseMobile}`\n  - Desktop ({desktopWidth} px wide): `{lighthouseDesktop}`\n  In both: Accessibility → "Buttons have an accessible name" and "Links have a discernible name" pass, and Agentic Browsing no longer reports an ill-formed accessibility tree.',
   section_thin: 'Run `curl -s` on the listed pages: the text that answers the page\'s question is in the HTML response. Re-run the CortIQ AI Visibility audit: the section\'s thin count drops.',
   section_template_text: 'Compare two of the listed pages side by side: each has text that is only about that page. Re-run the CortIQ AI Visibility audit: the section is no longer flagged.',
   section_stub_pages: 'Open the listed pages: each has body text under the heading, or is left out of the sitemap if it should not be indexed.',
   redirect_drops_path: 'Run `curl -sI` on the old host with a path (for example `/llms.txt`): the `Location` header ends with the same path on the canonical host, then 200.',
-  ai_catalog_invalid: 'Run `curl -s {origin}/.well-known/ai-catalog.json | python -m json.tool`: no error.',
+  ai_catalog_invalid: 'Run `curl -s {origin}/.well-known/ard.json | python -m json.tool`: no error, and every entry has `identifier` (urn:air:…), `displayName`, `type`, `url` or `data`, and 2–5 `representativeQueries`. Then `{lighthouseAgentic}`: "ard-schema" passes.',
 };
 
 function llmsDraft(audit: FixBriefAudit, origin: string): string {
@@ -199,6 +202,13 @@ function draftFor(key: string, audit: FixBriefAudit, origin: string): string | n
       return `Draft for \`/llms.txt\` (links taken from the page's navigation; keep only the pages that matter):\n\n\`\`\`markdown\n${llmsDraft(audit, origin)}\`\`\``;
     case 'schema_missing':
       return `Draft JSON-LD for the page \`<head>\`. Replace every \`TODO: verify\` value or remove the property; never publish a placeholder:\n\n\`\`\`html\n${jsonLdDraft(audit, origin)}\n\`\`\``;
+    case 'ai_catalog_missing':
+    case 'ai_catalog_invalid': {
+      const llms = audit.findings?.llms as { agentResources?: string[] } | undefined;
+      const resources = Array.isArray(llms?.agentResources) ? llms!.agentResources! : [];
+      const from = resources.length ? 'Entries taken from the API/MCP lines in llms.txt' : 'One placeholder entry';
+      return `Draft for \`/.well-known/ard.json\` (${from}; replace every \`TODO: verify\` value, add one entry per API or MCP server, serve with \`Content-Type: application/json\`):\n\n\`\`\`json\n${ardDraft(origin, resources)}\n\`\`\``;
+    }
     case 'meta_description':
       return '```html\n<meta name="description" content="TODO: verify — 120–160 characters saying what the page offers and for whom">\n```';
     case 'redirect_drops_path': {
@@ -230,8 +240,53 @@ function passageHints(p: BriefPassage, lang: 'en' | 'sv'): string[] {
     statisticalDensity: `Add concrete figures with units (${sv ? '"42 %", "1 200 kunder", "3 500 kr"' : '"42%", "1,200 customers", "$3,500"'}) and a named source with a year — real figures only.`,
     uniquenessSignals: `Add first-hand evidence (${sv ? '"vi mätte …", "till exempel …"' : '"we measured …", "for example …"'}) — only what is true.`,
   };
+  if (p.signals) return signalHints(p, p.signals, sv);
   if (!p.breakdown) return [hint.answerBlockQuality, hint.selfContainment];
   return DIMENSIONS.filter(([k, max]) => p.breakdown![k] < max / 2).map(([k]) => hint[k]);
+}
+
+const yesNo = (b: boolean) => (b ? 'yes' : 'no');
+
+/** One line with what the audit counted in the passage (score v6+). */
+export function signalLine(s: PassageSignals): string {
+  const refs = s.backRefs.length ? s.backRefs.map((r) => `"${r.word}" ×${r.count}`).join(', ') : 'none';
+  return [
+    `Long sentences (over 25 words): ${s.longSentenceCount} of ${s.sentences}`,
+    `Direct answer: ${yesNo(s.directAnswer)}`,
+    `Figures: ${s.figures}`,
+    `Named sources: ${s.namedSources.length ? s.namedSources.join(', ') : (s.sourcePhrase ? 'source phrase, no name the audit knows' : 'none')}`,
+    `Back-references: ${refs}`,
+  ].join(' · ');
+}
+
+// Advice only for what this passage lacks, with its own values: a passage that already meets a
+// requirement never gets the advice for it, so two passages rarely get the same list.
+function signalHints(p: BriefPassage, s: PassageSignals, sv: boolean): string[] {
+  const out: string[] = [];
+  if (!s.directAnswer) {
+    out.push(`Open with a direct answer to the heading in the first sentence (${sv ? '"X är …", "X innebär …"' : '"X is …", "X means …"'}); the first 60 words have none now.`);
+  }
+  if (s.longSentenceCount) {
+    const examples = s.longSentences.map((l) => `"${l.start}" (${l.words} words)`).join('; ');
+    out.push(`Split ${s.longSentenceCount === 1 ? 'the sentence' : `the ${s.longSentenceCount} sentences`} over 25 words: ${examples}.`);
+  }
+  if (s.backRefShare >= s.backRefLimit && s.backRefs.length) {
+    out.push(`Replace words that point outside the passage with the noun they stand for: ${s.backRefs.map((r) => `"${r.word}" ×${r.count}`).join(', ')}.`);
+  }
+  if (p.wordCount < 100 || p.wordCount > 200) {
+    out.push(`Aim for 134–167 words (now ${p.wordCount}) so the passage can be quoted on its own.`);
+  }
+  if (s.figures === 0) {
+    out.push(`Add a concrete figure with a unit (${sv ? '"42 %", "1 200 kunder"' : '"42%", "1,200 customers"'}) where the site has one — real figures only.`);
+  }
+  if (!s.namedSources.length && !s.sourcePhrase) {
+    out.push(`Name the source of the claims (${sv ? '"enligt SCB 2025"' : '"according to Eurostat, 2025"'}), or the site's own data — only what is true.`);
+  }
+  if (!s.example && !s.firstHand) {
+    out.push(`Add first-hand evidence or an example (${sv ? '"vi mätte …", "till exempel …"' : '"we measured …", "for example …"'}) — only what is true.`);
+  }
+  if (!out.length) out.push('Meets every signal this audit gives advice on; the score is held back by sentence rhythm or structure (lists, steps), not by missing content.');
+  return out;
 }
 
 function citabilitySection(audit: FixBriefAudit): string[] {
@@ -250,6 +305,7 @@ function citabilitySection(audit: FixBriefAudit): string[] {
   weak.forEach((p, i) => {
     out.push(`### ${i + 1}. "${p.heading}" — ${p.total}/100 (${p.grade}), ${p.wordCount} words in this passage`, '');
     out.push(`Starts with: > ${p.preview}`, '');
+    if (p.signals) out.push(`Measured: ${signalLine(p.signals)}`, '');
     for (const h of passageHints(p, lang)) out.push(`- ${h}`);
     out.push('');
   });
@@ -304,11 +360,15 @@ export function buildFixBrief(audit: FixBriefAudit): string {
     out.push('');
   }
 
+  const lh = lighthouseCommands(audit.url);
   out.push('## Tasks', '');
   if (!recs.length) out.push('The audit found nothing to fix on this page.', '');
   recs.forEach((rec, i) => {
     const key = recKey(rec);
     const verify = (VERIFY[key] ?? 'Re-run the CortIQ AI Visibility audit: the issue is gone.')
+      .replace(/{lighthouseMobile}/g, () => lh.mobile).replace(/{lighthouseDesktop}/g, () => lh.desktop)
+      .replace(/{lighthouseAgentic}/g, () => lighthouseCommands(audit.url, 'agentic-browsing').mobile)
+      .replace(/{mobileWidth}/g, String(LIGHTHOUSE_WIDTHS.mobile)).replace(/{desktopWidth}/g, String(LIGHTHOUSE_WIDTHS.desktop))
       .replace(/{url}/g, () => audit.url).replace(/{origin}/g, () => origin);
     out.push(
       `### ${i + 1}. [${rec.priority.toUpperCase()}] ${rec.issue}`,
@@ -331,7 +391,10 @@ export function buildFixBrief(audit: FixBriefAudit): string {
   out.push(
     '## Not measured by this audit',
     '',
-    'The audit reads raw HTML. Agents that browse use the rendered page: run Chrome DevTools → Lighthouse → category "Agentic Browsing" on the page and fix what it lists (names on buttons and form fields, layout shift, llms.txt, `/.well-known/ai-catalog.json`).',
+    'The audit reads raw HTML. Agents that browse use the rendered page, at one screen width per run: run Lighthouse on the page for both and fix what it lists (names on buttons and form fields, layout shift, llms.txt, the ARD manifest at `/.well-known/ard.json`, older location `/.well-known/ai-catalog.json`).',
+    '',
+    `- Mobile (default, emulated ${LIGHTHOUSE_WIDTHS.mobile} px wide): \`${lh.mobile}\``,
+    `- Desktop (${LIGHTHOUSE_WIDTHS.desktop} px wide): \`${lh.desktop}\``,
     '',
     '---',
     '',

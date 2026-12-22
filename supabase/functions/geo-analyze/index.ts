@@ -8,7 +8,8 @@ import { checkAiBudget, recordAiUsage } from '../_shared/ai-budget.ts';
 import {
   AI_CRAWLERS, CITATION_CRAWLERS, parseRobots, checkLlmsTxt, checkRendering, checkSecurityHeaders,
   type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders, checkHeadingOrder, checkControlNames, type HeadingSkip, type ControlNames,
-  countRawWords, rawWordsPhrase, schemaRecommendation, auditScopeLine } from '../_shared/geo/site-checks.ts';
+  countRawWords, rawWordsPhrase, schemaRecommendation, auditScopeLine, LIGHTHOUSE_WIDTHS } from '../_shared/geo/site-checks.ts';
+import { ARD_PATHS, validateArd, type AiCatalogCheck } from '../_shared/geo/ard.ts';
 import { runUaProbe, type UaProbe } from '../_shared/geo/ua-probe.ts';
 import { extractSchemaTypes, jsonLdNodes, nodeTypes } from '../_shared/geo/json-ld.ts';
 import { auditSite, sameSite, siteScopeLine, type SiteAudit } from '../_shared/geo/site-sample.ts';
@@ -24,7 +25,9 @@ import { auditSite, sameSite, siteScopeLine, type SiteAudit } from '../_shared/g
 // content score and the rendering check, and accepts WebSite/Organization as the home page's schema type.
 // Site mode (2026-12) adds page checks on a sample of pages and does not change the model: the stored scores are
 // still computed from the home page and the site files, so site score = home page score.
-const SCORE_VERSION = 5;
+// v6 (2026-12) stores per-passage signals (long sentences, direct answer, figures, named sources,
+// back-references) and reads the ARD manifest at /.well-known/ard.json first; scores are unchanged.
+const SCORE_VERSION = 6;
 const GEO_UA = 'CortIQ-GEO-Audit/2.0';
 /** Site mode stops starting page fetches after this; pages left are stored as "not audited (time budget)". */
 const SITE_BUDGET_MS = 75_000;
@@ -229,14 +232,22 @@ function extractKeyLinks(html: string, pageUrl: string): Array<{ text: string; u
   return out;
 }
 
-interface AiCatalogCheck { present: boolean; valid: boolean }
+type Fetched = PromiseSettledResult<{ status: number; body: string; headers: Headers }>;
 
-// /.well-known/ai-catalog.json (Lighthouse Agentic Browsing "ard-schema"). An SPA fallback answers any
-// path with HTML 200, so only a JSON content type counts as present.
-function checkAiCatalog(r: PromiseSettledResult<{ status: number; body: string; headers: Headers }>): AiCatalogCheck {
-  if (r.status !== 'fulfilled' || r.value.status < 200 || r.value.status >= 300) return { present: false, valid: false };
-  if (!(r.value.headers.get('content-type') ?? '').includes('json')) return { present: false, valid: false };
-  try { JSON.parse(r.value.body); return { present: true, valid: true }; } catch { return { present: true, valid: false }; }
+// The ARD manifest (Lighthouse Agentic Browsing "ard-schema"): /.well-known/ard.json first, then the older
+// /.well-known/ai-catalog.json. An SPA fallback answers any path with HTML 200, so only a JSON content
+// type counts as present.
+function checkAiCatalog(results: Fetched[]): AiCatalogCheck {
+  for (const [i, r] of results.entries()) {
+    if (r.status !== 'fulfilled' || r.value.status < 200 || r.value.status >= 300) continue;
+    if (!(r.value.headers.get('content-type') ?? '').includes('json')) continue;
+    const path = ARD_PATHS[i];
+    let json: unknown;
+    try { json = JSON.parse(r.value.body); } catch { return { present: true, valid: false, path, entries: 0, issues: ['Not valid JSON'] }; }
+    const v = validateArd(json);
+    return { present: true, valid: v.valid, path, entries: v.entries, issues: v.issues };
+  }
+  return { present: false, valid: false, path: null };
 }
 
 // ── Recommendations ───────────────────────────────────────────────────────────
@@ -290,10 +301,16 @@ function buildRecommendations(
     const code = citability.language === 'other' ? 'the page\'s language code' : `"${citability.language}"`;
     recs.push({ key: 'html_lang_missing', priority: 'low', category: 'Technical', issue: 'No lang attribute on <html>', fix: `Add lang=${code} to the <html> tag so crawlers and AI systems know the page language.` });
   }
-  if (!aiCatalog.present) {
-    recs.push({ key: 'ai_catalog_missing', priority: 'low', category: 'AI access', issue: 'No /.well-known/ai-catalog.json', fix: 'Optional: publish an agent resource catalog (ARD) at /.well-known/ai-catalog.json listing your APIs or MCP servers, served as JSON. Lighthouse Agentic Browsing checks it. Skip it if the site has no agent-facing resources.' });
+  const ardFields = 'entries[] with identifier (urn:air:…), displayName, type, url or data, and 2–5 representativeQueries';
+  const agentResources = llms.agentResources ?? [];
+  if (!aiCatalog.present && agentResources.length) {
+    // llms.txt points agents to an API or MCP server: the manifest is how they find it, not an extra.
+    recs.push({ key: 'ai_catalog_missing', priority: 'medium', category: 'AI access', issue: `No ARD manifest at /.well-known/ard.json, but llms.txt names an API or MCP server (${agentResources.length} line${agentResources.length === 1 ? '' : 's'})`, fix: `Publish /.well-known/ard.json (served as application/json) listing the API and MCP resources llms.txt mentions: ${ardFields}. Lighthouse 13.5+ reads ard.json; /.well-known/ai-catalog.json is the older location. A draft is in the fix brief.` });
+  } else if (!aiCatalog.present) {
+    recs.push({ key: 'ai_catalog_missing', priority: 'low', category: 'AI access', issue: 'No ARD manifest at /.well-known/ard.json or /.well-known/ai-catalog.json', fix: `Publish /.well-known/ard.json (served as application/json) if the site has an API, MCP server or other agent-facing resource: ${ardFields}. Lighthouse 13.5+ reads ard.json; ai-catalog.json is the older location. Skip it if the site has no agent-facing resources: Lighthouse then marks the audit not applicable.` });
   } else if (!aiCatalog.valid) {
-    recs.push({ key: 'ai_catalog_invalid', priority: 'medium', category: 'AI access', issue: '/.well-known/ai-catalog.json is not valid JSON', fix: 'Fix the JSON syntax so agents and Lighthouse can read the catalog.' });
+    const issues = aiCatalog.issues ?? [];
+    recs.push({ key: 'ai_catalog_invalid', priority: 'medium', category: 'AI access', issue: `${aiCatalog.path ?? '/.well-known/ard.json'} is incomplete: ${issues.join('; ') || 'not valid JSON'}`, fix: `Fix the manifest so agents and Lighthouse can read it. Required: ${ardFields}.${aiCatalog.path === '/.well-known/ai-catalog.json' ? ' Also serve it at /.well-known/ard.json, the path Lighthouse 13.5+ reads first.' : ''}` });
   }
   const missingHeaders = [
     !security.hsts && 'Strict-Transport-Security',
@@ -334,7 +351,8 @@ function buildRecommendations(
     const unnamed = controlNames.buttons + controlNames.links;
     if (unnamed > 0) {
       const parts = [controlNames.buttons && `${controlNames.buttons} button${controlNames.buttons === 1 ? '' : 's'}`, controlNames.links && `${controlNames.links} link${controlNames.links === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
-      recs.push({ key: 'control_names', priority: 'medium', category: 'AI access', issue: `${parts} without an accessible name in the HTML response`, fix: 'Give every icon-only button and link a name an agent can read: visible text, aria-label, or alt text on the image inside. Lighthouse Agentic Browsing counts these as an ill-formed accessibility tree.' });
+      const examples = controlNames.examples?.length ? ` First found: ${controlNames.examples.map((e) => `\`${e}\``).join(', ')}.` : '';
+      recs.push({ key: 'control_names', priority: 'medium', category: 'AI access', issue: `${parts} without an accessible name in the HTML response (same HTML at every screen width; controls shown only in the mobile or only in the desktop layout are counted too)`, fix: `Give every icon-only button and link a name an agent can read: visible text, aria-label, or alt text on the image inside.${examples} Lighthouse tests one width per run: check mobile (default, ${LIGHTHOUSE_WIDTHS.mobile} px wide) and desktop (--preset=desktop, ${LIGHTHOUSE_WIDTHS.desktop} px). Lighthouse Agentic Browsing counts these as an ill-formed accessibility tree.` });
     }
   }
   if ((f.h2Count as number) < 2) {
@@ -498,18 +516,18 @@ serve(async (req) => {
     const pageFetch = safeFetch(targetUrl, { maxBytes: 2_000_000, timeoutMs: 10000, headers: () => ({ 'User-Agent': GEO_UA }) });
     // The UA probe runs alongside; its verdicts wait for the page fetch, which is the baseline.
     const probePromise = runUaProbe(targetUrl, pageFetch.then((r) => r.status, () => null), safeFetch);
-    // robots.txt, llms.txt and ai-catalog.json are read on the host the page ends on when that is the same site
+    // robots.txt, llms.txt and the ARD manifest are read on the host the page ends on when that is the same site
     // (www and the bare domain), so a host redirect that drops the path does not hide them.
     const pageFinal = await pageFetch.then((r) => r.finalUrl, () => undefined);
     const origin = pageFinal && sameSite(pageFinal, enteredOrigin) ? new URL(pageFinal).origin : enteredOrigin;
-    const [pageRes, robotsRes, llmsRes, llmsFullRes, aiCatalogRes] = await Promise.allSettled([
+    const [pageRes, robotsRes, llmsRes, llmsFullRes, ardRes, aiCatalogRes] = await Promise.allSettled([
       pageFetch,
       safeFetch(`${origin}/robots.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
       safeFetch(`${origin}/llms.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
       // safeFetch has no HEAD mode; llms-full.txt's body is never read below (presence/content-type
       // only), so a capped GET in place of the previous HEAD is a harmless adaptation.
       safeFetch(`${origin}/llms-full.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
-      safeFetch(`${origin}/.well-known/ai-catalog.json`, { maxBytes: 200_000, timeoutMs: 5000 }),
+      ...ARD_PATHS.map((path) => safeFetch(`${origin}${path}`, { maxBytes: 200_000, timeoutMs: 5000 })),
     ]);
 
     // A blocked/failed main-page fetch — including an SSRF hit discovered on a redirect hop, which a
@@ -536,7 +554,7 @@ serve(async (req) => {
     const rendering = checkRendering(html);
     const security = checkSecurityHeaders(pageRes.value.headers);
     const citability = scorePageCitability(html);
-    const aiCatalog = checkAiCatalog(aiCatalogRes);
+    const aiCatalog = checkAiCatalog([ardRes, aiCatalogRes]);
     const headingSkips = checkHeadingOrder(html);
     const controlNames = checkControlNames(html);
     const uaProbe = await probePromise;
@@ -591,6 +609,7 @@ serve(async (req) => {
       headingSkips: headingSkips.length,
       unnamedButtons: controlNames.buttons,
       unnamedLinks: controlNames.links,
+      unnamedControlExamples: controlNames.examples ?? [],
     };
 
     // No robots.txt means no restrictions.

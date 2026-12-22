@@ -24,6 +24,31 @@ export interface PassageScore {
     uniquenessSignals: number;
   };
   preview: string;
+  /** What the passage has and lacks, per signal the fix brief gives advice on (score v6+). */
+  signals?: PassageSignals;
+}
+
+/** Concrete per-passage evidence, so advice is only given for what a passage actually lacks. */
+export interface PassageSignals {
+  sentences: number;
+  /** Sentences over 25 words: how many, and the first three (word count + opening words). */
+  longSentenceCount: number;
+  longSentences: { words: number; start: string }[];
+  /** A definition anywhere, or an answer pattern (is/means/%/amount) in the first 60 words. */
+  directAnswer: boolean;
+  /** Numbers in the passage; "7 931" with a space, U+00A0 or U+202F between the groups is one number. */
+  figures: number;
+  /** Known organisations named in the passage. */
+  namedSources: string[];
+  /** "according to", "research shows", "enligt" … */
+  sourcePhrase: boolean;
+  /** Words that point outside the passage, most frequent first (up to five). */
+  backRefs: { word: string; count: number }[];
+  /** Share of such words, and the share under which the passage gets full points for it. */
+  backRefShare: number;
+  backRefLimit: number;
+  example: boolean;
+  firstHand: boolean;
 }
 
 export interface PageCitability {
@@ -76,7 +101,7 @@ const PATTERNS: Record<CitabilityLanguage, Patterns> = {
     transitions: /(?:first|second|third|finally|additionally|moreover|furthermore)/i,
     steps: /(?:\d+[.)]\s|\b(?:step|tip|point)\s+\d+)/i,
     money: /\$[\d,]+(?:\.\d+)?(?:\s*(?:million|billion|M|B|K))?/g,
-    units: /\b\d+(?:,\d{3})*(?:\.\d+)?\s+(?:users|customers|pages|sites|companies|businesses|people|percent|times|x\b)/gi,
+    units: /(?<![\d.,])\d{1,3}(?:[,\s]\d{3})+(?:\.\d+)?\s+(?:users|customers|pages|sites|companies|businesses|people|percent|times|x\b)|(?<![\d.,])\d+(?:\.\d+)?\s+(?:users|customers|pages|sites|companies|businesses|people|percent|times|x\b)/gi,
     attribution: [/(?:according to|per|from|by)\s+[A-Z]/, NAMED_SOURCES, /\([A-Z][a-z]+(?:\s+\d{4})?\)/],
     firstHand: /(?:our (?:research|study|data|analysis|survey|findings)|we (?:found|discovered|analyzed|surveyed|measured))/i,
     examples: /(?:case study|for example|for instance|in practice|real-world|hands-on)/i,
@@ -103,7 +128,7 @@ const PATTERNS: Record<CitabilityLanguage, Patterns> = {
     transitions: /(?<![\p{L}])(?:för\s+det\s+första|för\s+det\s+andra|först|sedan|slutligen|dessutom|vidare|därutöver|till\s+sist)(?![\p{L}])/iu,
     steps: /(?:\d+[.)]\s|(?<![\p{L}])(?:steg|tips|punkt)\s+\d+)/iu,
     money: /\d[\d\s]*(?:,\d+)?\s?(?:kr|kronor|SEK|EUR|euro|€)(?![\p{L}])|(?:€|\$)\s?[\d\s,.]+/giu,
-    units: /\d+(?:[\s ]\d{3})*(?:,\d+)?\s+(?:användare|kunder|sidor|sajter|webbplatser|företag|bolag|personer|procent|gånger|anställda|besökare)(?![\p{L}])/giu,
+    units: /(?<![\d.,])\d{1,3}(?:\s\d{3})+(?:,\d+)?\s+(?:användare|kunder|sidor|sajter|webbplatser|företag|bolag|personer|procent|gånger|anställda|besökare)(?![\p{L}])|(?<![\d.,])\d+(?:,\d+)?\s+(?:användare|kunder|sidor|sajter|webbplatser|företag|bolag|personer|procent|gånger|anställda|besökare)(?![\p{L}])/giu,
     attribution: [/(?<![\p{L}])(?:enligt|från|av)\s+[A-ZÅÄÖ]/u, NAMED_SOURCES, /\([A-ZÅÄÖ][a-zåäö]+(?:\s+\d{4})?\)/u],
     firstHand: /(?<![\p{L}])(?:vår(?:a)?\s+(?:undersökning|studie|data|analys|enkät|mätning|resultat)|vi\s+(?:fann|upptäckte|analyserade|mätte|undersökte|såg))(?![\p{L}])/iu,
     examples: /(?<![\p{L}])(?:till\s+exempel|exempelvis|t\.\s?ex\.|i\s+praktiken|kundcase|fallstudie|på\s+riktigt)/iu,
@@ -112,6 +137,18 @@ const PATTERNS: Record<CitabilityLanguage, Patterns> = {
 };
 
 const count = (re: RegExp, text: string) => (text.match(re) ?? []).length;
+
+// One number: digit groups of three after a space, U+00A0 or U+202F (\s covers both) or a comma
+// ("7 931", "7,931"), or a plain number with an optional decimal part ("4.2", "4,2", "2025").
+const FIGURE = /(?<![\d.,])\d{1,3}(?:(?:\s|,)\d{3})+(?:[.,]\d+)?(?![\d])|(?<![\d.,])\d+(?:[.,]\d+)?/g;
+
+/** Count of numbers in a text; thousands groups separated by a (non-breaking) space count once. */
+export function countFigures(text: string): number {
+  return count(FIGURE, text);
+}
+
+const NAMED_SOURCES_G = new RegExp(NAMED_SOURCES.source, 'g');
+const LONG_SENTENCE = 25;
 
 // Common short function words; a passage's language is the list with the most hits.
 const STOP_WORDS: Record<CitabilityLanguage, Set<string>> = {
@@ -147,24 +184,29 @@ export function scorePassage(text: string, heading = '', language: CitabilityLan
 
   // 1. Answer block quality (30)
   let abq = 0;
-  if (p.definitions.some((re) => re.test(text))) abq += 15;
+  const definition = p.definitions.some((re) => re.test(text));
+  if (definition) abq += 15;
   const first60 = words.slice(0, 60).join(' ');
-  if (p.answerFirst.some((re) => re.test(first60))) abq += 15;
+  const answerFirst = p.answerFirst.some((re) => re.test(first60));
+  if (answerFirst) abq += 15;
   if (heading.trim().endsWith('?')) abq += 10;
   const clear = sentences.filter((s) => { const n = s.split(/\s+/).filter(Boolean).length; return n >= 5 && n <= 25; }).length;
   if (sentences.length) abq += Math.floor((clear / sentences.length) * 10);
-  if (p.sources.test(text)) abq += 10;
+  const sourcePhrase = p.sources.test(text);
+  if (sourcePhrase) abq += 10;
 
   // 2. Self-containment (25)
   let sc = 0;
+  // Swedish "den/det/de" double as articles, so the same ratio means less there: thresholds are doubled.
+  const scale = language === 'sv' ? 2 : 1;
+  const backRefMatches = text.match(p.pronouns) ?? [];
+  const backRefShare = wordCount ? backRefMatches.length / wordCount : 0;
   if (wordCount >= 134 && wordCount <= 167) sc += 10;
   else if (wordCount >= 100 && wordCount <= 200) sc += 7;
   else if (wordCount >= 80 && wordCount <= 250) sc += 4;
   else if (wordCount >= 30 && wordCount <= 400) sc += 2;
   if (wordCount > 0) {
-    // Swedish "den/det/de" double as articles, so the same ratio means less there: thresholds are doubled.
-    const scale = language === 'sv' ? 2 : 1;
-    const ratio = count(p.pronouns, text) / wordCount;
+    const ratio = backRefShare;
     if (ratio < 0.02 * scale) sc += 8; else if (ratio < 0.04 * scale) sc += 5; else if (ratio < 0.06 * scale) sc += 3;
   }
   const properNouns = count(/(?<![\p{L}])\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)*/gu, text);
@@ -190,8 +232,10 @@ export function scorePassage(text: string, heading = '', language: CitabilityLan
 
   // 5. Uniqueness signals (10)
   let us = 0;
-  if (p.firstHand.test(text)) us += 5;
-  if (p.examples.test(text)) us += 3;
+  const firstHand = p.firstHand.test(text);
+  if (firstHand) us += 5;
+  const example = p.examples.test(text);
+  if (example) us += 3;
   if (p.tools.test(text)) us += 2;
 
   const breakdown = {
@@ -202,6 +246,27 @@ export function scorePassage(text: string, heading = '', language: CitabilityLan
     uniquenessSignals: Math.min(us, 10),
   };
   const total = Object.values(breakdown).reduce((a, b) => a + b, 0);
+  const counted = sentences.map((x) => x.trim()).filter(Boolean);
+  const long = counted
+    .map((x) => x.split(/\s+/).filter(Boolean))
+    .filter((w) => w.length > LONG_SENTENCE);
+  const refCounts = new Map<string, number>();
+  for (const m of backRefMatches) refCounts.set(m.toLowerCase(), (refCounts.get(m.toLowerCase()) ?? 0) + 1);
+  const signals: PassageSignals = {
+    sentences: counted.length,
+    longSentenceCount: long.length,
+    longSentences: long.slice(0, 3).map((w) => ({ words: w.length, start: w.slice(0, 8).join(' ') + '…' })),
+    directAnswer: definition || answerFirst,
+    figures: countFigures(text),
+    namedSources: [...new Set(text.match(NAMED_SOURCES_G) ?? [])],
+    sourcePhrase,
+    backRefs: [...refCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5)
+      .map(([word, n]) => ({ word, count: n })),
+    backRefShare: Math.round(backRefShare * 1000) / 1000,
+    backRefLimit: 0.02 * scale,
+    example,
+    firstHand,
+  };
   const grade = total >= 80 ? 'A' : total >= 65 ? 'B' : total >= 50 ? 'C' : total >= 35 ? 'D' : 'F';
   return {
     heading,
@@ -210,12 +275,18 @@ export function scorePassage(text: string, heading = '', language: CitabilityLan
     grade,
     breakdown,
     preview: words.slice(0, 30).join(' ') + (wordCount > 30 ? '…' : ''),
+    signals,
   };
 }
 
+// Numeric entities (&#160; &#xa0; &#8239; …) are decoded too: a number written "7&#160;931" must read as
+// one number. Whitespace, including U+00A0 and U+202F, is then collapsed to one space.
+const codePoint = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ');
 const decode = (s: string) =>
   s.replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => codePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => codePoint(Number(d)))
+    .replace(/&nbsp;|&nnbsp;|&NonBreakingSpace;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
     .replace(/\s+/g, ' ').trim();
 
