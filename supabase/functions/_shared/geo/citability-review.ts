@@ -24,7 +24,7 @@ export function buildGeoFacts(p: GeoPageInput, day: string): Fact[] {
   const period = { from: day, to: day };
   const add = (label: string, value: number, formula: string) =>
     facts.push({ id: `m${facts.length + 1}`, label, value: Math.round(value), unit: 'count', source: GEO_FACT_SOURCE, period, formula, rows: 1 });
-  add('Words on the page (approximate)', p.wordCount, 'visible text word count');
+  add('Words in the HTML response', p.wordCount, 'countRawWords: body text without JavaScript, noscript fallback included');
   add('H-one headings', p.h1s.length, 'count(h1)');
   add('H-two headings', p.h2s.length, 'count(h2)');
   add('Text passages found', p.citability.passages, 'blocks under headings');
