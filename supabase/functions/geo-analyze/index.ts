@@ -27,7 +27,10 @@ import { auditSite, sameSite, siteScopeLine, type SiteAudit } from '../_shared/g
 // still computed from the home page and the site files, so site score = home page score.
 // v6 (2026-12) stores per-passage signals (long sentences, direct answer, figures, named sources,
 // back-references) and reads the ARD manifest at /.well-known/ard.json first; scores are unchanged.
-const SCORE_VERSION = 6;
+// v7 (2026-12) reads each paragraph and list item as its own line: list items without a full stop are no
+// longer one long sentence, short list items stay in the passage, and "Ett exempel:" / "an example" count
+// as examples. Citability scores change.
+const SCORE_VERSION = 7;
 const GEO_UA = 'CortIQ-GEO-Audit/2.0';
 /** Site mode stops starting page fetches after this; pages left are stored as "not audited (time budget)". */
 const SITE_BUDGET_MS = 75_000;

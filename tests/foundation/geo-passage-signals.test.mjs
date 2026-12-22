@@ -237,6 +237,6 @@ test('geo-analyze: unnamed controls name both widths and the first tags found', 
   assert.match(rec.issue, /same HTML at every screen width/);
   assert.match(rec.fix, /`<button class="nav-toggle">`/);
   assert.match(rec.fix, new RegExp(`${LIGHTHOUSE_WIDTHS.mobile} px.*${LIGHTHOUSE_WIDTHS.desktop} px`));
-  assert.equal(row.score_version, 6);
+  assert.equal(row.score_version, 7);
   assert.ok(row.citability_details.top.every((p) => p.signals && typeof p.signals.figures === 'number'));
 });

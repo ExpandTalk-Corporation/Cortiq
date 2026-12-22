@@ -104,7 +104,7 @@ const PATTERNS: Record<CitabilityLanguage, Patterns> = {
     units: /(?<![\d.,])\d{1,3}(?:[,\s]\d{3})+(?:\.\d+)?\s+(?:users|customers|pages|sites|companies|businesses|people|percent|times|x\b)|(?<![\d.,])\d+(?:\.\d+)?\s+(?:users|customers|pages|sites|companies|businesses|people|percent|times|x\b)/gi,
     attribution: [/(?:according to|per|from|by)\s+[A-Z]/, NAMED_SOURCES, /\([A-Z][a-z]+(?:\s+\d{4})?\)/],
     firstHand: /(?:our (?:research|study|data|analysis|survey|findings)|we (?:found|discovered|analyzed|surveyed|measured))/i,
-    examples: /(?:case study|for example|for instance|in practice|real-world|hands-on)/i,
+    examples: /(?:case study|for example|for instance|an example|example:|e\.g\.|in practice|real-world|hands-on)/i,
     tools: /(?:using|with|via|through)\s+[A-Z][a-z]+/,
   },
   // Swedish: same signals, Swedish wording. \b is ASCII-only in JS, so words that can start or end
@@ -131,7 +131,7 @@ const PATTERNS: Record<CitabilityLanguage, Patterns> = {
     units: /(?<![\d.,])\d{1,3}(?:\s\d{3})+(?:,\d+)?\s+(?:användare|kunder|sidor|sajter|webbplatser|företag|bolag|personer|procent|gånger|anställda|besökare)(?![\p{L}])|(?<![\d.,])\d+(?:,\d+)?\s+(?:användare|kunder|sidor|sajter|webbplatser|företag|bolag|personer|procent|gånger|anställda|besökare)(?![\p{L}])/giu,
     attribution: [/(?<![\p{L}])(?:enligt|från|av)\s+[A-ZÅÄÖ]/u, NAMED_SOURCES, /\([A-ZÅÄÖ][a-zåäö]+(?:\s+\d{4})?\)/u],
     firstHand: /(?<![\p{L}])(?:vår(?:a)?\s+(?:undersökning|studie|data|analys|enkät|mätning|resultat)|vi\s+(?:fann|upptäckte|analyserade|mätte|undersökte|såg))(?![\p{L}])/iu,
-    examples: /(?<![\p{L}])(?:till\s+exempel|exempelvis|t\.\s?ex\.|i\s+praktiken|kundcase|fallstudie|på\s+riktigt)/iu,
+    examples: /(?<![\p{L}])(?:till\s+exempel|exempelvis|t\.\s?ex\.|(?:ett|som)\s+exempel|exempel:|i\s+praktiken|kundcase|fallstudie|på\s+riktigt)/iu,
     tools: /(?<![\p{L}])(?:med|via|genom|i)\s+[A-ZÅÄÖ][a-zåäö]+/u,
   },
 };
@@ -180,7 +180,12 @@ export function scorePassage(text: string, heading = '', language: CitabilityLan
   const p = PATTERNS[language];
   const words = text.split(/\s+/).filter(Boolean);
   const wordCount = words.length;
-  const sentences = text.split(/[.!?]+/);
+  // A sentence ends at . ! ? or at a line break: extractBlocks puts each paragraph and list item on its own
+  // line, so list items without a full stop are not read as one long sentence. Fragments under three words
+  // (list labels like "Verified") are not sentences and are left out of the length measures.
+  const units = text.split(/[.!?]+|\n/).map((x) => x.trim()).filter(Boolean);
+  const longEnough = units.filter((x) => x.split(/\s+/).length >= 3);
+  const sentences = longEnough.length ? longEnough : units;
 
   // 1. Answer block quality (30)
   let abq = 0;
@@ -246,7 +251,7 @@ export function scorePassage(text: string, heading = '', language: CitabilityLan
     uniquenessSignals: Math.min(us, 10),
   };
   const total = Object.values(breakdown).reduce((a, b) => a + b, 0);
-  const counted = sentences.map((x) => x.trim()).filter(Boolean);
+  const counted = sentences;
   const long = counted
     .map((x) => x.split(/\s+/).filter(Boolean))
     .filter((w) => w.length > LONG_SENTENCE);
@@ -292,7 +297,9 @@ const decode = (s: string) =>
 
 // Splits the main content into heading-delimited blocks, like the Python version:
 // non-content elements are removed, then paragraphs and list items are grouped
-// under the nearest preceding h1–h4. Blocks under 20 words are skipped.
+// under the nearest preceding h1–h4, one per line. Blocks under 20 words are skipped.
+// Paragraphs under five words are skipped (labels, captions); list items and table cells are kept
+// whatever their length, so a short list ("Verified", "Hypothesis") stays part of the passage.
 export function extractBlocks(html: string): { heading: string; content: string }[] {
   const body = html
     .replace(/<(script|style|noscript|nav|footer|header|aside|form|svg)\b[\s\S]*?<\/\1>/gi, ' ');
@@ -300,7 +307,7 @@ export function extractBlocks(html: string): { heading: string; content: string 
   let heading = 'Introduction';
   let paragraphs: string[] = [];
   const flush = () => {
-    const combined = paragraphs.join(' ');
+    const combined = paragraphs.join('\n');
     if (combined.split(/\s+/).filter(Boolean).length >= 20) blocks.push({ heading, content: combined });
     paragraphs = [];
   };
@@ -309,7 +316,7 @@ export function extractBlocks(html: string): { heading: string; content: string 
     if (/^h[1-4]$/i.test(m[1])) {
       flush();
       heading = text || heading;
-    } else if (text.split(/\s+/).length >= 5) {
+    } else if (text && (/^(?:li|td)$/i.test(m[1]) || text.split(/\s+/).length >= 5)) {
       paragraphs.push(text);
     }
   }

@@ -309,7 +309,7 @@ test('geo-analyze end to end: the home page runs site mode on the canonical host
   assert.ok(fetched.includes(`${origin}/llms.txt`));
   assert.ok(row.recommendations.some((r) => r.key === 'section_thin'));
   assert.ok(row.recommendations.some((r) => r.key === 'redirect_drops_path'));
-  assert.equal(row.score_version, 6);
+  assert.equal(row.score_version, 7);
   assert.ok(Array.isArray(row.findings.sections) && Array.isArray(row.findings.pages) && Array.isArray(row.findings.redirects));
 
   const single = await run({ url: `${origin}/blog/first` });
