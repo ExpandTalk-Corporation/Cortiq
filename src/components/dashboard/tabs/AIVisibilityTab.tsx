@@ -3,7 +3,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { isOnSite, siteHomeUrl } from '@/lib/siteUrl';
 import { GSCAIPerformanceSection } from '@/components/dashboard/GSCAIPerformanceSection';
 import { buildFixBrief } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
-import { auditScopeLine } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
+import { auditScopeLine, LIGHTHOUSE_WIDTHS, lighthouseCommands } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
+import type { PassageSignals } from '../../../../supabase/functions/_shared/geo/citability.ts';
+import { signalLine } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
 // site-report.ts has no imports; site-sample.ts would pull the fetch code into the bundle.
 import {
   isSiteScope, NOT_AUDITED_LABEL, SOURCE_LABEL, siteScopeLine, type AuditScope,
@@ -30,6 +32,7 @@ interface PassageScore {
   total: number;
   grade: string;
   preview: string;
+  signals?: PassageSignals;
 }
 
 interface GeoAudit {
@@ -663,6 +666,27 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                     <p className="text-xs text-muted-foreground">{p.preview}</p>
                   </div>
                 ))}
+                {(() => {
+                  const shown = new Set(audit.citability_details.top.slice(0, 3).map((p) => `${p.heading}|${p.preview}`));
+                  const weak = audit.citability_details.bottom.filter((p) => p.total < 65 && !shown.has(`${p.heading}|${p.preview}`)).slice(0, 3);
+                  if (!weak.length) return null;
+                  return (
+                    <>
+                      <p className="text-sm font-medium pt-2">Weakest passages</p>
+                      {weak.map((p, i) => (
+                        <div key={`w${i}`} className="rounded-md bg-muted/30 p-3">
+                          <div className="flex items-center justify-between gap-3 mb-1">
+                            <span className="text-sm font-medium truncate">{p.heading}</span>
+                            <span className={`text-sm font-semibold ${SCORE_COLOR(p.total)}`}>{p.total} · {p.grade}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">{p.preview}</p>
+                          {p.signals && <p className="text-xs mt-1">{signalLine(p.signals)}</p>}
+                        </div>
+                      ))}
+                      <p className="text-xs text-muted-foreground">The fix brief lists what each passage lacks, with its own values.</p>
+                    </>
+                  );
+                })()}
               </CardContent>
             </Card>
           )}
@@ -764,11 +788,20 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
             <li>Under Categories, tick <span className="font-medium">Agentic Browsing</span>.</li>
             <li>Click <span className="font-medium">Analyze page load</span>. It takes 5–10 seconds.</li>
           </ol>
+          <div className="space-y-1">
+            <p className="text-muted-foreground">
+              Lighthouse tests one screen width per run, and a button can exist only in the mobile menu or only on desktop. Run both from a terminal:
+            </p>
+            <p className="text-xs">Mobile (default, emulated {LIGHTHOUSE_WIDTHS.mobile} px wide):</p>
+            <pre className="rounded-md bg-muted/30 p-2 text-xs font-mono whitespace-pre-wrap break-all">{lighthouseCommands(audit?.url ?? auditUrl).mobile}</pre>
+            <p className="text-xs">Desktop ({LIGHTHOUSE_WIDTHS.desktop} px wide):</p>
+            <pre className="rounded-md bg-muted/30 p-2 text-xs font-mono whitespace-pre-wrap break-all">{lighthouseCommands(audit?.url ?? auditUrl).desktop}</pre>
+          </div>
           <div className="rounded-md bg-muted/30 p-3 space-y-1 text-muted-foreground">
             <p><span className="font-medium text-foreground">Accessibility tree:</span> every button, link and form field needs a name an agent can read (e.g. icon buttons need an aria-label).</p>
             <p><span className="font-medium text-foreground">Layout shift (CLS):</span> content that jumps while loading makes an agent click the wrong thing.</p>
             <p><span className="font-medium text-foreground">llms.txt:</span> a heading, a summary and Markdown links to key pages; the AI access score above checks the same.</p>
-            <p><span className="font-medium text-foreground">ARD manifest:</span> <span className="font-mono">/.well-known/ai-catalog.json</span> describing the site's resources for agents.</p>
+            <p><span className="font-medium text-foreground">ARD manifest:</span> <span className="font-mono">/.well-known/ard.json</span> (Lighthouse 13.5+; older location <span className="font-mono">/.well-known/ai-catalog.json</span>) listing the site's APIs and MCP servers for agents. Not applicable when the site has none.</p>
             <p><span className="font-medium text-foreground">WebMCP:</span> forms and tools exposed to agents through the browser. Listed in the report, not scored yet.</p>
           </div>
           <p className="text-xs text-muted-foreground">

@@ -122,6 +122,6 @@ test('control names: icon-only buttons and links without a name are counted', ()
     '<a href="/z" title="Profile"><i class="icon"></i></a>',
     '<script>document.write("<button></button>")</script>',
   ].join('');
-  assert.deepEqual(checkControlNames(html), { buttons: 1, links: 1 });
-  assert.deepEqual(checkControlNames('<button>&nbsp;</button>'), { buttons: 1, links: 0 });
+  assert.deepEqual(checkControlNames(html), { buttons: 1, links: 1, examples: ['<button>', '<a href="/x">'] });
+  assert.deepEqual(checkControlNames('<button>&nbsp;</button>'), { buttons: 1, links: 0, examples: ['<button>'] });
 });

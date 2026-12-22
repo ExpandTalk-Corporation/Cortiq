@@ -1,6 +1,6 @@
 // Site mode for the AI Visibility audit (geo-analyze): picks a sample of pages by section from the sitemap (or
 // the home page's links), runs the page checks on each, compares pages within a section (template text, stub
-// pages) and follows redirects for a few fixed paths. Site files (robots.txt, llms.txt, ai-catalog.json), the UA
+// pages) and follows redirects for a few fixed paths. Site files (robots.txt, llms.txt, the ARD manifest), the UA
 // probe and the AI note stay site-level and run once in geo-analyze. Pure apart from the injected `get`.
 // Copy says "sampled" and "estimate": the audit never claims every page was checked.
 

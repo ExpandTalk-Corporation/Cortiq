@@ -99,6 +99,17 @@ export interface LlmsTxtCheck {
   links: number;          // markdown links
   fullPresent: boolean;   // /llms-full.txt
   issues: string[];
+  /** Lines that point agents to an API, MCP server or OpenAPI spec (URLs or link text, up to five). */
+  agentResources?: string[];
+}
+
+// An llms.txt line about an API, an MCP server or an OpenAPI/Swagger spec: then an ARD manifest is
+// how agents find it, and the audit does not call the manifest optional.
+const AGENT_RESOURCE = /(?<![\p{L}])(?:API|APIs|MCP|OpenAPI|Swagger|GraphQL)(?![\p{L}])|openapi\.(?:json|ya?ml)|swagger\.json|\/mcp(?![\p{L}])|mcp-server/u;
+
+export function agentResourceLines(body: string): string[] {
+  return body.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && AGENT_RESOURCE.test(l)).slice(0, 5)
+    .map((l) => l.replace(/^[-*]\s*/, '').slice(0, 200));
 }
 
 // Structure from the llms.txt proposal (llmstxt.org): H1 name, blockquote summary,
@@ -117,7 +128,7 @@ export function checkLlmsTxt(body: string | null, fullPresent: boolean): LlmsTxt
   if (!hasSummary) issues.push('No "> summary" line describing the site');
   if (sections === 0) issues.push('No "## " sections');
   if (links === 0) issues.push('No markdown links to key pages');
-  return { present: true, hasTitle, hasSummary, sections, links, fullPresent, issues };
+  return { present: true, hasTitle, hasSummary, sections, links, fullPresent, issues, agentResources: agentResourceLines(body) };
 }
 
 // ── Words in the HTML response ────────────────────────────────────────────────────────────────
@@ -230,7 +241,7 @@ export function schemaRecommendation(url: string, types: string[]): SchemaRecomm
 
 /** What one audit covers: the page checks read one URL, never the whole site. */
 export function auditScopeLine(url: string): string {
-  return `Scope: one URL audited (${url}). Page checks cover this URL only; robots.txt, llms.txt and ai-catalog.json are site-wide files. Other pages on the site were not checked.`;
+  return `Scope: one URL audited (${url}). Page checks cover this URL only; robots.txt, llms.txt and the ARD manifest (/.well-known/ard.json) are site-wide files. Other pages on the site were not checked.`;
 }
 
 export interface SecurityHeaders {
@@ -281,7 +292,30 @@ export function checkHeadingOrder(html: string): HeadingSkip[] {
   return skips;
 }
 
-export interface ControlNames { buttons: number; links: number }
+export interface ControlNames {
+  buttons: number;
+  links: number;
+  /** Opening tags of the first unnamed controls (class/id/href kept, up to five), to find them in the source. */
+  examples?: string[];
+}
+
+// The audit reads the HTML response, which is the same at every screen width: a control that only
+// shows at one width (a mobile menu button, a desktop icon link) is counted either way. Lighthouse
+// tests the rendered page at one width per run, so a finding is checked at both.
+export const LIGHTHOUSE_WIDTHS = { mobile: 412, desktop: 1350 } as const;
+
+export function lighthouseCommands(url: string, categories = 'accessibility,agentic-browsing'): { mobile: string; desktop: string } {
+  const base = `npx lighthouse ${url} --only-categories=${categories} --view`;
+  return { mobile: base, desktop: `${base} --preset=desktop` };
+}
+
+function controlExample(openTag: string): string {
+  const tag = openTag.match(/^<(\w+)/)?.[1]?.toLowerCase() ?? 'a';
+  const keep = ['id', 'class', 'href', 'type'].map((k) => [k, attr(openTag, k)] as const)
+    .filter(([, v]) => v !== null && v.trim())
+    .map(([k, v]) => `${k}="${v!.trim().slice(0, 80)}"`);
+  return `<${tag}${keep.length ? ' ' + keep.join(' ') : ''}>`;
+}
 
 const attr = (tag: string, name: string): string | null => {
   const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
@@ -305,12 +339,14 @@ export function checkControlNames(html: string): ControlNames {
   const doc = stripInert(html);
   let buttons = 0;
   let links = 0;
+  const examples: string[] = [];
+  const note = (tag: string) => { if (examples.length < 5) examples.push(controlExample(tag)); };
   for (const m of doc.matchAll(/(<button\b[^>]*>)([\s\S]*?)<\/button>/gi)) {
-    if (!hidden(m[1]) && !hasName(m[1], m[2])) buttons++;
+    if (!hidden(m[1]) && !hasName(m[1], m[2])) { buttons++; note(m[1]); }
   }
   for (const m of doc.matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi)) {
     if (attr(m[1], 'href') === null || hidden(m[1])) continue;
-    if (!hasName(m[1], m[2])) links++;
+    if (!hasName(m[1], m[2])) { links++; note(m[1]); }
   }
-  return { buttons, links };
+  return { buttons, links, examples };
 }
