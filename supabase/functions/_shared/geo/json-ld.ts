@@ -18,12 +18,17 @@ function collect(value: unknown, out: JsonLdNode[], depth: number): void {
   if (value['@graph'] !== undefined) collect(value['@graph'], out, depth + 1);
 }
 
+// Any attribute order, quoted or unquoted type, MIME parameters ("; charset=utf-8").
+const LD_SCRIPT = /<script\b[^>]*?\stype\s*=\s*["']?\s*application\/ld\+json\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
+
 /** Every top-level and @graph node, in page order. Nested properties are not walked. */
 export function jsonLdNodes(html: string): JsonLdNode[] {
   const out: JsonLdNode[] = [];
-  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const m of html.matchAll(LD_SCRIPT)) {
+    // Some CMSs wrap the JSON in a CDATA section or an HTML comment.
+    const body = m[1].trim().replace(/^(?:<!\[CDATA\[|<!--)/, '').replace(/(?:\]\]>|-->)$/, '');
     try {
-      collect(JSON.parse(m[1]), out, 0);
+      collect(JSON.parse(body), out, 0);
     } catch { /* malformed JSON-LD */ }
   }
   return out;

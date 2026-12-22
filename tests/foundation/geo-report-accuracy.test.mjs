@@ -58,6 +58,19 @@ test('JSON-LD: @graph nodes and @type arrays are read', () => {
   assert.equal(jsonLdNodes(html).find((n) => n.dateModified)?.dateModified, '2026-12-01');
 });
 
+test('JSON-LD: script tag variants are read (attribute order, unquoted type, charset, multi-line, CDATA)', () => {
+  const block = (open, json = '{"@type":"WebSite"}') => `${open}\n  ${json}\n</script>`;
+  for (const open of [
+    '<script type="application/ld+json">',
+    '<script id="schema" type=\'application/ld+json\' nonce="abc">',
+    '<script type=application/ld+json>',
+    '<script type="application/ld+json; charset=utf-8">',
+    '<SCRIPT TYPE="Application/LD+JSON">',
+  ]) assert.deepEqual(extractSchemaTypes(block(open)), ['WebSite'], open);
+  assert.deepEqual(extractSchemaTypes(block('<script type="application/ld+json">', '<![CDATA[{"@type":"Organization"}]]>')), ['Organization']);
+  assert.deepEqual(extractSchemaTypes(block('<script data-type="application/ld+json" type="text/plain">')), []);
+});
+
 test('schema advice: home page gets WebSite + Organization; WebSite/Organization in @graph is enough there', () => {
   assert.equal(isHomePage('https://example.com/'), true);
   assert.equal(isHomePage('https://example.com'), true);
