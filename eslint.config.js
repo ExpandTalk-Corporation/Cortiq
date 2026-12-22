@@ -6,7 +6,19 @@ import tseslint from "typescript-eslint";
 import security from "eslint-plugin-security";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules"] },
+  {
+    ignores: [
+      "dist",
+      "node_modules",
+      // Build output: minified tracker, generated banner files and pinned copies (never edited by hand).
+      "public/v/**",
+      "public/cortiq.js",
+      "public/consent-banner.*.js",
+      "public/*.min.js",
+      // Vendored from SentriSK, updated by copy.
+      "supabase/functions/sentrisk-ci/vendor/**",
+    ],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx,js,jsx}"],
@@ -38,5 +50,11 @@ export default tseslint.config(
       "security/detect-object-injection": "off", // Too strict for real-world apps
       "security/detect-possible-timing-attacks": "warn",
     },
+  },
+  {
+    // Embeddable browser scripts stay ES5-style for old browsers; a change to the banner also needs a
+    // pinned-version bump, so they are not rewritten for style rules.
+    files: ["public/**/*.js", "src/lib/aggregate-beacon.js", "src/lib/consent-loader.js"],
+    rules: { "no-var": "off", "prefer-rest-params": "off" },
   }
 );
