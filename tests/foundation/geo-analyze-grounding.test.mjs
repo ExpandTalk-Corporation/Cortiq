@@ -131,7 +131,7 @@ test('geo-analyze v6: every rec has a key, a soft-404 ai-catalog counts as missi
   const { handler, calls } = endpoint();
   await (await handler(request())).json();
   const row = calls.inserts.find((i) => i.table === 'geo_audits').row;
-  assert.equal(row.score_version, 6);
+  assert.equal(row.score_version, 7);
   assert.match(row.findings.auditScope, /^Scope: one URL audited \(/);
   assert.equal(typeof row.findings.noscriptWords, 'number');
   assert.ok(row.recommendations.every((r) => typeof r.key === 'string' && r.key.length > 0));
