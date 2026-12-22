@@ -7,6 +7,7 @@
 // no citability language) still produce a brief: keys are inferred from the issue text.
 
 import { auditScopeLine } from './site-checks.ts';
+import { htaccessRedirectRule, isSiteScope, NOT_AUDITED_LABEL, REDIRECT_HOSTING_NOTE, siteScopeLine } from './site-report.ts';
 
 export interface FixBriefRecommendation {
   key?: string;
@@ -14,6 +15,10 @@ export interface FixBriefRecommendation {
   category: string;
   issue: string;
   fix: string;
+  /** Site mode: the section a section_* item is about. */
+  section?: string;
+  /** Site mode: the sampled pages (or redirected URLs) behind the item. */
+  urls?: string[];
 }
 
 interface BriefPassage {
@@ -58,6 +63,11 @@ export interface FixBriefAudit {
 export const FIX_BRIEF_DISCLAIMER =
   'CortIQ\'s technical audit of one page\'s raw HTML, robots.txt and llms.txt. The changes improve what this audit ' +
   'measures; they do not guarantee that any AI system will crawl, quote or cite the site.';
+
+export const FIX_BRIEF_SITE_DISCLAIMER =
+  'CortIQ\'s technical audit of a sample of pages (raw HTML), robots.txt and llms.txt. Pages not sampled were not ' +
+  'checked and figures for them are estimates. The changes improve what this audit measures; they do not guarantee ' +
+  'that any AI system will crawl, quote or cite the site.';
 
 const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
 
@@ -119,6 +129,10 @@ const VERIFY: Record<string, string> = {
   ai_catalog_missing: 'Run `curl -sI {origin}/.well-known/ai-catalog.json`: status 200 and `application/json`. Lighthouse → Agentic Browsing → "ard-schema" passes.',
   heading_order: 'Run `curl -s {url}` and list the `<h1>`–`<h6>` tags in order: no level is skipped going down. Lighthouse → Accessibility → "Heading elements appear in a sequentially-descending order" passes.',
   control_names: 'Run Lighthouse on {url}: Accessibility → "Buttons have an accessible name" and "Links have a discernible name" pass, and Agentic Browsing no longer reports an ill-formed accessibility tree.',
+  section_thin: 'Run `curl -s` on the listed pages: the text that answers the page\'s question is in the HTML response. Re-run the CortIQ AI Visibility audit: the section\'s thin count drops.',
+  section_template_text: 'Compare two of the listed pages side by side: each has text that is only about that page. Re-run the CortIQ AI Visibility audit: the section is no longer flagged.',
+  section_stub_pages: 'Open the listed pages: each has body text under the heading, or is left out of the sitemap if it should not be indexed.',
+  redirect_drops_path: 'Run `curl -sI` on the old host with a path (for example `/llms.txt`): the `Location` header ends with the same path on the canonical host, then 200.',
   ai_catalog_invalid: 'Run `curl -s {origin}/.well-known/ai-catalog.json | python -m json.tool`: no error.',
 };
 
@@ -187,6 +201,10 @@ function draftFor(key: string, audit: FixBriefAudit, origin: string): string | n
       return `Draft JSON-LD for the page \`<head>\`. Replace every \`TODO: verify\` value or remove the property; never publish a placeholder:\n\n\`\`\`html\n${jsonLdDraft(audit, origin)}\n\`\`\``;
     case 'meta_description':
       return '```html\n<meta name="description" content="TODO: verify — 120–160 characters saying what the page offers and for whom">\n```';
+    case 'redirect_drops_path': {
+      const canonical = str(audit.findings?.canonicalOrigin) || origin;
+      return `\`.htaccess\` rule for the site root (Apache):\n\n\`\`\`apache\n${htaccessRedirectRule(canonical)}\n\`\`\`\n\n${REDIRECT_HOSTING_NOTE}`;
+    }
     case 'html_lang_mismatch':
     case 'html_lang_missing':
       return lang && lang !== 'other' ? `\`\`\`html\n<html lang="${lang}">\n\`\`\`` : null;
@@ -245,13 +263,14 @@ export function buildFixBrief(audit: FixBriefAudit): string {
     .sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 3) - (PRIORITY_ORDER[b.priority] ?? 3));
   const cit = audit.citability_details;
   const citUnscored = cit?.reliable === false;
+  const scope = isSiteScope(audit.findings?.scope) ? audit.findings.scope : null;
 
   const out: string[] = [
     `# AI visibility fix brief: ${audit.url}`,
     '',
     `From the CortIQ AI Visibility audit of ${audit.url} on ${date} (score model v${audit.score_version ?? 1}). GEO score ${audit.overall_score}/100.`,
     '',
-    `**${auditScopeLine(audit.url)}**`,
+    `**${scope ? siteScopeLine(scope) : auditScopeLine(audit.url)}**`,
     '',
     'Hand this file to the developers of the site or to their coding assistant. Each task lists what the audit found, what to change and how to check the change.',
     '',
@@ -278,6 +297,13 @@ export function buildFixBrief(audit: FixBriefAudit): string {
     out.push('> This audit uses an older score model: citability was scored with English patterns only. Re-run the audit for a language-aware score.', '');
   }
 
+  if (scope) {
+    out.push('## Pages audited', '', 'Site score = home page score. Page checks ran on these sampled pages:', '');
+    for (const u of scope.audited) out.push(`- ${u}`);
+    for (const n of scope.notAudited) out.push(`- ${n.url} — ${NOT_AUDITED_LABEL[n.reason] ?? 'not audited'}`);
+    out.push('');
+  }
+
   out.push('## Tasks', '');
   if (!recs.length) out.push('The audit found nothing to fix on this page.', '');
   recs.forEach((rec, i) => {
@@ -293,6 +319,9 @@ export function buildFixBrief(audit: FixBriefAudit): string {
       `- **Check:** ${verify}`,
       '',
     );
+    if (rec.urls?.length) {
+      out.push(rec.section ? `Sampled pages in ${rec.section}:` : 'URLs:', '', ...rec.urls.map((u) => `- ${u}`), '');
+    }
     const draft = draftFor(key, audit, origin);
     if (draft) out.push(draft, '');
   });
@@ -306,7 +335,7 @@ export function buildFixBrief(audit: FixBriefAudit): string {
     '',
     '---',
     '',
-    `_${FIX_BRIEF_DISCLAIMER}_`,
+    `_${scope ? FIX_BRIEF_SITE_DISCLAIMER : FIX_BRIEF_DISCLAIMER}_`,
     '',
   );
   return out.join('\n');
