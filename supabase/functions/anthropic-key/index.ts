@@ -1,7 +1,8 @@
 // Anthropic BYOK key management (write-only from the browser's perspective).
 // The key lives sealed in company_secrets (service-role-only, _shared/anthropic-key-store.ts)
 // and is NEVER returned to the client. The browser can only: check whether a key exists (status), set one,
-// or remove it. Ownership is enforced via the caller's JWT against sites.user_id.
+// or remove it. Status: anyone who can see one of the company's sites (owner or org member, via RLS).
+// Save and remove: the account owner only (companyId = the caller's user id).
 
 import { createClient } from '../_shared/supabase.ts';
 import { loadAnthropicKey, removeAnthropicKey, storeAnthropicKey } from '../_shared/anthropic-key-store.ts';
@@ -48,6 +49,11 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
     if (!ownedSite) return json({ error: 'Company not found or access denied' }, 403);
+    // Org members can see the owner's sites, so the check above is not enough for writes: the key is
+    // billed to the owner, and only the owner may set or remove it.
+    if (action !== 'status' && companyId !== user.id) {
+      return json({ error: 'Only the account owner can change the API key' }, 403);
+    }
 
     const serviceClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',

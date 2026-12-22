@@ -217,6 +217,7 @@ export default function Pricing() {
                     <Label htmlFor="name">Name *</Label>
                     <Input
                       id="name"
+                    maxLength={200}
                       value={contactForm.name}
                       onChange={(e) => setContactForm(prev => ({ ...prev, name: e.target.value }))}
                       required
@@ -226,6 +227,7 @@ export default function Pricing() {
                     <Label htmlFor="email">Email *</Label>
                     <Input
                       id="email"
+                    maxLength={320}
                       type="email"
                       value={contactForm.email}
                       onChange={(e) => setContactForm(prev => ({ ...prev, email: e.target.value }))}
@@ -238,6 +240,7 @@ export default function Pricing() {
                     <Label htmlFor="company">Company</Label>
                     <Input
                       id="company"
+                    maxLength={200}
                       value={contactForm.company}
                       onChange={(e) => setContactForm(prev => ({ ...prev, company: e.target.value }))}
                     />
@@ -246,6 +249,7 @@ export default function Pricing() {
                     <Label htmlFor="phone">Phone</Label>
                     <Input
                       id="phone"
+                    maxLength={50}
                       value={contactForm.phone}
                       onChange={(e) => setContactForm(prev => ({ ...prev, phone: e.target.value }))}
                     />
@@ -255,6 +259,7 @@ export default function Pricing() {
                   <Label htmlFor="message">Tell us about your needs *</Label>
                   <Textarea
                     id="message"
+                    maxLength={5000}
                     rows={4}
                     placeholder="Describe your requirements, number of page views, special features you need..."
                     value={contactForm.message}
