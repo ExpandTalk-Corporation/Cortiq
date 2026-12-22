@@ -4,6 +4,10 @@ import { isOnSite, siteHomeUrl } from '@/lib/siteUrl';
 import { GSCAIPerformanceSection } from '@/components/dashboard/GSCAIPerformanceSection';
 import { buildFixBrief } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
 import { auditScopeLine } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
+// site-report.ts has no imports; site-sample.ts would pull the fetch code into the bundle.
+import {
+  isSiteScope, NOT_AUDITED_LABEL, SOURCE_LABEL, siteScopeLine, type AuditScope,
+} from '../../../../supabase/functions/_shared/geo/site-report.ts';
 import { ROBOTS_TXT_ONLY_TOKENS } from '@/lib/aiBotRegistry';
 import { KEY_CRAWLERS } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
 import type { UaProbe, ProbeReason } from '../../../../supabase/functions/_shared/geo/ua-probe.ts';
@@ -39,7 +43,9 @@ interface GeoAudit {
   freshness_score: number;
   page_last_modified: string | null;
   findings: Record<string, unknown>;
-  recommendations: Array<{ key?: string; priority: string; category: string; issue: string; fix: string }>;
+  recommendations: Array<{
+    key?: string; priority: string; category: string; issue: string; fix: string; section?: string; urls?: string[];
+  }>;
   schema_types: string[];
   crawler_access: Record<string, string>;
   has_llms_txt: boolean;
@@ -54,6 +60,22 @@ interface GeoAudit {
   score_version: number;
   audit_duration_ms: number;
   created_at: string;
+}
+
+// Site-mode fields of geo_audits.findings (2026-12); absent on single-URL audits.
+interface SiteSection {
+  section: string; urlCount: number; sampled: string[]; audited: number; thin: number; stubs: number;
+  template: boolean; templateSimilarity: number | null; estimatedThin: number | null;
+}
+interface SiteRedirect {
+  requested: string; finalUrl: string | null; status: number | null; dropsPath: boolean;
+  hops: Array<{ url: string; status: number }>;
+}
+interface SiteFindings {
+  scope?: { mode?: string };
+  sections?: SiteSection[];
+  redirects?: SiteRedirect[];
+  siteSummary?: string[];
 }
 
 interface PageSummary {
@@ -148,6 +170,95 @@ const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
 function briefFileName(url: string): string {
   const slug = url.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60);
   return `ai-visibility-fix-brief-${slug || 'page'}.md`;
+}
+
+/** Site audit: sampled sections, the audited URL list and redirect checks. Site score = home page score. */
+function SiteAuditCard({ scope, findings }: { scope: AuditScope; findings: SiteFindings }) {
+  const sections = findings.sections ?? [];
+  const redirects = findings.redirects ?? [];
+  const summary = findings.siteSummary ?? [];
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Globe className="h-4 w-4" /> Site audit
+        </CardTitle>
+        <CardDescription>
+          {scope.audited.length} pages sampled from: {SOURCE_LABEL[scope.source]}. The scores above are the home page's;
+          section figures cover the sampled pages, and counts for the rest of a section are an estimate.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {summary.length > 0 && (
+          <ul className="text-sm space-y-1 list-disc pl-5">
+            {summary.map(s => <li key={s}>{s}</li>)}
+          </ul>
+        )}
+
+        {sections.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted-foreground border-b">
+                  <th className="py-2 pr-3 font-medium">Section</th>
+                  <th className="py-2 pr-3 font-medium text-right">URLs found</th>
+                  <th className="py-2 pr-3 font-medium text-right">Audited</th>
+                  <th className="py-2 pr-3 font-medium text-right">Thin</th>
+                  <th className="py-2 pr-3 font-medium text-right">Thin in section (estimate)</th>
+                  <th className="py-2 pr-3 font-medium">Template text</th>
+                  <th className="py-2 font-medium text-right">Stubs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sections.map(s => (
+                  <tr key={s.section} className="border-b last:border-0">
+                    <td className="py-2 pr-3 font-mono text-xs">{s.section}</td>
+                    <td className="py-2 pr-3 text-right">{s.urlCount}</td>
+                    <td className="py-2 pr-3 text-right">{s.audited}</td>
+                    <td className="py-2 pr-3 text-right">{s.thin}</td>
+                    <td className="py-2 pr-3 text-right">{s.estimatedThin != null ? `~${s.estimatedThin}` : '—'}</td>
+                    <td className="py-2 pr-3">
+                      {s.template
+                        ? <Badge variant="outline" className="text-xs">Similar ({Math.round((s.templateSimilarity ?? 0) * 100)} %)</Badge>
+                        : <span className="text-muted-foreground">—</span>}
+                    </td>
+                    <td className="py-2 text-right">{s.stubs}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {redirects.some(r => r.dropsPath) && (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Redirects that drop the path</p>
+            <ul className="space-y-0.5">
+              {redirects.filter(r => r.dropsPath).map(r => (
+                <li key={r.requested} className="font-mono text-xs break-all">
+                  {r.requested} → {r.finalUrl ?? 'no answer'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">
+            Audited URLs ({scope.audited.length}){scope.notAudited.length > 0 && `, ${scope.notAudited.length} not audited`}
+          </summary>
+          <ul className="mt-2 space-y-0.5">
+            {scope.audited.map(u => <li key={u} className="font-mono text-xs break-all">{u}</li>)}
+            {scope.notAudited.map(n => (
+              <li key={n.url} className="font-mono text-xs break-all text-muted-foreground">
+                {n.url} <span className="font-sans">— {NOT_AUDITED_LABEL[n.reason]}{n.status ? ` ${n.status}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }: AIVisibilityTabProps) {
@@ -262,6 +373,9 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
     URL.revokeObjectURL(href);
   }
 
+  const findings = (audit?.findings ?? {}) as SiteFindings;
+  const siteScope = isSiteScope(findings.scope) ? findings.scope : null;
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-muted-foreground">
@@ -298,6 +412,9 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
           </Button>
         </div>
       </div>
+      <p className="text-xs text-muted-foreground -mt-4">
+        A home page URL audits the site: up to 15 pages sampled by section from the sitemap. Any other URL audits that page only.
+      </p>
 
       {!audit ? (
         <Card className="border-dashed">
@@ -317,7 +434,9 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                   Results for <span className="font-mono break-all">{audit.url}</span>
                   {!isOnSite(audit.url, siteDomain) && <span className="text-muted-foreground"> (not this site: run an audit to see your own page)</span>}
                 </p>
-                <p className="text-xs text-muted-foreground">{auditScopeLine(audit.url)}</p>
+                <p className="text-xs text-muted-foreground">
+                  {findings?.scope?.mode === 'site' && siteScope ? siteScopeLine(siteScope) : auditScopeLine(audit.url)}
+                </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="text-xs">{pageLanguageLabel(audit.citability_details, audit.score_version)}</Badge>
                   {audit.score_version < 3 && (
@@ -339,6 +458,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
               </div>
             </CardContent>
           </Card>
+          {siteScope && <SiteAuditCard scope={siteScope} findings={findings} />}
           {/* Score cards */}
           <div className="grid grid-cols-2 lg:grid-cols-7 gap-4">
             <Card className="col-span-2 lg:col-span-1 bg-card border-border">
@@ -597,6 +717,16 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                         <div className="px-4 py-3 text-sm text-muted-foreground bg-muted/20">
                           <span className="font-medium text-foreground">Fix: </span>
                           {rec.fix}
+                          {rec.urls && rec.urls.length > 0 && (
+                            <div className="mt-2">
+                              <span className="font-medium text-foreground">
+                                {rec.section ? `Sampled pages in ${rec.section}:` : 'URLs:'}
+                              </span>
+                              <ul className="mt-1 space-y-0.5">
+                                {rec.urls.map(u => <li key={u} className="font-mono text-xs break-all">{u}</li>)}
+                              </ul>
+                            </div>
+                          )}
                         </div>
                       </>
                     )}

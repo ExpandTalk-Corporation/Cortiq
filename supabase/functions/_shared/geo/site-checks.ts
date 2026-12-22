@@ -132,10 +132,10 @@ export interface RawWordCount {
   noscriptWords: number;  // the part of `words` inside <noscript>
 }
 
-const countWords = (text: string): number =>
+export const countWords = (text: string): number =>
   text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
-const htmlToText = (html: string): string =>
+export const htmlToText = (html: string): string =>
   html.replace(/<[^>]+>/g, ' ').replace(/&(?:#\d+|#x[0-9a-f]+|[a-z]+);/gi, ' ');
 
 export function countRawWords(html: string): RawWordCount {

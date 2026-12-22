@@ -11,6 +11,7 @@ import {
   countRawWords, rawWordsPhrase, schemaRecommendation, auditScopeLine } from '../_shared/geo/site-checks.ts';
 import { runUaProbe, type UaProbe } from '../_shared/geo/ua-probe.ts';
 import { extractSchemaTypes, jsonLdNodes, nodeTypes } from '../_shared/geo/json-ld.ts';
+import { auditSite, sameSite, siteScopeLine, type SiteAudit } from '../_shared/geo/site-sample.ts';
 
 // Score model version stored with each audit. v2 (2026-10) adds deterministic passage
 // citability, 14 AI crawlers with proper robots.txt groups, llms.txt validation,
@@ -21,7 +22,12 @@ import { extractSchemaTypes, jsonLdNodes, nodeTypes } from '../_shared/geo/json-
 // the registry's citation and agentic bots of the main answer vendors, never training crawlers.
 // v5 (2026-12) counts page words once (countRawWords: noscript fallback included, head excluded) for the
 // content score and the rendering check, and accepts WebSite/Organization as the home page's schema type.
+// Site mode (2026-12) adds page checks on a sample of pages and does not change the model: the stored scores are
+// still computed from the home page and the site files, so site score = home page score.
 const SCORE_VERSION = 5;
+const GEO_UA = 'CortIQ-GEO-Audit/2.0';
+/** Site mode stops starting page fetches after this; pages left are stored as "not audited (time budget)". */
+const SITE_BUDGET_MS = 75_000;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -447,7 +453,7 @@ serve(async (req) => {
   const startMs = Date.now();
 
   try {
-    const { siteId, url: rawUrl } = await req.json();
+    const { siteId, url: rawUrl, mode } = await req.json();
     if (!siteId) throw new Error('siteId is required');
 
     // SECURITY: verify the caller owns this site — this function runs with the
@@ -482,15 +488,20 @@ serve(async (req) => {
     // SSRF: block private/loopback/metadata targets before any server-side fetch.
     targetUrl = await assertSafeUrl(targetUrl);
 
-    // Resolve origin for robots.txt and llms.txt lookups
-    const origin = new URL(targetUrl).origin;
+    // Site mode: the home page (or an explicit mode: 'site') samples pages by section; any other URL, or
+    // mode: 'page', audits that one URL as before. Site files, the UA probe and the AI note run once either way.
+    const siteMode = mode === 'site' || (mode !== 'page' && new URL(targetUrl).pathname === '/');
+    const enteredOrigin = new URL(targetUrl).origin;
 
-    // Fetch page, robots.txt and llms.txt concurrently. safeFetch re-validates SSRF safety on every
-    // redirect hop (a plain fetch follows redirects unchecked after the one assertSafeUrl call above)
-    // and caps how much of the response is read into memory.
-    const pageFetch = safeFetch(targetUrl, { maxBytes: 2_000_000, timeoutMs: 10000, headers: () => ({ 'User-Agent': 'CortIQ-GEO-Audit/2.0' }) });
+    // safeFetch re-validates SSRF safety on every redirect hop (a plain fetch follows redirects unchecked after
+    // the one assertSafeUrl call above) and caps how much of the response is read into memory.
+    const pageFetch = safeFetch(targetUrl, { maxBytes: 2_000_000, timeoutMs: 10000, headers: () => ({ 'User-Agent': GEO_UA }) });
     // The UA probe runs alongside; its verdicts wait for the page fetch, which is the baseline.
     const probePromise = runUaProbe(targetUrl, pageFetch.then((r) => r.status, () => null), safeFetch);
+    // robots.txt, llms.txt and ai-catalog.json are read on the host the page ends on when that is the same site
+    // (www and the bare domain), so a host redirect that drops the path does not hide them.
+    const pageFinal = await pageFetch.then((r) => r.finalUrl, () => undefined);
+    const origin = pageFinal && sameSite(pageFinal, enteredOrigin) ? new URL(pageFinal).origin : enteredOrigin;
     const [pageRes, robotsRes, llmsRes, llmsFullRes, aiCatalogRes] = await Promise.allSettled([
       pageFetch,
       safeFetch(`${origin}/robots.txt`, { maxBytes: 500_000, timeoutMs: 5000 }),
@@ -530,6 +541,19 @@ serve(async (req) => {
     const controlNames = checkControlNames(html);
     const uaProbe = await probePromise;
 
+    let site: SiteAudit | null = null;
+    if (siteMode) {
+      site = await auditSite({
+        homeUrl: pageFinal && sameSite(pageFinal, enteredOrigin) ? pageFinal : targetUrl,
+        homeHtml: html,
+        homeStatus: pageRes.value.status,
+        enteredOrigin,
+        robotsTxt,
+        get: (url, o) => safeFetch(url, { ...o, headers: () => ({ 'User-Agent': GEO_UA }) }),
+        deadline: startMs + SITE_BUDGET_MS,
+      });
+    }
+
     // Parse HTML
     const title = extractTitle(html);
     const h1s = extractH1s(html);
@@ -558,7 +582,7 @@ serve(async (req) => {
       isHttps: targetUrl.startsWith('https'),
       wordCount,
       noscriptWords,
-      auditScope: auditScopeLine(targetUrl),
+      auditScope: site ? siteScopeLine(site.scope) : auditScopeLine(targetUrl),
       hasAuthorSignal: /author|byline|written by/i.test(html),
       pagePublished,
       pageModified,
@@ -582,7 +606,15 @@ serve(async (req) => {
     const freshnessScore = scoreFreshness(pageModified, pagePublished);
     const overall        = overallScore(citability.reliable ? citability.score : null, contentScore, technicalScore, schemaScore, crawlerScore, freshnessScore);
 
-    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames, uaProbe, targetUrl);
+    const recommendations = [
+      ...buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames, uaProbe, targetUrl),
+      ...(site?.recommendations ?? []),
+    ];
+    // Site mode: the scores above are the home page's and the site files' (site score = home page score); the
+    // sampled pages add findings and recommendations, never a score.
+    const siteFindings = site
+      ? { scope: site.scope, pages: site.pages, sections: site.sections, redirects: site.redirects, siteSummary: site.summary, canonicalOrigin: site.canonicalOrigin }
+      : {};
 
     // AI citability is BYOK-only — no platform ANTHROPIC_API_KEY fallback (consistent
     // with ai-assistant). A site without a company key still gets the full non-AI audit;
@@ -644,7 +676,7 @@ serve(async (req) => {
         crawler_score: crawlerScore,
         freshness_score: freshnessScore,
         page_last_modified: pageModified ?? null,
-        findings: { ...findings, rendering, security, llms, aiCatalog, uaProbe },
+        findings: { ...findings, rendering, security, llms, aiCatalog, uaProbe, ...siteFindings },
         recommendations,
         citability_score: citability.score,
         citability_details: citability,
