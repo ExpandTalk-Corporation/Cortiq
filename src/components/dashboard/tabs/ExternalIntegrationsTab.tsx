@@ -16,6 +16,7 @@ import { BingWebmasterSetup } from '@/components/dashboard/BingWebmasterSetup';
 import { TikTokIntegration } from '@/components/dashboard/integrations/TikTokIntegration';
 import { HubSpotIntegrationWizard } from '@/components/dashboard/HubSpotIntegrationWizard';
 import { ReportedChannelSettings } from '@/components/dashboard/ReportedChannelSettings';
+import { AnthropicKeySettings } from '@/components/dashboard/AnthropicKeySettings';
 import { DetectedTools } from '@/components/dashboard/integrations/DetectedTools';
 import { useIntegrations, useUpdateIntegrations, type IntegrationItem } from '@/hooks/useIntegrations';
 import { toast } from 'sonner';
@@ -276,6 +277,8 @@ export function ExternalIntegrationsTab({ selectedSite }: ExternalIntegrationsTa
         <BrandKeywordsSettings selectedSite={selectedSite} />
         <GoogleAdsConnectCard siteId={selectedSite.id} />
         <ReportedChannelSettings selectedSite={selectedSite} />
+        {/* The AI assistant points here when no key is set (ai-assistant 422). */}
+        <AnthropicKeySettings selectedSite={selectedSite} />
       </div>
 
       {/* Important Notice */}
