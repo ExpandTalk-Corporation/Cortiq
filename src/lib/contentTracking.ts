@@ -344,7 +344,7 @@ export function autoTrackCTAs(tracker: ContentTracker): void {
     tracker.registerElement({
       element_id: elementId,
       element_type: btn.tagName === 'BUTTON' ? 'button' : 'link',
-      element_selector: `#${btn.id}` || `.cta:nth-of-type(${index + 1})`,
+      element_selector: btn.id ? `#${btn.id}` : `.cta:nth-of-type(${index + 1})`,
       element_text: btn.textContent || undefined,
       page_url: window.location.href,
       page_title: document.title,
@@ -362,7 +362,7 @@ export function autoTrackForms(tracker: ContentTracker): void {
     tracker.registerElement({
       element_id: formId,
       element_type: 'form',
-      element_selector: `#${form.id}` || `form:nth-of-type(${index + 1})`,
+      element_selector: form.id ? `#${form.id}` : `form:nth-of-type(${index + 1})`,
       page_url: window.location.href,
       page_title: document.title,
     } as ContentElement);

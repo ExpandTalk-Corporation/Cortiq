@@ -337,7 +337,7 @@ async function executeTool(
         if (!firstPage.has(String(pv.session_id))) firstPage.set(String(pv.session_id), String(pv.url));
       }
       const sessionPV = new Map<string, number>();
-      for (const s of data ?? []) sessionPV.set(String(s.session_id), Number(s.page_views) ?? 1);
+      for (const s of data ?? []) sessionPV.set(String(s.session_id), Number(s.page_views ?? 1));
       const entryMap = new Map<string, { sessions: number; bounces: number }>();
       for (const [sid, url] of firstPage) {
         const e = entryMap.get(url) ?? { sessions: 0, bounces: 0 };
