@@ -1,326 +1,224 @@
+// Outgoing webhooks for the site. Everything goes through the `webhooks` Edge Function (site owner only):
+// the browser never signs or sends a delivery and never sees a stored secret. The secret is shown once,
+// on create and rotate.
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Trash2, Send, Plus, Webhook, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { Trash2, Send, Plus, Webhook, CheckCircle2, XCircle, RefreshCw, Copy } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Site } from '@/types/dashboard';
 
-interface WebhookChannel {
+interface Endpoint {
   id: string;
   label: string | null;
-  config: { url: string; secret?: string };
+  url: string;
   is_active: boolean;
   created_at: string;
+  has_secret: boolean;
 }
 
 interface Delivery {
   id: string;
+  channel_id: string;
   event_type: string;
   status: 'pending' | 'success' | 'failed';
   http_status: number | null;
+  error: string | null;
   delivered_at: string;
 }
 
-interface Props {
-  selectedSite: Site;
+interface ListResponse {
+  endpoints: Endpoint[];
+  deliveries: Delivery[];
+  events: Record<string, string>;
 }
 
-const EVENT_EXAMPLES = [
-  { type: 'traffic_spike',     label: 'Traffic Spike' },
-  { type: 'ai_agent_detected', label: 'AI Agent Detected' },
-  { type: 'honeypot_triggered', label: 'Honeypot Triggered' },
-  { type: 'conversion',        label: 'Conversion' },
-];
+const ERROR_TEXT: Record<string, string> = {
+  invalid_url: 'Invalid URL',
+  no_secret: 'No signing secret — rotate it',
+  blocked_host: 'Host not allowed',
+  https_only: 'https only',
+  redirect_not_followed: 'Redirect (not followed)',
+  timeout: 'Timed out after 5 s',
+  network_error: 'Could not connect',
+  http_error: 'Error status',
+};
 
-function statusIcon(status: Delivery['status']) {
-  if (status === 'success') return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-  if (status === 'failed')  return <XCircle      className="h-4 w-4 text-red-500" />;
-  return <Clock className="h-4 w-4 text-yellow-500" />;
+async function call<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('webhooks', { body });
+  if (error) {
+    // supabase-js puts the function's JSON error in error.context
+    const detail = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    throw new Error(detail?.error ?? error.message);
+  }
+  return data as T;
 }
 
-export function WebhookManager({ selectedSite }: Props) {
+export function WebhookManager({ selectedSite }: { selectedSite: Site }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [form, setForm] = useState({ label: '', url: '', secret: '' });
-  const [testingId, setTestingId] = useState<string | null>(null);
+  const [form, setForm] = useState({ label: '', url: '' });
+  const [revealed, setRevealed] = useState<{ id: string; secret: string } | null>(null);
+  const key = ['webhooks', selectedSite.id];
 
-  // ── Queries ──────────────────────────────────────────────────────────────
+  const { data, isLoading, error } = useQuery({
+    queryKey: key,
+    queryFn: () => call<ListResponse>({ action: 'list', siteId: selectedSite.id }),
+    retry: false,
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const fail = (err: Error) => toast({ title: 'Webhook error', description: err.message, variant: 'destructive' });
 
-  const { data: webhooks = [], isLoading } = useQuery({
-    queryKey: ['webhook-channels', selectedSite.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('notification_channels')
-        .select('id, label, config, is_active, created_at')
-        .eq('site_id', selectedSite.id)
-        .eq('channel', 'webhook')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data as WebhookChannel[];
+  const create = useMutation({
+    mutationFn: () => call<{ id: string; secret: string }>({ action: 'create', siteId: selectedSite.id, url: form.url, label: form.label }),
+    onSuccess: (r) => { setRevealed(r); setForm({ label: '', url: '' }); refresh(); },
+    onError: fail,
+  });
+  const rotate = useMutation({
+    mutationFn: (id: string) => call<{ id: string; secret: string }>({ action: 'rotate', siteId: selectedSite.id, id }),
+    onSuccess: (r) => { setRevealed(r); refresh(); },
+    onError: fail,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => call({ action: 'delete', siteId: selectedSite.id, id }),
+    onSuccess: () => { toast({ title: 'Webhook removed' }); refresh(); },
+    onError: fail,
+  });
+  const setActive = useMutation({
+    mutationFn: (v: { id: string; active: boolean }) => call({ action: 'set_active', siteId: selectedSite.id, ...v }),
+    onSuccess: refresh,
+    onError: fail,
+  });
+  const test = useMutation({
+    mutationFn: (id: string) => call<{ status: string; httpStatus: number | null; error: string | null }>({ action: 'test', siteId: selectedSite.id, id }),
+    onSuccess: (r) => {
+      toast(r.status === 'success'
+        ? { title: 'Test delivered', description: `HTTP ${r.httpStatus}` }
+        : { title: 'Test failed', description: [r.httpStatus && `HTTP ${r.httpStatus}`, r.error && ERROR_TEXT[r.error]].filter(Boolean).join(' · '), variant: 'destructive' });
+      refresh();
     },
+    onError: fail,
   });
 
-  const { data: deliveries = [] } = useQuery({
-    queryKey: ['webhook-deliveries', selectedSite.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('webhook_deliveries')
-        .select('id, event_type, status, http_status, delivered_at')
-        .eq('site_id', selectedSite.id)
-        .order('delivered_at', { ascending: false })
-        .limit(20);
-      if (error) throw error;
-      return data as Delivery[];
-    },
-  });
-
-  // ── Mutations ─────────────────────────────────────────────────────────────
-
-  const createMutation = useMutation({
-    mutationFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not authenticated');
-
-      const { error } = await supabase.from('notification_channels').insert({
-        site_id: selectedSite.id,
-        channel: 'webhook',
-        label: form.label || null,
-        config: { url: form.url, secret: form.secret || undefined },
-        is_active: true,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['webhook-channels', selectedSite.id] });
-      setForm({ label: '', url: '', secret: '' });
-      toast({ title: 'Webhook added' });
-    },
-    onError: (err: Error) => {
-      toast({ title: 'Error', description: err.message, variant: 'destructive' });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('notification_channels')
-        .delete()
-        .eq('id', id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['webhook-channels', selectedSite.id] });
-      toast({ title: 'Webhook removed' });
-    },
-  });
-
-  // ── Test dispatch ─────────────────────────────────────────────────────────
-
-  async function sendTest(webhook: WebhookChannel) {
-    setTestingId(webhook.id);
-    try {
-      const payload = {
-        event: 'test',
-        severity: 'low',
-        site_id: selectedSite.id,
-        timestamp: new Date().toISOString(),
-        details: { message: 'Test delivery from CortIQ' },
-      };
-
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      const body = JSON.stringify(payload);
-
-      if (webhook.config.secret) {
-        const enc = new TextEncoder();
-        const key = await crypto.subtle.importKey(
-          'raw', enc.encode(webhook.config.secret),
-          { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
-        );
-        const sig = await crypto.subtle.sign('HMAC', key, enc.encode(body));
-        headers['X-CortIQ-Signature'] = 'sha256=' + Array.from(new Uint8Array(sig))
-          .map(b => b.toString(16).padStart(2, '0')).join('');
-      }
-
-      const res = await fetch(webhook.config.url, { method: 'POST', headers, body });
-
-      await supabase.from('webhook_deliveries').insert({
-        channel_id: webhook.id,
-        site_id: selectedSite.id,
-        event_type: 'test',
-        payload,
-        status: res.ok ? 'success' : 'failed',
-        http_status: res.status,
-        response_body: null,
-      });
-
-      qc.invalidateQueries({ queryKey: ['webhook-deliveries', selectedSite.id] });
-      toast({
-        title: res.ok ? `Test sent — HTTP ${res.status}` : `Test failed — HTTP ${res.status}`,
-        variant: res.ok ? 'default' : 'destructive',
-      });
-    } catch (err: any) {
-      toast({ title: 'Test failed', description: err.message, variant: 'destructive' });
-    } finally {
-      setTestingId(null);
-    }
-  }
-
-  // ── Render ────────────────────────────────────────────────────────────────
+  const endpoints = data?.endpoints ?? [];
+  const deliveries = data?.deliveries ?? [];
+  const labelOf = (id: string) => endpoints.find(e => e.id === id)?.label || endpoints.find(e => e.id === id)?.url || 'Removed';
 
   return (
-    <div className="space-y-6">
-      {/* Add webhook */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Webhook className="h-5 w-5" />
-            Add Webhook Endpoint
-          </CardTitle>
-          <CardDescription>
-            CortIQ will POST a signed JSON payload to your URL when an alert fires.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <Label>Label (optional)</Label>
-              <Input
-                placeholder="My Slack relay"
-                value={form.label}
-                onChange={e => setForm(f => ({ ...f, label: e.target.value }))}
-              />
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><Webhook className="h-5 w-5" /> Webhooks</CardTitle>
+        <CardDescription>
+          CortIQ POSTs a signed JSON event to your URL. Payloads hold no visitor data (no IP, user agent or referrer).
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {error && <p className="text-sm text-muted-foreground">{(error as Error).message}</p>}
+
+        {revealed && (
+          <div className="rounded-md border border-primary/40 bg-primary/5 p-4 space-y-2" role="status">
+            <p className="text-sm font-medium">Signing secret — shown once. Store it in your receiver now.</p>
+            <div className="flex gap-2">
+              <Input readOnly value={revealed.secret} className="font-mono text-xs" aria-label="Signing secret" />
+              <Button size="sm" variant="outline" aria-label="Copy secret"
+                onClick={() => navigator.clipboard?.writeText(revealed.secret).then(() => toast({ title: 'Copied' }))}>
+                <Copy className="h-4 w-4" />
+              </Button>
             </div>
-            <div className="space-y-1">
-              <Label>Endpoint URL *</Label>
-              <Input
-                placeholder="https://example.com/hooks/cortiq"
-                value={form.url}
-                onChange={e => setForm(f => ({ ...f, url: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-1 md:col-span-2">
-              <Label>Secret (optional — used for HMAC-SHA256 signature)</Label>
-              <Input
-                type="password"
-                placeholder="Shared secret for X-CortIQ-Signature header"
-                value={form.secret}
-                onChange={e => setForm(f => ({ ...f, secret: e.target.value }))}
-              />
-            </div>
+            <Button size="sm" variant="ghost" onClick={() => setRevealed(null)}>I have stored it</Button>
           </div>
-          <Button
-            onClick={() => createMutation.mutate()}
-            disabled={!form.url || createMutation.isPending}
-            className="gap-2"
-          >
-            <Plus className="h-4 w-4" />
-            Add webhook
+        )}
+
+        <form className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] items-end"
+          onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+          <div className="space-y-1">
+            <Label htmlFor="wh-label">Label (optional)</Label>
+            <Input id="wh-label" value={form.label} maxLength={100} placeholder="Ops channel"
+              onChange={e => setForm(f => ({ ...f, label: e.target.value }))} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="wh-url">Endpoint URL</Label>
+            <Input id="wh-url" type="url" required value={form.url} maxLength={2048} placeholder="https://example.com/hooks/cortiq"
+              onChange={e => setForm(f => ({ ...f, url: e.target.value }))} />
+          </div>
+          <Button type="submit" disabled={create.isPending || !form.url.startsWith('https://')}>
+            <Plus className="h-4 w-4 mr-1" /> Add
           </Button>
-        </CardContent>
-      </Card>
+        </form>
 
-      {/* Payload reference */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">Payload format</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <pre className="bg-muted rounded p-3 text-xs overflow-x-auto">{JSON.stringify({
-            event: 'traffic_spike',
-            severity: 'high',
-            site_id: '<uuid>',
-            timestamp: '2026-05-28T10:00:00.000Z',
-            details: { threshold: 500, current_value: 823 },
-          }, null, 2)}</pre>
-          <p className="text-xs text-muted-foreground mt-2">
-            When a secret is set, verify the <code>X-CortIQ-Signature</code> header
-            (<code>sha256=&lt;hmac&gt;</code>) against the raw request body.
-          </p>
-          <div className="flex flex-wrap gap-2 mt-3">
-            {EVENT_EXAMPLES.map(e => (
-              <Badge key={e.type} variant="secondary" className="text-xs font-mono">{e.type}</Badge>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Existing webhooks */}
-      {!isLoading && webhooks.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Active endpoints</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {webhooks.map(wh => (
-              <div key={wh.id} className="flex items-center justify-between p-3 border rounded-lg gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{wh.label ?? wh.config.url}</p>
-                  {wh.label && (
-                    <p className="text-xs text-muted-foreground truncate">{wh.config.url}</p>
-                  )}
-                  <div className="flex gap-2 mt-1">
-                    <Badge variant={wh.is_active ? 'default' : 'outline'} className="text-xs">
-                      {wh.is_active ? 'Active' : 'Paused'}
-                    </Badge>
-                    {wh.config.secret && (
-                      <Badge variant="secondary" className="text-xs">Signed</Badge>
-                    )}
-                  </div>
+        {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : endpoints.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No webhooks yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {endpoints.map(ep => (
+              <li key={ep.id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-sm">{ep.label || 'Webhook'}</div>
+                  <div className="text-xs text-muted-foreground font-mono break-all">{ep.url}</div>
+                  {!ep.has_secret && <Badge variant="destructive" className="mt-1 text-[10px]">No secret — rotate to send</Badge>}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={testingId === wh.id}
-                    onClick={() => sendTest(wh)}
-                    className="gap-1"
-                  >
-                    <Send className="h-3 w-3" />
-                    Test
+                <div className="flex items-center gap-2">
+                  <Switch checked={ep.is_active} aria-label="Active"
+                    onCheckedChange={(v) => setActive.mutate({ id: ep.id, active: v })} />
+                  <Button size="sm" variant="outline" onClick={() => test.mutate(ep.id)} disabled={test.isPending || !ep.has_secret}>
+                    <Send className="h-4 w-4 mr-1" /> Test
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => deleteMutation.mutate(wh.id)}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
+                  <Button size="sm" variant="outline" onClick={() => rotate.mutate(ep.id)} disabled={rotate.isPending}
+                    aria-label="Rotate secret" title="Rotate secret">
+                    <RefreshCw className="h-4 w-4" />
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => remove.mutate(ep.id)} disabled={remove.isPending}
+                    aria-label="Remove webhook">
+                    <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
-              </div>
+              </li>
             ))}
-          </CardContent>
-        </Card>
-      )}
+          </ul>
+        )}
 
-      {/* Delivery log */}
-      {deliveries.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Recent deliveries (last 20)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-1">
-              {deliveries.map(d => (
-                <div key={d.id} className="flex items-center gap-3 py-1.5 border-b last:border-0 text-sm">
-                  {statusIcon(d.status)}
-                  <span className="font-mono text-xs text-muted-foreground w-20 shrink-0">
-                    {d.http_status ?? '—'}
-                  </span>
-                  <span className="flex-1 truncate">{d.event_type}</span>
-                  <span className="text-xs text-muted-foreground shrink-0">
-                    {new Date(d.delivered_at).toLocaleString()}
-                  </span>
-                </div>
+        {data?.events && (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Events</p>
+            <ul className="text-xs text-muted-foreground space-y-0.5">
+              {Object.entries(data.events).map(([k, v]) => (
+                <li key={k}><code className="font-mono">{k}</code> — {v}</li>
               ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+            </ul>
+            <p className="text-xs text-muted-foreground pt-1">
+              Verify each request: header <code className="font-mono">X-CortIQ-Signature: t=…,v1=…</code> is HMAC-SHA256
+              of <code className="font-mono">{'"<t>.<raw body>"'}</code> with your secret. Reject a <code className="font-mono">t</code> older
+              than 5 minutes. Redirects are not followed; the timeout is 5 seconds. Deliveries are logged for 30 days.
+            </p>
+          </div>
+        )}
+
+        {deliveries.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Recent deliveries</p>
+            <ul className="text-xs space-y-1">
+              {deliveries.map(d => (
+                <li key={d.id} className="flex flex-wrap items-center gap-2">
+                  {d.status === 'success'
+                    ? <CheckCircle2 className="h-3.5 w-3.5 text-green-600" aria-label="Delivered" />
+                    : <XCircle className="h-3.5 w-3.5 text-destructive" aria-label="Failed" />}
+                  <code className="font-mono">{d.event_type}</code>
+                  <span className="text-muted-foreground">{labelOf(d.channel_id)}</span>
+                  {d.http_status != null && <span>HTTP {d.http_status}</span>}
+                  {d.error && <span className="text-muted-foreground">{ERROR_TEXT[d.error] ?? d.error}</span>}
+                  <span className="text-muted-foreground ml-auto">{new Date(d.delivered_at).toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

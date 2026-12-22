@@ -192,7 +192,8 @@ test('function: rejects a wrong cron secret; checks active sites and emails the 
   assert.equal((await handler(req())).status, 401);
   secretOk = true;
   const body = await (await handler(req())).json();
-  assert.deepEqual(body, { checked: 1, pending: 1, emailed: 1 });
+  assert.deepEqual(body, { checked: 1, pending: 1, emailed: 1, webhooked: 0 });
+  assert.ok(rpcCalls.some(([n]) => n === 'uptime_alerts_to_webhook'), 'uptime webhooks are checked independently of email');
   const records = rpcCalls.filter(([n]) => n === 'record_uptime_check').map(([, a]) => a);
   assert.deepEqual(records, [{ p_site_id: S1, p_problem: 'down', p_status: 403, p_detail: 'HTTP 403', p_snippet_found: null, p_snippet_version: null }]);
   assert.equal(sent.length, 1);

@@ -569,6 +569,20 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
 
 ---
 
+## Outgoing webhooks (added 2026-12-22)
+
+- Endpoints are `notification_channels` rows with `channel = 'webhook'` and `config = {"url"}` only (CHECK, https).
+  Only the `webhooks` Edge Function (site owner only) creates or changes them; RESTRICTIVE policies refuse browser
+  inserts/updates. The signing secret is sealed in `webhook_secrets` (purpose `outgoing-webhook-secret`, service role
+  only) and shown once, on create and rotate.
+- Sender: `_shared/webhook-send.ts` (https, SSRF check before and after the request, 5 s, no redirects, response body
+  never read); `_shared/webhook-dispatch.ts` logs to `webhook_deliveries` (status + error code, 30 days).
+  Signature `X-CortIQ-Signature: t=…,v1=HMAC-SHA256("<t>.<body>")`.
+- Events = `WEBHOOK_EVENTS`: `uptime.*` from `site-uptime` (independent of Resend), `canary.hit` from `notify.ts`
+  (`webhookData` allow-list). Payloads never carry IP, UA, referrer, IDs or tokens (`outgoing-webhooks.test.mjs`).
+
+---
+
 ## Deployment
 
 ```bash
