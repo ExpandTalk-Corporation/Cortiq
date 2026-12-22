@@ -120,22 +120,50 @@ export function checkLlmsTxt(body: string | null, fullPresent: boolean): LlmsTxt
   return { present: true, hasTitle, hasSummary, sections, links, fullPresent, issues };
 }
 
+// ── Words in the HTML response ────────────────────────────────────────────────────────────────
+// The one page word count the report shows: findings.wordCount, the rendering check, thin content
+// and the AI note's facts all use it. Head, script, style, template, SVG and comments are not page
+// text. A <noscript> fallback is server-delivered text, so it counts, and is also reported on its
+// own. A word is a whitespace-separated token with a letter or digit in it. Citability passages
+// count their own words (main content under headings) and are always labelled per passage.
+
+export interface RawWordCount {
+  words: number;          // all words in the HTML response, noscript fallback included
+  noscriptWords: number;  // the part of `words` inside <noscript>
+}
+
+const countWords = (text: string): number =>
+  text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+const htmlToText = (html: string): string =>
+  html.replace(/<[^>]+>/g, ' ').replace(/&(?:#\d+|#x[0-9a-f]+|[a-z]+);/gi, ' ');
+
+export function countRawWords(html: string): RawWordCount {
+  const body = html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<head\b[\s\S]*?<\/head>/i, ' ')
+    .replace(/<(script|style|template|svg)\b[\s\S]*?<\/\1>/gi, ' ');
+  let noscriptWords = 0;
+  for (const m of body.matchAll(/<noscript\b[^>]*>([\s\S]*?)<\/noscript>/gi)) noscriptWords += countWords(htmlToText(m[1]));
+  return { words: countWords(htmlToText(body)), noscriptWords };
+}
+
 export interface RenderingCheck {
-  textWords: number;
+  textWords: number;        // countRawWords().words: the same number as findings.wordCount
+  noscriptWords?: number;   // the part of textWords in a <noscript> fallback (absent on older audits)
   emptyAppShell: boolean;   // e.g. <div id="root"></div> with little text around it
   framework: string | null;
   verdict: 'server-rendered' | 'partly' | 'javascript-only';
 }
 
+// Below this many words an empty app shell delivers nothing worth the name (a stub such as
+// "enable JavaScript"). From this count up the verdict is never 'javascript-only'.
+export const JS_ONLY_MAX_WORDS = 20;
+
 // AI crawlers mostly do not run JavaScript, so content that only appears after
 // hydration is invisible to them. Heuristic on the raw HTML only.
 export function checkRendering(html: string): RenderingCheck {
-  const text = html
-    .replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const textWords = text ? text.split(' ').length : 0;
+  const { words: textWords, noscriptWords } = countRawWords(html);
   const framework =
     /__NEXT_DATA__|id=["']__next["']/i.test(html) ? 'Next.js' :
     /id=["']__nuxt["']|window\.__NUXT__/i.test(html) ? 'Nuxt' :
@@ -143,8 +171,66 @@ export function checkRendering(html: string): RenderingCheck {
     /data-reactroot|id=["']root["']/i.test(html) ? 'React' :
     /id=["']app["']/i.test(html) ? 'Vue or other SPA' : null;
   const emptyAppShell = /<div[^>]+id=["'](?:root|app|__next|__nuxt)["'][^>]*>\s*<\/div>/i.test(html);
-  const verdict = emptyAppShell && textWords < 100 ? 'javascript-only' : textWords < 150 ? 'partly' : 'server-rendered';
-  return { textWords, emptyAppShell, framework, verdict };
+  const verdict = emptyAppShell && textWords < JS_ONLY_MAX_WORDS ? 'javascript-only' : textWords < 150 ? 'partly' : 'server-rendered';
+  return { textWords, noscriptWords, emptyAppShell, framework, verdict };
+}
+
+/** "N words, M of them in a noscript fallback": the count both rendering issues show. */
+export function rawWordsPhrase(r: Pick<RenderingCheck, 'textWords' | 'noscriptWords'>): string {
+  const ns = r.noscriptWords ?? 0;
+  return `${r.textWords} words${ns > 0 ? `, ${ns} of them in a noscript fallback` : ''}`;
+}
+
+// ── Schema advice by page type ────────────────────────────────────────────────────────────────
+
+// Types that say what a page is. On the home page, a site or organisation type is that answer.
+export const CONTENT_SCHEMA_TYPES = [
+  'Article', 'NewsArticle', 'BlogPosting', 'FAQPage', 'HowTo', 'Product', 'SoftwareApplication', 'Service',
+  'Dataset', 'Event', 'Course', 'Recipe', 'JobPosting', 'AboutPage', 'ContactPage', 'CollectionPage',
+];
+export const HOME_SCHEMA_TYPES = ['WebSite', 'Organization', 'Corporation', 'LocalBusiness', 'NGO', 'EducationalOrganization', 'GovernmentOrganization'];
+
+export function isHomePage(url: string): boolean {
+  try {
+    return new URL(url).pathname.replace(/\/(?:index\.(?:html?|php))?$/i, '') === '';
+  } catch {
+    return false;
+  }
+}
+
+const HOME_SCHEMA_FIX =
+  'This is the home page: describe the site and who runs it with WebSite (add a SearchAction only if the site has a working search) ' +
+  'and Organization (name, url, logo, sameAs profiles). Use only values that are on the site.';
+const PAGE_SCHEMA_FIX =
+  'Pick the type that matches what this page is: for example Article or BlogPosting for an article, Product for a product page, ' +
+  'Service for a service, SoftwareApplication for an app, Dataset for published data, AboutPage or ContactPage for those pages. ' +
+  'Use FAQPage only when the questions and answers are visible on the page.';
+
+export interface SchemaRecommendation {
+  key: 'schema_missing' | 'schema_no_content_type';
+  issue: string;
+  fix: string;
+}
+
+/** The schema advice for one audited URL, or null when its types already say what the page is. */
+export function schemaRecommendation(url: string, types: string[]): SchemaRecommendation | null {
+  const home = isHomePage(url);
+  const advice = home ? HOME_SCHEMA_FIX : PAGE_SCHEMA_FIX;
+  if (types.length === 0) return { key: 'schema_missing', issue: 'No schema.org markup found', fix: `Add JSON-LD. ${advice}` };
+  const enough = home ? [...HOME_SCHEMA_TYPES, ...CONTENT_SCHEMA_TYPES] : CONTENT_SCHEMA_TYPES;
+  if (types.some((t) => enough.includes(t))) return null;
+  return {
+    key: 'schema_no_content_type',
+    issue: home ? 'Schema does not describe the site or its owner' : 'Schema lacks content or product type',
+    fix: `Current types: ${types.join(', ')}. ${advice}`,
+  };
+}
+
+// ── Audit scope ───────────────────────────────────────────────────────────────────────────────
+
+/** What one audit covers: the page checks read one URL, never the whole site. */
+export function auditScopeLine(url: string): string {
+  return `Scope: one URL audited (${url}). Page checks cover this URL only; robots.txt, llms.txt and ai-catalog.json are site-wide files. Other pages on the site were not checked.`;
 }
 
 export interface SecurityHeaders {

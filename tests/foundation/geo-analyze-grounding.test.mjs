@@ -38,7 +38,7 @@ test('geo note: page literals may be quoted, other bare numbers are errors, fact
 const siteId = '11111111-1111-4111-8111-111111111111';
 const html = '<html><head><title>Guide</title></head><body><h1>Guide</h1><p>' + 'word '.repeat(400) + '</p></body></html>';
 
-function endpoint({ budget = { data: true, error: null }, replies = ['A clear page with {{m1}} words.'], aiStatus = 200 } = {}) {
+function endpoint({ budget = { data: true, error: null }, replies = ['A clear page with {{m1}} words.'], aiStatus = 200, pageHtml = html } = {}) {
   const calls = { anthropic: 0, rpc: [], inserts: [] };
   const queue = [...replies];
   const query = (table) => {
@@ -74,7 +74,7 @@ function endpoint({ budget = { data: true, error: null }, replies = ['A clear pa
     },
     mocks: {
       '_shared/supabase.ts': { createClient: (_u, key) => (key === 'service' ? service : userClient) },
-      '_shared/safe-fetch.ts': { safeFetch: async (url) => (url.endsWith('/guide') ? page(html) : page('', 404, 'text/plain')) },
+      '_shared/safe-fetch.ts': { safeFetch: async (url) => (url.endsWith('/guide') ? page(pageHtml) : page('', 404, 'text/plain')) },
       'deno.land/std@0.168.0/http/server.ts': { serve: (fn) => { globalThis.__geoHandler = fn; } },
     },
   });
@@ -127,11 +127,13 @@ test('geo-analyze retries once, then drops a note with invented numbers', async 
   assert.equal(calls.rpc.find((c) => c.name === 'record_ai_usage').args.p_input_tokens, 100);
 });
 
-test('geo-analyze v4: every rec has a key, a soft-404 ai-catalog counts as missing, an unknown language is left out', async () => {
+test('geo-analyze v5: every rec has a key, a soft-404 ai-catalog counts as missing, an unknown language is left out', async () => {
   const { handler, calls } = endpoint();
   await (await handler(request())).json();
   const row = calls.inserts.find((i) => i.table === 'geo_audits').row;
-  assert.equal(row.score_version, 4);
+  assert.equal(row.score_version, 5);
+  assert.match(row.findings.auditScope, /^Scope: one URL audited \(/);
+  assert.equal(typeof row.findings.noscriptWords, 'number');
   assert.ok(row.recommendations.every((r) => typeof r.key === 'string' && r.key.length > 0));
   assert.equal(row.findings.aiCatalog.present, false);
   // The UA probe is stored with the audit; with every bot answered like the baseline it suggests nothing.
@@ -143,4 +145,23 @@ test('geo-analyze v4: every rec has a key, a soft-404 ai-catalog counts as missi
   assert.equal(row.citability_details.reliable, false);
   assert.ok(row.recommendations.some((r) => r.key === 'citability_unsupported_language'));
   assert.ok(!row.recommendations.some((r) => r.key === 'citability_low'));
+});
+
+test('geo-analyze scores a pretty-printed @graph JSON-LD block (Organization, SoftwareApplication, WebSite)', async () => {
+  // Synthetic copy of a common shape: one multi-line block, types only inside "@graph", nested typed values.
+  const graph = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Organization', '@id': 'https://example.com/#organization', name: 'Example', logo: { '@type': 'ImageObject', url: 'https://example.com/logo.png' } },
+      { '@type': 'SoftwareApplication', name: 'Example App', offers: { '@type': 'Offer', url: 'https://example.com/pricing' } },
+      { '@type': 'WebSite', '@id': 'https://example.com/#website', url: 'https://example.com' },
+    ],
+  }, null, 2);
+  const pageHtml = html.replace('</head>', `\n  <script type="application/ld+json">\n  ${graph}\n  </script>\n</head>`);
+  const { handler, calls } = endpoint({ pageHtml });
+  await (await handler(request())).json();
+  const row = calls.inserts.find((i) => i.table === 'geo_audits').row;
+  assert.deepEqual([...row.schema_types], ['Organization', 'SoftwareApplication', 'WebSite']);
+  assert.ok(row.schema_score >= 85, `schema score ${row.schema_score}`);
+  assert.ok(!row.recommendations.some((r) => r.key === 'schema_missing' || r.key === 'schema_no_content_type'));
 });

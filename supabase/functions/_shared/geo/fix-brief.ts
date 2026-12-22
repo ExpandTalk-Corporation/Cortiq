@@ -6,6 +6,8 @@
 // Used by the AI Visibility tab (Copy fix brief / Download .md). Older audits (no rec keys, no keyLinks,
 // no citability language) still produce a brief: keys are inferred from the issue text.
 
+import { auditScopeLine } from './site-checks.ts';
+
 export interface FixBriefRecommendation {
   key?: string;
   priority: string;
@@ -63,8 +65,8 @@ const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
 const LEGACY_KEYS: Array<[RegExp, string]> = [
   [/^No llms\.txt file found/, 'llms_missing'],
   [/^llms\.txt structure/, 'llms_structure'],
-  [/^Content is rendered by JavaScript only/, 'rendering_js_only'],
-  [/^Little text in the raw HTML/, 'rendering_partly'],
+  [/^Content is rendered by JavaScript only|^Content needs JavaScript/, 'rendering_js_only'],
+  [/^Little text in the raw HTML|^Little text without JavaScript/, 'rendering_partly'],
   [/^No quotable text passages/, 'citability_none'],
   [/^Low passage citability/, 'citability_low'],
   [/^Missing security headers/, 'security_headers'],
@@ -72,7 +74,7 @@ const LEGACY_KEYS: Array<[RegExp, string]> = [
   [/^Meta description/, 'meta_description'],
   [/^Thin content/, 'thin_content'],
   [/^No schema\.org markup found/, 'schema_missing'],
-  [/^Schema lacks content or product type/, 'schema_no_content_type'],
+  [/^Schema lacks content or product type|^Schema does not describe the site/, 'schema_no_content_type'],
   [/^Missing canonical tag/, 'canonical_missing'],
   [/^Incomplete Open Graph tags/, 'open_graph'],
   [/^Few subheadings/, 'few_subheadings'],
@@ -101,7 +103,7 @@ const VERIFY: Record<string, string> = {
   security_headers: 'Run `curl -sI {url}` and look for the listed headers.',
   h1_missing: 'View source: exactly one `<h1>` with the page topic.',
   meta_description: 'View source: `<meta name="description" content="…">` with 120–160 characters.',
-  thin_content: 'Re-run the CortIQ AI Visibility audit: the word count is 500 or more.',
+  thin_content: 'Read the page as a first-time visitor: it says what is offered and for whom, how it works, and what the claims rest on. Re-run the CortIQ AI Visibility audit to compare.',
   schema_missing: 'Paste the page URL into https://validator.schema.org/ — no errors, and the types appear.',
   schema_no_content_type: 'Paste the page URL into https://validator.schema.org/ — the new type appears without errors.',
   canonical_missing: 'View source: one `<link rel="canonical" href="…">` pointing to the preferred URL.',
@@ -228,7 +230,7 @@ function citabilitySection(audit: FixBriefAudit): string[] {
     '',
   ];
   weak.forEach((p, i) => {
-    out.push(`### ${i + 1}. "${p.heading}" — ${p.total}/100 (${p.grade}), ${p.wordCount} words`, '');
+    out.push(`### ${i + 1}. "${p.heading}" — ${p.total}/100 (${p.grade}), ${p.wordCount} words in this passage`, '');
     out.push(`Starts with: > ${p.preview}`, '');
     for (const h of passageHints(p, lang)) out.push(`- ${h}`);
     out.push('');
@@ -248,6 +250,8 @@ export function buildFixBrief(audit: FixBriefAudit): string {
     `# AI visibility fix brief: ${audit.url}`,
     '',
     `From the CortIQ AI Visibility audit of ${audit.url} on ${date} (score model v${audit.score_version ?? 1}). GEO score ${audit.overall_score}/100.`,
+    '',
+    `**${auditScopeLine(audit.url)}**`,
     '',
     'Hand this file to the developers of the site or to their coding assistant. Each task lists what the audit found, what to change and how to check the change.',
     '',

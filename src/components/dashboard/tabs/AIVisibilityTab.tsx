@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { isOnSite, siteHomeUrl } from '@/lib/siteUrl';
 import { GSCAIPerformanceSection } from '@/components/dashboard/GSCAIPerformanceSection';
 import { buildFixBrief } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
+import { auditScopeLine } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
 import { ROBOTS_TXT_ONLY_TOKENS } from '@/lib/aiBotRegistry';
 import { KEY_CRAWLERS } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
 import type { UaProbe, ProbeReason } from '../../../../supabase/functions/_shared/geo/ua-probe.ts';
@@ -316,6 +317,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                   Results for <span className="font-mono break-all">{audit.url}</span>
                   {!isOnSite(audit.url, siteDomain) && <span className="text-muted-foreground"> (not this site: run an audit to see your own page)</span>}
                 </p>
+                <p className="text-xs text-muted-foreground">{auditScopeLine(audit.url)}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="text-xs">{pageLanguageLabel(audit.citability_details, audit.score_version)}</Badge>
                   {audit.score_version < 3 && (
@@ -438,8 +440,13 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                 {(audit.findings.wordCount as number) > 0 && (
                   <div className="mt-4 pt-4 border-t space-y-1.5 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Word count</span>
-                      <span>{audit.findings.wordCount as number}</span>
+                      <span className="text-muted-foreground">Words in the HTML response</span>
+                      <span>
+                        {audit.findings.wordCount as number}
+                        {(audit.findings.noscriptWords as number) > 0 && (
+                          <span className="text-muted-foreground"> (incl. {audit.findings.noscriptWords as number} noscript)</span>
+                        )}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">H1 headings</span>

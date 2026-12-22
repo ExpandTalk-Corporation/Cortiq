@@ -7,8 +7,10 @@ import { buildGeoFacts, finalizeGeoNote, geoLiterals, geoNoteErrors, geoPrompt, 
 import { checkAiBudget, recordAiUsage } from '../_shared/ai-budget.ts';
 import {
   AI_CRAWLERS, CITATION_CRAWLERS, parseRobots, checkLlmsTxt, checkRendering, checkSecurityHeaders,
-  type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders, checkHeadingOrder, checkControlNames, type HeadingSkip, type ControlNames } from '../_shared/geo/site-checks.ts';
+  type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders, checkHeadingOrder, checkControlNames, type HeadingSkip, type ControlNames,
+  countRawWords, rawWordsPhrase, schemaRecommendation, auditScopeLine } from '../_shared/geo/site-checks.ts';
 import { runUaProbe, type UaProbe } from '../_shared/geo/ua-probe.ts';
+import { extractSchemaTypes, jsonLdNodes, nodeTypes } from '../_shared/geo/json-ld.ts';
 
 // Score model version stored with each audit. v2 (2026-10) adds deterministic passage
 // citability, 14 AI crawlers with proper robots.txt groups, llms.txt validation,
@@ -17,7 +19,9 @@ import { runUaProbe, type UaProbe } from '../_shared/geo/ua-probe.ts';
 // language gets an overall score without citability (the other weights renormalised).
 // v4 (2026-12) reads every registry bot in robots.txt (RFC 9309 group merging and longest match) and scores
 // the registry's citation and agentic bots of the main answer vendors, never training crawlers.
-const SCORE_VERSION = 4;
+// v5 (2026-12) counts page words once (countRawWords: noscript fallback included, head excluded) for the
+// content score and the rendering check, and accepts WebSite/Organization as the home page's schema type.
+const SCORE_VERSION = 5;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -79,31 +83,6 @@ function extractH2s(html: string): string[] {
     .slice(0, 10);
 }
 
-function extractSchemaTypes(html: string): string[] {
-  const types: string[] = [];
-  const scripts = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-  for (const s of scripts) {
-    try {
-      const obj = JSON.parse(s[1]);
-      const items = Array.isArray(obj) ? obj : [obj];
-      for (const item of items) {
-        if (item['@type']) types.push(item['@type']);
-      }
-    } catch { /* malformed JSON-LD */ }
-  }
-  return [...new Set(types)];
-}
-
-function approximateWordCount(html: string): number {
-  const text = html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return text.split(' ').filter(w => w.length > 2).length;
-}
-
 function extractDates(html: string, httpLastModified: string | null): { published: string | null; modified: string | null } {
   let published: string | null =
     extractMeta(html, 'article:published_time') ||
@@ -118,16 +97,9 @@ function extractDates(html: string, httpLastModified: string | null): { publishe
     null;
 
   // JSON-LD datePublished / dateModified
-  const scripts = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-  for (const s of scripts) {
-    try {
-      const obj = JSON.parse(s[1]);
-      const items = Array.isArray(obj) ? obj : [obj];
-      for (const item of items) {
-        if (!published && item.datePublished) published = item.datePublished;
-        if (!modified && item.dateModified) modified = item.dateModified;
-      }
-    } catch { /* malformed JSON-LD */ }
+  for (const item of jsonLdNodes(html)) {
+    if (!published && typeof item.datePublished === 'string') published = item.datePublished;
+    if (!modified && typeof item.dateModified === 'string') modified = item.dateModified;
   }
 
   // Fall back to HTTP Last-Modified
@@ -139,23 +111,16 @@ function extractDates(html: string, httpLastModified: string | null): { publishe
 function extractLocalBusinessData(html: string): {
   hasAddress: boolean; hasTelephone: boolean; hasOpeningHours: boolean; hasPriceRange: boolean;
 } | null {
-  const scripts = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-  for (const s of scripts) {
-    try {
-      const obj = JSON.parse(s[1]);
-      const items = Array.isArray(obj) ? obj : [obj];
-      for (const item of items) {
-        const localBusinessTypes = ['LocalBusiness', 'Restaurant', 'Store', 'Hotel', 'MedicalBusiness', 'AutomotiveBusiness'];
-        if (localBusinessTypes.includes(item['@type'])) {
-          return {
-            hasAddress: !!(item.address || item.streetAddress),
-            hasTelephone: !!(item.telephone || item.phone),
-            hasOpeningHours: !!(item.openingHours || item.openingHoursSpecification),
-            hasPriceRange: !!item.priceRange,
-          };
-        }
-      }
-    } catch { /* malformed JSON-LD */ }
+  const localBusinessTypes = ['LocalBusiness', 'Restaurant', 'Store', 'Hotel', 'MedicalBusiness', 'AutomotiveBusiness'];
+  for (const item of jsonLdNodes(html)) {
+    if (nodeTypes(item).some(t => localBusinessTypes.includes(t))) {
+      return {
+        hasAddress: !!(item.address || item.streetAddress),
+        hasTelephone: !!(item.telephone || item.phone),
+        hasOpeningHours: !!(item.openingHours || item.openingHoursSpecification),
+        hasPriceRange: !!item.priceRange,
+      };
+    }
   }
   return null;
 }
@@ -285,6 +250,7 @@ function buildRecommendations(
   headingSkips: HeadingSkip[],
   controlNames: ControlNames,
   uaProbe: UaProbe,
+  url: string,
 ): Array<{ key: string; priority: string; category: string; issue: string; fix: string }> {
   // `key` is a stable id per check: the fix brief (_shared/geo/fix-brief.ts) adds drafts and verify steps by it.
   const recs: Array<{ key: string; priority: string; category: string; issue: string; fix: string }> = [];
@@ -294,10 +260,13 @@ function buildRecommendations(
   } else if (llms.issues.length > 0) {
     recs.push({ key: 'llms_structure', priority: 'low', category: 'AI access', issue: `llms.txt structure: ${llms.issues.join('; ')}`, fix: 'Follow the llms.txt format (llmstxt.org): H1 name, blockquote summary, H2 sections with markdown links.' });
   }
+  // 'javascript-only' means an empty app shell with almost no server-delivered text (JS_ONLY_MAX_WORDS);
+  // any real text, a noscript fallback included, makes it 'partly' with the count shown.
   if (rendering.verdict === 'javascript-only') {
-    recs.push({ key: 'rendering_js_only', priority: 'high', category: 'Technical', issue: `Content is rendered by JavaScript only${rendering.framework ? ` (${rendering.framework})` : ''}: ${rendering.textWords} words in the raw HTML`, fix: 'Most AI crawlers do not run JavaScript. Use server-side rendering or prerendering so the text is in the HTML response.' });
+    recs.push({ key: 'rendering_js_only', priority: 'high', category: 'Technical', issue: `Content needs JavaScript${rendering.framework ? ` (${rendering.framework})` : ''}: ${rawWordsPhrase(rendering)} in the HTML response`, fix: 'Most AI crawlers do not run JavaScript. Use server-side rendering or prerendering so the text is in the HTML response.' });
   } else if (rendering.verdict === 'partly') {
-    recs.push({ key: 'rendering_partly', priority: 'medium', category: 'Technical', issue: `Little text in the raw HTML (${rendering.textWords} words)`, fix: 'Check that the main content is in the HTML response and not loaded later by JavaScript.' });
+    const noscript = (rendering.noscriptWords ?? 0) > 0;
+    recs.push({ key: 'rendering_partly', priority: 'medium', category: 'Technical', issue: `Little text without JavaScript (${rawWordsPhrase(rendering)})`, fix: noscript ? 'The noscript fallback is read by crawlers that do not run JavaScript. Check that it, or the HTML response itself, carries the main content and not only a summary.' : 'Check that the main content is in the HTML response and not loaded later by JavaScript.' });
   }
   if (citability.passages === 0) {
     recs.push({ key: 'citability_none', priority: 'high', category: 'Citability', issue: 'No quotable text passages found in the HTML', fix: 'Add sections of 2–3 paragraphs under clear headings. AI answers quote self-contained passages of roughly 130–170 words.' });
@@ -337,12 +306,11 @@ function buildRecommendations(
     recs.push({ key: 'meta_description', priority: 'high', category: 'Technical', issue: 'Meta description missing or too short', fix: 'Write a meta description of 120–160 characters summarising the page content with relevant keywords.' });
   }
   if ((f.wordCount as number) < 300) {
-    recs.push({ key: 'thin_content', priority: 'high', category: 'Content', issue: `Thin content (${f.wordCount} words)`, fix: 'AI systems cite pages with substance. Aim for at least 500 words of concrete, factual content.' });
+    recs.push({ key: 'thin_content', priority: 'high', category: 'Content', issue: `Thin content (${f.wordCount} words in the HTML response)`, fix: 'AI systems quote pages that answer questions with facts. Add real sections under clear headings: what the site offers and for whom, how it works or the method, and the sources or evidence behind it. There is no word target; do not pad the page.' });
   }
-  if (schemaTypes.length === 0) {
-    recs.push({ key: 'schema_missing', priority: 'high', category: 'Schema', issue: 'No schema.org markup found', fix: 'Add JSON-LD with an appropriate type: Article, Organization, FAQPage or Product.' });
-  } else if (!schemaTypes.some(t => ['Article','NewsArticle','BlogPosting','FAQPage','HowTo','Product','SoftwareApplication','Service'].includes(t))) {
-    recs.push({ key: 'schema_no_content_type', priority: 'medium', category: 'Schema', issue: 'Schema lacks content or product type', fix: `Current types: ${schemaTypes.join(', ')}. Add Article, FAQPage, Product or SoftwareApplication depending on page purpose.` });
+  const schemaRec = schemaRecommendation(url, schemaTypes);
+  if (schemaRec) {
+    recs.push({ ...schemaRec, priority: schemaRec.key === 'schema_missing' ? 'high' : 'medium', category: 'Schema' });
   }
   if (!f.hasCanonical) {
     recs.push({ key: 'canonical_missing', priority: 'medium', category: 'Technical', issue: 'Missing canonical tag', fix: 'Add <link rel="canonical"> to prevent duplicate content issues in AI indexing.' });
@@ -570,7 +538,8 @@ serve(async (req) => {
     const ogTitle = extractMeta(html, 'og:title');
     const ogDescription = extractMeta(html, 'og:description');
     const canonical = extractCanonical(html);
-    const wordCount = approximateWordCount(html);
+    // The same count as rendering.textWords (one definition, countRawWords).
+    const { words: wordCount, noscriptWords } = countRawWords(html);
     const schemaTypes = extractSchemaTypes(html);
     const { published: pagePublished, modified: pageModified } = extractDates(html, httpLastModified);
     const localBusiness = extractLocalBusinessData(html);
@@ -588,6 +557,8 @@ serve(async (req) => {
       hasTitle: !!title,
       isHttps: targetUrl.startsWith('https'),
       wordCount,
+      noscriptWords,
+      auditScope: auditScopeLine(targetUrl),
       hasAuthorSignal: /author|byline|written by/i.test(html),
       pagePublished,
       pageModified,
@@ -611,7 +582,7 @@ serve(async (req) => {
     const freshnessScore = scoreFreshness(pageModified, pagePublished);
     const overall        = overallScore(citability.reliable ? citability.score : null, contentScore, technicalScore, schemaScore, crawlerScore, freshnessScore);
 
-    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames, uaProbe);
+    const recommendations = buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames, uaProbe, targetUrl);
 
     // AI citability is BYOK-only — no platform ANTHROPIC_API_KEY fallback (consistent
     // with ai-assistant). A site without a company key still gets the full non-AI audit;
