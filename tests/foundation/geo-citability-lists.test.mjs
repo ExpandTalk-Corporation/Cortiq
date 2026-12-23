@@ -8,6 +8,9 @@ const page = `<html lang="sv"><body><main>
 <h2>Så granskas uppgifterna</h2>
 <p>Varje uppgift i registret får en av fyra statusar som visar hur väl den är kontrollerad.</p>
 <ul><li>Belagt</li><li>Tolkning</li><li>Hypotes</li><li>Obelagt</li></ul>
+<p>Statusen sätts av den som har granskat uppgiften och visas alltid bredvid uppgiften i registret.</p>
+<p>När en uppgift kontrolleras igen kan statusen ändras, och den tidigare statusen sparas i historiken för posten.</p>
+<p>Det gör att läsaren kan se både vad som gäller nu och hur bedömningen har förändrats över tid.</p>
 <h2>Vad registret innehåller</h2>
 <ul>
 <li>7&#160;931 produkter med pris och lagerstatus</li>
@@ -15,6 +18,8 @@ const page = `<html lang="sv"><body><main>
 <li>312 leverantörer med kontaktuppgifter och avtal</li>
 </ul>
 <p>Alla poster går att söka på namn, ort och kategori i den publika sökningen.</p>
+<p>Sökningen visar alltid när posten senast uppdaterades och vem som har lämnat uppgifterna till registret.</p>
+<p>Den som hittar ett fel kan anmäla det direkt från posten, och anmälan granskas innan något ändras.</p>
 </main></body></html>`;
 
 test('extractBlocks keeps short list items, one per line', () => {
@@ -28,7 +33,7 @@ test('list items without a full stop are not read as one long sentence', () => {
   const counts = blocks[1];
   const s = scorePassage(counts.content, counts.heading, 'sv');
   assert.equal(s.signals.longSentenceCount, 0);
-  assert.equal(s.signals.sentences, 4);
+  assert.equal(s.signals.sentences, 6);
   assert.equal(s.signals.figures, 3);
 });
 
