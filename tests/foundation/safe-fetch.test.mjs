@@ -33,3 +33,16 @@ test('too many redirects', async () => {
   const fetchImpl = async (u) => reply(302, '', { location: u + 'x' });
   await assert.rejects(safeFetch('https://a.example/', { fetchImpl, resolve: pub, maxHops: 3 }), /Too many redirects/);
 });
+
+test('hopHeaders is opt-in: hops carry header names and server only when asked', async () => {
+  const fetchImpl = async (u) => (u === 'https://a.example/x'
+    ? reply(301, '', { location: 'https://www.a.example/', server: 'nginx' })
+    : reply(200, 'ok', { server: 'Apache', 'Strict-Transport-Security': 'max-age=1' }));
+  const plain = await safeFetch('https://a.example/x', { fetchImpl, resolve: pub });
+  assert.deepEqual(plain.hops, [{ url: 'https://a.example/x', status: 301 }, { url: 'https://www.a.example/', status: 200 }]);
+  const withHeaders = await safeFetch('https://a.example/x', { fetchImpl, resolve: pub, hopHeaders: true });
+  assert.equal(withHeaders.hops[0].server, 'nginx');
+  assert.ok(withHeaders.hops[0].headerNames.includes('location'));
+  assert.equal(withHeaders.hops[1].server, 'Apache');
+  assert.ok(withHeaders.hops[1].headerNames.includes('strict-transport-security'));
+});

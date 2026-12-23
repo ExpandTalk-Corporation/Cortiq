@@ -77,3 +77,47 @@ export const REDIRECT_HOSTING_NOTE =
   'The rule only works when the domain points at the same hosting as the site (DNS A/AAAA or CNAME). A redirect ' +
   'made by the domain registrar\'s own forwarding service ignores .htaccess: change it in the registrar\'s settings ' +
   'to keep the path, or point the domain at the hosting and use the rule.';
+
+/**
+ * Where a redirect is made, judged by comparing its response headers with the site's own 200 response:
+ * `before_web_server` = it lacks headers the site sends (or names another server) and drops the path, the
+ * signature of host or registrar forwarding; `web_server` = same headers as the site; `unknown` = no headers
+ * recorded (older audits) or mixed signals. An inference from configuration, never a confirmed fact.
+ */
+export type RedirectMadeBy = 'before_web_server' | 'web_server' | 'unknown';
+
+export interface RedirectOrigin {
+  requested: string;
+  finalUrl: string | null;
+  madeBy?: RedirectMadeBy;
+  /** Header names the site's 200 response has and the redirect lacks (max 6). */
+  missingHeaders?: string[];
+  redirectServer?: string;
+  siteServer?: string;
+}
+
+const code = (names: string[]) => names.map((n) => `\`${n}\``).join(', ');
+
+/** The evidence sentence for a redirect made before the web server. */
+export function redirectEvidence(c: RedirectOrigin): string {
+  const parts: string[] = [];
+  if (c.missingHeaders?.length) parts.push(`it lacks headers the site itself sends (${code(c.missingHeaders)})`);
+  if (c.redirectServer && c.siteServer && c.redirectServer !== c.siteServer) {
+    parts.push(`it answers as \`${c.redirectServer}\` while the site answers as \`${c.siteServer}\``);
+  }
+  parts.push('it drops the path');
+  return parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
+}
+
+/** The first path-dropping redirect judged to be made before the web server, from stored findings. */
+export function hostForwarding(redirects: unknown): RedirectOrigin | null {
+  if (!Array.isArray(redirects)) return null;
+  return (redirects as Array<RedirectOrigin & { dropsPath?: boolean }>).find((c) => c?.dropsPath && c.madeBy === 'before_web_server') ?? null;
+}
+
+/** "In the hosting or registrar panel …" — the step that has to come before any server rule. */
+export function hostForwardingStep(c: RedirectOrigin, canonical: string): string {
+  const other = new URL(c.requested).host, site = new URL(canonical).host;
+  return `In the hosting or domain registrar's control panel, remove the forwarding for ${other} and connect ${other} ` +
+    `to the same website as ${site}. Until then, an .htaccess or server rule is never reached for ${other}.`;
+}

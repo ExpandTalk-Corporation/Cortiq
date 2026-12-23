@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   sectionOf, samplePages, discoverSiteUrls, runPaced, isStubPage, templateScores, dropsPath, redirectCheck,
   canonicalOrigin, htaccessRedirectRule, alternateOrigin, auditSite, siteScopeLine, siteSummary, MAX_PAGES,
-  TEMPLATE_SIMILARITY, REDIRECT_HOSTING_NOTE,
+  TEMPLATE_SIMILARITY, REDIRECT_HOSTING_NOTE, classifyRedirects, redirectRecommendation,
 } from '../../supabase/functions/_shared/geo/site-sample.ts';
 import { buildFixBrief } from '../../supabase/functions/_shared/geo/fix-brief.ts';
 import { loadHandler } from './ts-handler.mjs';
@@ -316,4 +316,66 @@ test('geo-analyze end to end: the home page runs site mode on the canonical host
   assert.equal(single.body.success, true, single.body.error);
   assert.equal(single.row.findings.scope, undefined);
   assert.match(single.row.findings.auditScope, /^Scope: one URL audited \(/);
+});
+
+// Header fingerprints: the site's own 200 response vs. the redirect. Synthetic hosts only.
+const SITE_HEADERS = ['content-security-policy', 'strict-transport-security', 'referrer-policy', 'x-content-type-options', 'date', 'content-type'];
+const siteHome = () => redirectCheck('https://www.example.com/', { status: 200, body: '', finalUrl: 'https://www.example.com/', hops: [{ url: 'https://www.example.com/', status: 200, headerNames: SITE_HEADERS, server: 'Apache' }] });
+const bareRedirect = (headerNames, server) => redirectCheck('https://example.com/llms.txt', {
+  status: 200, body: '', finalUrl: 'https://www.example.com/',
+  hops: [{ url: 'https://example.com/llms.txt', status: 301, headerNames, server }, { url: 'https://www.example.com/', status: 200, headerNames: SITE_HEADERS, server: 'Apache' }],
+});
+
+test('redirect origin: lacks the site headers and another server = likely before the web server', () => {
+  const [, fwd] = classifyRedirects([siteHome(), bareRedirect(['date', 'location', 'content-type'], 'nginx')], 'https://www.example.com');
+  assert.equal(fwd.madeBy, 'before_web_server');
+  assert.deepEqual(fwd.missingHeaders, ['content-security-policy', 'strict-transport-security', 'referrer-policy', 'x-content-type-options']);
+  assert.equal(fwd.redirectServer, 'nginx');
+  assert.equal(fwd.siteServer, 'apache');
+  // Per-response headers never count as missing.
+  assert.ok(!fwd.missingHeaders.includes('date'));
+});
+
+test('redirect origin: same headers = the web server; no header data or mixed signals = unknown', () => {
+  const [, own] = classifyRedirects([siteHome(), bareRedirect([...SITE_HEADERS, 'location'], 'Apache/2.4')], 'https://www.example.com');
+  assert.equal(own.madeBy, 'web_server');
+  const old = redirectCheck('https://example.com/llms.txt', { status: 200, body: '', finalUrl: 'https://www.example.com/', hops: [{ url: 'https://example.com/llms.txt', status: 301 }] });
+  assert.equal(classifyRedirects([siteHome(), old], 'https://www.example.com')[1].madeBy, 'unknown');
+  const one = bareRedirect(['strict-transport-security', 'referrer-policy', 'x-content-type-options'], 'Apache');
+  assert.equal(classifyRedirects([siteHome(), one], 'https://www.example.com')[1].madeBy, 'unknown');
+  // No baseline (the canonical home page was not a single 200) = unknown.
+  assert.equal(classifyRedirects([bareRedirect([], 'nginx')], 'https://www.example.com')[0].madeBy, 'unknown');
+});
+
+test('redirect rec: host forwarding leads with the panel step, says likely, names no hosting company', () => {
+  const checks = classifyRedirects([siteHome(), bareRedirect(['location'], 'nginx')], 'https://www.example.com');
+  const rec = redirectRecommendation(checks, 'https://www.example.com');
+  assert.match(rec.issue, /likely host or registrar forwarding/);
+  assert.match(rec.fix, /likely made before the web server/);
+  assert.match(rec.fix, /`content-security-policy`/);
+  assert.match(rec.fix, /control panel, remove the forwarding for example\.com/);
+  assert.ok(rec.fix.indexOf('control panel') < rec.fix.indexOf('.htaccess rule in the fix brief'));
+  const own = redirectRecommendation(classifyRedirects([siteHome(), bareRedirect([...SITE_HEADERS], 'Apache')], 'https://www.example.com'), 'https://www.example.com');
+  assert.match(own.fix, /site's own web server likely makes it/);
+  assert.doesNotMatch(own.fix, /control panel/);
+});
+
+test('fix brief: host forwarding = panel step first, curl check with path, query string and a site header', () => {
+  const redirects = classifyRedirects([siteHome(), bareRedirect(['location'], 'nginx')], 'https://www.example.com');
+  const rec = redirectRecommendation(redirects, 'https://www.example.com');
+  const audit = {
+    url: 'https://www.example.com/', created_at: '2026-12-23T10:00:00Z', content_score: 50, freshness_score: 50, overall_score: 50, citability_score: 50, crawler_score: 80, llms_txt_score: 0, schema_score: 40, technical_score: 70, score_version: 8,
+    findings: { canonicalOrigin: 'https://www.example.com', redirects }, recommendations: [rec],
+  };
+  const brief = buildFixBrief(audit);
+  assert.match(brief, /1\. In the hosting or domain registrar's control panel/);
+  assert.ok(brief.indexOf('control panel') < brief.indexOf('RewriteRule'));
+  assert.ok(brief.includes('`curl -sI "https://example.com/llms.txt?x=1"`: `Location: https://www.example.com/llms.txt?x=1`'));
+  assert.ok(brief.includes('carries `content-security-policy`'));
+  assert.doesNotMatch(brief, /REDIRECT_HOSTING_NOTE|loopia/i);
+  // An older audit without header data keeps the generic rule, note and check.
+  const old = buildFixBrief({ ...audit, findings: { canonicalOrigin: 'https://www.example.com', redirects: redirects.map(({ madeBy, ...c }) => c) }, recommendations: [{ ...rec, issue: 'Redirect drops the path', fix: 'Keep the path.' }] });
+  assert.doesNotMatch(old, /control panel, remove/);
+  assert.ok(old.includes(REDIRECT_HOSTING_NOTE));
+  assert.match(old, /same path and query string/);
 });

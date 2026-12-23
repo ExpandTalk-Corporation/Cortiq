@@ -9,6 +9,15 @@ export interface SafeFetchOptions {
   maxBytes?: number;
   timeoutMs?: number;
   headers?: (hopUrl: URL) => Record<string, string>;
+  /** Also record each hop's response header names (lowercase) and its `server` value. */
+  hopHeaders?: boolean;
+}
+
+export interface SafeFetchHop {
+  url: string;
+  status: number;
+  headerNames?: string[];
+  server?: string;
 }
 
 export async function readCapped(res: Response, maxBytes: number): Promise<{ text: string; truncated: boolean }> {
@@ -32,7 +41,7 @@ export async function readCapped(res: Response, maxBytes: number): Promise<{ tex
 export async function safeFetch(url: string, opts: SafeFetchOptions = {}) {
   const doFetch = opts.fetchImpl ?? fetch;
   const maxHops = opts.maxHops ?? 10, maxBytes = opts.maxBytes ?? 2_000_000, timeoutMs = opts.timeoutMs ?? 8000;
-  const hops: { url: string; status: number }[] = [];
+  const hops: SafeFetchHop[] = [];
   let current = url;
   for (let i = 0; i <= maxHops; i++) {
     const safe = opts.resolve === undefined ? await assertSafeUrl(current) : await assertSafeUrl(current, opts.resolve);
@@ -43,7 +52,9 @@ export async function safeFetch(url: string, opts: SafeFetchOptions = {}) {
       await res.body?.cancel();
       throw new Error('Blocked host (re-resolved to private IP)');
     }
-    hops.push({ url: safe.toString(), status: res.status });
+    hops.push(opts.hopHeaders
+      ? { url: safe.toString(), status: res.status, headerNames: [...res.headers.keys()].map((k) => k.toLowerCase()).sort(), server: (res.headers.get('server') ?? '').slice(0, 80) }
+      : { url: safe.toString(), status: res.status });
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel();
