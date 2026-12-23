@@ -65,7 +65,7 @@ const audit = (over = {}) => ({
   citability_score: 35,
   citability_details: {
     passages: 4, optimalLengthPassages: 0, language: 'sv', reliable: true,
-    bottom: [{ heading: 'Om oss', wordCount: 40, total: 28, grade: 'F', preview: 'Vi hjälper företag',
+    bottom: [{ heading: 'Om oss', wordCount: 80, total: 28, grade: 'F', preview: 'Vi hjälper företag',
       breakdown: { answerBlockQuality: 5, selfContainment: 6, structuralReadability: 12, statisticalDensity: 0, uniquenessSignals: 0 } }],
   },
   findings: {

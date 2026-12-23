@@ -297,9 +297,13 @@ const decode = (s: string) =>
 
 // Splits the main content into heading-delimited blocks, like the Python version:
 // non-content elements are removed, then paragraphs and list items are grouped
-// under the nearest preceding h1–h4, one per line. Blocks under 20 words are skipped.
+// under the nearest preceding h1–h4, one per line. Blocks under MIN_PASSAGE_WORDS are skipped: cards,
+// feature boxes and hero text are not passages an AI answer quotes (score model v8; v7 kept blocks of 20+ words).
 // Paragraphs under five words are skipped (labels, captions); list items and table cells are kept
 // whatever their length, so a short list ("Verified", "Hypothesis") stays part of the passage.
+/** A heading-delimited block needs this many words to count (and be scored) as a passage. */
+export const MIN_PASSAGE_WORDS = 60;
+
 export function extractBlocks(html: string): { heading: string; content: string }[] {
   const body = html
     .replace(/<(script|style|noscript|nav|footer|header|aside|form|svg)\b[\s\S]*?<\/\1>/gi, ' ');
@@ -308,7 +312,7 @@ export function extractBlocks(html: string): { heading: string; content: string 
   let paragraphs: string[] = [];
   const flush = () => {
     const combined = paragraphs.join('\n');
-    if (combined.split(/\s+/).filter(Boolean).length >= 20) blocks.push({ heading, content: combined });
+    if (combined.split(/\s+/).filter(Boolean).length >= MIN_PASSAGE_WORDS) blocks.push({ heading, content: combined });
     paragraphs = [];
   };
   for (const m of body.matchAll(/<(h[1-4]|p|li|td|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {

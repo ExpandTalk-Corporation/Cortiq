@@ -4,7 +4,7 @@ import { isOnSite, siteHomeUrl } from '@/lib/siteUrl';
 import { GSCAIPerformanceSection } from '@/components/dashboard/GSCAIPerformanceSection';
 import { buildFixBrief } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
 import { auditScopeLine, LIGHTHOUSE_WIDTHS, lighthouseCommands } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
-import type { PassageSignals } from '../../../../supabase/functions/_shared/geo/citability.ts';
+import { MIN_PASSAGE_WORDS, type PassageSignals } from '../../../../supabase/functions/_shared/geo/citability.ts';
 import { signalLine } from '../../../../supabase/functions/_shared/geo/fix-brief.ts';
 // site-report.ts has no imports; site-sample.ts would pull the fetch code into the bundle.
 import {
@@ -668,7 +668,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                 ))}
                 {(() => {
                   const shown = new Set(audit.citability_details.top.slice(0, 3).map((p) => `${p.heading}|${p.preview}`));
-                  const weak = audit.citability_details.bottom.filter((p) => p.total < 65 && !shown.has(`${p.heading}|${p.preview}`)).slice(0, 3);
+                  const weak = audit.citability_details.bottom.filter((p) => p.total < 65 && p.wordCount >= MIN_PASSAGE_WORDS && !shown.has(`${p.heading}|${p.preview}`)).slice(0, 3);
                   if (!weak.length) return null;
                   return (
                     <>

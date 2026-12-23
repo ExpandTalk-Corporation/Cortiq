@@ -29,7 +29,7 @@ test('section = first path segment after an optional language prefix', () => {
   assert.equal(sectionOf('https://example.com/about'), '/about/');
 });
 
-test('sampling: home first, largest sections first, hub then deep, template sections get two deep pages, capped', () => {
+test('sampling: home first, largest sections first, deep then hub, template sections get two deep pages, capped', () => {
   const urls = [
     'https://example.com/',
     'https://example.com/about',
@@ -42,10 +42,10 @@ test('sampling: home first, largest sections first, hub then deep, template sect
   assert.deepEqual(picks[0], { url: 'https://example.com/', section: '/', role: 'home' });
   assert.deepEqual(sections.map((s) => s.section), ['/products/', '/blog/', '/about/']);
   assert.equal(sections[0].urlCount, 40);
-  // Round 1 takes one page per section in size order, round 2 the second.
+  // Round 1 takes one page per section in size order (a deep page first), round 2 the second.
   assert.deepEqual(picks.slice(1).map((p) => p.url), [
-    'https://example.com/products/item-0', 'https://example.com/blog/', 'https://example.com/about',
-    'https://example.com/products/item-20', 'https://example.com/blog/a',
+    'https://example.com/products/item-0', 'https://example.com/blog/a', 'https://example.com/about',
+    'https://example.com/products/item-20', 'https://example.com/blog/',
   ]);
   assert.equal(picks.find((p) => p.url.endsWith('/blog/')).role, 'hub');
   assert.ok(picks.every((p) => p.url.startsWith('https://example.com/')), 'moved to the home host, other sites dropped');
@@ -309,7 +309,7 @@ test('geo-analyze end to end: the home page runs site mode on the canonical host
   assert.ok(fetched.includes(`${origin}/llms.txt`));
   assert.ok(row.recommendations.some((r) => r.key === 'section_thin'));
   assert.ok(row.recommendations.some((r) => r.key === 'redirect_drops_path'));
-  assert.equal(row.score_version, 7);
+  assert.equal(row.score_version, 8);
   assert.ok(Array.isArray(row.findings.sections) && Array.isArray(row.findings.pages) && Array.isArray(row.findings.redirects));
 
   const single = await run({ url: `${origin}/blog/first` });

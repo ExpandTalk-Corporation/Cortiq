@@ -12,7 +12,7 @@ import {
 import { ARD_PATHS, validateArd, type AiCatalogCheck } from '../_shared/geo/ard.ts';
 import { runUaProbe, type UaProbe } from '../_shared/geo/ua-probe.ts';
 import { extractSchemaTypes, jsonLdNodes, nodeTypes } from '../_shared/geo/json-ld.ts';
-import { auditSite, sameSite, siteScopeLine, type SiteAudit } from '../_shared/geo/site-sample.ts';
+import { auditSite, isUtilityPage, sameSite, siteScopeLine, type SiteAudit } from '../_shared/geo/site-sample.ts';
 
 // Score model version stored with each audit. v2 (2026-10) adds deterministic passage
 // citability, 14 AI crawlers with proper robots.txt groups, llms.txt validation,
@@ -30,7 +30,11 @@ import { auditSite, sameSite, siteScopeLine, type SiteAudit } from '../_shared/g
 // v7 (2026-12) reads each paragraph and list item as its own line: list items without a full stop are no
 // longer one long sentence, short list items stay in the passage, and "Ett exempel:" / "an example" count
 // as examples. Citability scores change.
-const SCORE_VERSION = 7;
+// v8 (2026-12) counts only blocks of 60+ words as passages (cards, feature boxes and hero text are not scored),
+// samples a deep page per section first, estimates thin pages from deep pages only and never flags a hub or a
+// contact/about/legal page as high-priority thin content. Citability scores and site-mode findings are
+// not directly comparable with v7.
+const SCORE_VERSION = 8;
 const GEO_UA = 'CortIQ-GEO-Audit/2.0';
 /** Site mode stops starting page fetches after this; pages left are stored as "not audited (time budget)". */
 const SITE_BUDGET_MS = 75_000;
@@ -289,7 +293,7 @@ function buildRecommendations(
     recs.push({ key: 'rendering_partly', priority: 'medium', category: 'Technical', issue: `Little text without JavaScript (${rawWordsPhrase(rendering)})`, fix: noscript ? 'The noscript fallback is read by crawlers that do not run JavaScript. Check that it, or the HTML response itself, carries the main content and not only a summary.' : 'Check that the main content is in the HTML response and not loaded later by JavaScript.' });
   }
   if (citability.passages === 0) {
-    recs.push({ key: 'citability_none', priority: 'high', category: 'Citability', issue: 'No quotable text passages found in the HTML', fix: 'Add sections of 2–3 paragraphs under clear headings. AI answers quote self-contained passages of roughly 130–170 words.' });
+    recs.push({ key: 'citability_none', priority: 'high', category: 'Citability', issue: 'No quotable text passages found in the HTML (sections of 60+ words under a heading)', fix: 'Add sections of 2–3 paragraphs under clear headings; cards, feature boxes and hero text are too short to be quoted. AI answers quote self-contained passages of roughly 130–170 words.' });
   } else if (!citability.reliable) {
     recs.push({ key: 'citability_unsupported_language', priority: 'low', category: 'Citability', issue: 'Citability not scored: the page language is neither English nor Swedish', fix: 'The passage patterns exist for English and Swedish only, so the overall score leaves citability out. Check by hand that key sections open with a direct answer, use concrete numbers and named sources, and make sense on their own.' });
   } else if (citability.score < 50) {
@@ -331,7 +335,10 @@ function buildRecommendations(
   if ((f.metaDescription as string)?.length < 50) {
     recs.push({ key: 'meta_description', priority: 'high', category: 'Technical', issue: 'Meta description missing or too short', fix: 'Write a meta description of 120–160 characters summarising the page content with relevant keywords.' });
   }
-  if ((f.wordCount as number) < 300) {
+  if ((f.wordCount as number) < 300 && isUtilityPage(url)) {
+    // Contact, about and legal pages are short by nature: a note, never high.
+    recs.push({ key: 'thin_content', priority: 'low', category: 'Content', issue: `Thin content (${f.wordCount} words in the HTML response; a contact, about or legal page, often short by design)`, fix: 'A short page is fine here. If it should be quoted, give it an opening paragraph that says who the company is and what the page covers; do not pad.' });
+  } else if ((f.wordCount as number) < 300) {
     recs.push({ key: 'thin_content', priority: 'high', category: 'Content', issue: `Thin content (${f.wordCount} words in the HTML response)`, fix: 'AI systems quote pages that answer questions with facts. Add real sections under clear headings: what the site offers and for whom, how it works or the method, and the sources or evidence behind it. There is no word target; do not pad the page.' });
   }
   const schemaRec = schemaRecommendation(url, schemaTypes);

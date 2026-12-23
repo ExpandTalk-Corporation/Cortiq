@@ -91,7 +91,7 @@ test('citability: a self-contained, fact-rich answer passage beats vague text', 
 
 test('citability: blocks are grouped under headings and nav/footer text is ignored', () => {
   const para = 'CortIQ classifies AI traffic into training crawlers, agentic fetches and citation crawlers for every site it measures.';
-  const html = `<nav><p>${para} nav</p></nav><h2>How it works</h2><p>${para}</p><p>${para}</p><footer><p>${para}</p></footer>`;
+  const html = `<nav><p>${para} nav</p></nav><h2>How it works</h2>${`<p>${para}</p>`.repeat(4)}<footer><p>${para}</p></footer>`;
   const blocks = extractBlocks(html);
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0].heading, 'How it works');

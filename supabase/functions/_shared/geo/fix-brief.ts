@@ -7,7 +7,7 @@
 // no citability language) still produce a brief: keys are inferred from the issue text.
 
 import { auditScopeLine, LIGHTHOUSE_WIDTHS, lighthouseCommands } from './site-checks.ts';
-import type { PassageSignals } from './citability.ts';
+import { MIN_PASSAGE_WORDS, type PassageSignals } from './citability.ts';
 import { ardDraft } from './ard.ts';
 import { htaccessRedirectRule, isSiteScope, NOT_AUDITED_LABEL, REDIRECT_HOSTING_NOTE, siteScopeLine } from './site-report.ts';
 
@@ -289,17 +289,33 @@ function signalHints(p: BriefPassage, s: PassageSignals, sv: boolean): string[] 
   return out;
 }
 
+/** Fewer passages than this: the brief says the page has few real passages instead of tuning them. */
+const FEW_PASSAGES = 3;
+
 function citabilitySection(audit: FixBriefAudit): string[] {
   const d = audit.citability_details;
-  if (!d?.bottom?.length) return [];
+  if (!d) return [];
   const lang = d.language ?? 'en';
   if (lang === 'other' || d.reliable === false) return [];
-  const weak = d.bottom.filter((p) => p.total < 65).slice(0, 5);
+  // Score model v7 and older stored blocks of 20+ words as passages: cards and hero text are left out here too.
+  const real = (d.bottom ?? []).filter((p) => p.wordCount >= MIN_PASSAGE_WORDS);
+  // Only a v8 passage count means sections of MIN_PASSAGE_WORDS+; older counts include the short blocks.
+  const count = d.passages ?? 0;
+  const few = (audit.score_version ?? 1) >= 8 && count < FEW_PASSAGES;
+  const weak = few ? [] : real.filter((p) => p.total < 65).slice(0, 5);
+  if (few) {
+    return [
+      '## Few real passages',
+      '',
+      `The page has ${count === 0 ? 'no text section' : count === 1 ? 'one text section' : `${count} text sections`} of ${MIN_PASSAGE_WORDS} words or more under a heading. Cards, feature boxes and hero text are shorter and are not scored as passages, so the citability score rests on ${count === 0 ? 'nothing' : 'very little'}. If this page should be quoted by AI answers, give the key questions a section of a few paragraphs each under a clear heading, built from facts the site owner can confirm. Do not pad short boxes.`,
+      '',
+    ];
+  }
   if (!weak.length) return [];
   const out = [
     '## Passages to rewrite',
     '',
-    `The weakest sections by passage citability (${lang === 'sv' ? 'Swedish' : 'English'} patterns). Rewrite the text, keep the facts: do not add figures, sources or claims the site owner has not confirmed.`,
+    `The weakest sections by passage citability (${lang === 'sv' ? 'Swedish' : 'English'} patterns), sections of ${MIN_PASSAGE_WORDS}+ words only. Rewrite the text, keep the facts: do not add figures, sources or claims the site owner has not confirmed.`,
     '',
   ];
   weak.forEach((p, i) => {
@@ -351,6 +367,8 @@ export function buildFixBrief(audit: FixBriefAudit): string {
   ];
   if ((audit.score_version ?? 1) < 3) {
     out.push('> This audit uses an older score model: citability was scored with English patterns only. Re-run the audit for a language-aware score.', '');
+  } else if ((audit.score_version ?? 1) < 8) {
+    out.push(`> Score model v${audit.score_version} scored text blocks of 20+ words, cards and hero text included, as passages, and sampled site sections differently. Its scores are not directly comparable with v8: re-run the audit before comparing.`, '');
   }
 
   if (scope) {

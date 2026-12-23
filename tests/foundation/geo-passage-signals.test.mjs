@@ -37,7 +37,7 @@ test('units: "7 931 users" counts as a unit figure whatever the space, in Englis
 
 test('decode: &nbsp;, &#160;, &#xa0; and &#8239; inside a number read as one number', () => {
   for (const ent of ['&nbsp;', '&#160;', '&#xa0;', '&#xA0;', '&#8239;']) {
-    const html = `<h2>Visitors</h2><p>The site had 7${ent}931 visitors in the measured month, according to the site's own server logs for the period.</p>`;
+    const html = `<h2>Visitors</h2><p>The site had 7${ent}931 visitors in the measured month, according to the site's own server logs for the period.</p><p>Visits are counted once per person and day, so a reader who comes back in the evening is not counted twice. Bots that announce themselves are left out of this count, and so are visits that the site owner made while testing the pages.</p>`;
     const page = analyzeCitability(html);
     const p = page.top[0];
     assert.match(p.preview, /7 931 visitors/, ent);
@@ -80,7 +80,8 @@ function passage(text, heading) {
 test('fix brief: advice only for what each passage lacks, with its own values; no identical lists', () => {
   const weak = passage(`${LONG} It was good. They liked it and it helped them a lot with that.`, 'Weak');
   const sourced = passage('Example Corp is a tool for site owners. According to Eurostat, 42% of firms used AI in 2025, and for example we measured 7 931 visits.', 'Sourced');
-  weak.total = 30; sourced.total = 55;
+  // Stored v8 passages have 60+ words; the brief leaves shorter ones out.
+  weak.total = 30; sourced.total = 55; weak.wordCount = 80; sourced.wordCount = 80;
   const md = buildFixBrief(audit([weak, sourced]));
   const sections = md.split(/^### \d+\. /m).slice(1).map((s) => s.split('\n## ')[0]);
   const weakSec = sections.find((s) => s.startsWith('"Weak"'));
@@ -99,7 +100,7 @@ test('fix brief: advice only for what each passage lacks, with its own values; n
 });
 
 test('fix brief: an old audit without signals still gets the dimension hints', () => {
-  const old = { heading: 'Old', wordCount: 40, total: 30, grade: 'F', preview: 'x',
+  const old = { heading: 'Old', wordCount: 80, total: 30, grade: 'F', preview: 'x',
     breakdown: { answerBlockQuality: 0, selfContainment: 0, structuralReadability: 20, statisticalDensity: 15, uniquenessSignals: 10 } };
   const md = buildFixBrief(audit([old]));
   assert.match(md, /Open with a direct answer \("X is …"/);
@@ -237,6 +238,6 @@ test('geo-analyze: unnamed controls name both widths and the first tags found', 
   assert.match(rec.issue, /same HTML at every screen width/);
   assert.match(rec.fix, /`<button class="nav-toggle">`/);
   assert.match(rec.fix, new RegExp(`${LIGHTHOUSE_WIDTHS.mobile} px.*${LIGHTHOUSE_WIDTHS.desktop} px`));
-  assert.equal(row.score_version, 7);
+  assert.equal(row.score_version, 8);
   assert.ok(row.citability_details.top.every((p) => p.signals && typeof p.signals.figures === 'number'));
 });

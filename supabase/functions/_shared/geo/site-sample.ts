@@ -69,16 +69,34 @@ export function sectionOf(url: string): string {
   return segs.length ? `/${segs[0].toLowerCase()}/` : '/';
 }
 
-const isHub = (url: string) => segments(url).length === 1;
+// A language home page (/sv/) counts as a hub too: it is not an article of the "/" section.
+const isHub = (url: string) => segments(url).length <= 1;
+
+// Contact, about, legal and accessibility pages: short by nature, so a low word count is at most a note.
+const UTILITY_SEGMENTS = new Set([
+  'contact', 'contact-us', 'kontakt', 'kontakta-oss', 'about', 'about-us', 'om', 'om-oss',
+  'privacy', 'privacy-policy', 'integritet', 'integritetspolicy', 'personuppgifter', 'personuppgiftspolicy',
+  'cookies', 'cookie-policy', 'cookiepolicy', 'terms', 'terms-of-service', 'terms-and-conditions', 'villkor',
+  'anvandarvillkor', 'legal', 'imprint', 'impressum', 'gdpr', 'accessibility', 'tillganglighet',
+  'tillganglighetsredogorelse',
+]);
+
+/** A contact, about, privacy, cookie, terms, legal or accessibility page (any path segment, exact match). */
+export function isUtilityPage(url: string): boolean {
+  try { return segments(url).some((s) => UTILITY_SEGMENTS.has(s.toLowerCase())); } catch { return false; }
+}
 
 export type PageRole = 'home' | 'hub' | 'deep';
 export interface SamplePick { url: string; section: string; role: PageRole }
-export interface SectionCount { section: string; urlCount: number }
+/** deepCount: the section's URLs below the hub level, the base for the thin-page estimate. */
+export interface SectionCount { section: string; urlCount: number; deepCount: number }
 
 /**
- * Home plus up to PER_SECTION pages per section, largest sections first, MAX_PAGES in total. A small section
- * gives its hub (/section/) and one deep page; a template section (TEMPLATE_SECTION_URLS or more) gives two deep
- * pages, so pages built from the same template can be compared. URLs are moved to the home page's host.
+ * Home plus up to PER_SECTION pages per section, largest sections first, MAX_PAGES in total. The first round
+ * takes a deep page from every section that has one (articles, not only the hub, even when many 1-URL sections
+ * fill the cap); a small section then gives its hub (/section/), a template section (TEMPLATE_SECTION_URLS or
+ * more) a second deep page so pages built from the same template can be compared. URLs are moved to the home
+ * page's host.
  */
 export function samplePages(homeUrl: string, urls: string[], max = MAX_PAGES): { picks: SamplePick[]; sections: SectionCount[] } {
   const home = new URL(homeUrl);
@@ -94,7 +112,10 @@ export function samplePages(homeUrl: string, urls: string[], max = MAX_PAGES): {
     const list = groups.get(s);
     if (list) list.push(url); else groups.set(s, [url]);
   }
-  const sections = [...groups].map(([section, list]) => ({ section, urlCount: list.length - (section === '/' && list.includes(homeKey) ? 1 : 0) }))
+  const sections = [...groups].map(([section, list]) => {
+    const rest = list.filter((u) => u !== homeKey);
+    return { section, urlCount: rest.length, deepCount: rest.filter((u) => !isHub(u)).length };
+  })
     .filter((s) => s.urlCount > 0)
     .sort((a, b) => b.urlCount - a.urlCount || a.section.localeCompare(b.section));
 
@@ -107,7 +128,7 @@ export function samplePages(homeUrl: string, urls: string[], max = MAX_PAGES): {
     const spread = deep.length > 1 ? [deep[0], deep[Math.floor(deep.length / 2)]] : deep;
     const order = urlCount >= TEMPLATE_SECTION_URLS && spread.length >= 2
       ? spread
-      : [...hubs.slice(0, 1), ...spread, ...hubs.slice(1)];
+      : [...spread.slice(0, 1), ...hubs.slice(0, 1), ...spread.slice(1), ...hubs.slice(1)];
     return { section, order: [...new Set(order)].slice(0, PER_SECTION) };
   });
   for (let round = 0; round < PER_SECTION && picks.length < max; round++) {
@@ -359,15 +380,20 @@ export interface SectionResult {
   stubs: number;
   templateSimilarity: number | null;
   template: boolean;
-  /** urlCount × thin share; an estimate, null when every URL was audited or none was. */
+  /** Thin sampled deep pages (not hubs, not utility pages): the ones a full-priority thin rec is about. */
+  thinDeep: number;
+  /** deepCount × thin share of the sampled deep pages; an estimate, null when none is thin or every deep URL was
+   *  audited. Hubs and utility pages never extrapolate. */
   estimatedThin: number | null;
 }
 
 export function sectionResults(sections: SectionCount[], pages: PageResult[], templates: TemplateScore[]): SectionResult[] {
-  return sections.map(({ section, urlCount }) => {
+  return sections.map(({ section, urlCount, deepCount }) => {
     const sampled = pages.filter((p) => p.section === section && p.role !== 'home');
     const audited = sampled.filter((p) => p.words != null);
     const thin = audited.filter((p) => p.thin).length;
+    const deep = audited.filter((p) => p.role === 'deep' && !isUtilityPage(p.url));
+    const thinDeep = deep.filter((p) => p.thin).length;
     const t = templates.find((x) => x.section === section);
     return {
       section, urlCount,
@@ -378,7 +404,8 @@ export function sectionResults(sections: SectionCount[], pages: PageResult[], te
       stubs: audited.filter((p) => p.stub).length,
       templateSimilarity: t?.similarity ?? null,
       template: (t?.similarity ?? 0) >= TEMPLATE_SIMILARITY,
-      estimatedThin: audited.length && thin && urlCount > audited.length ? Math.round((urlCount * thin) / audited.length) : null,
+      thinDeep,
+      estimatedThin: thinDeep && deepCount > deep.length ? Math.round((deepCount * thinDeep) / deep.length) : null,
     };
   }).filter((s) => s.sampled.length > 0);
 }
@@ -420,9 +447,17 @@ export function sectionRecommendations(sections: SectionResult[], pages: PageRes
     if (!s.audited) continue;
     const urls = (pick: (p: PageResult) => boolean | undefined) => pages.filter((p) => p.section === s.section && p.role !== 'home' && pick(p)).map((p) => p.url);
     const est = s.estimatedThin != null ? `; estimate: about ${plural(s.estimatedThin, 'page')} like this` : '';
-    if (s.thin) {
+    const deepAudited = pages.filter((p) => p.section === s.section && p.role === 'deep' && p.words != null && !isUtilityPage(p.url)).length;
+    if (!s.thinDeep && s.thin) {
+      // Only hubs or contact/about/legal pages are thin: short by nature, a note and never an estimate.
       recs.push({
-        key: 'section_thin', priority: s.thin === s.audited ? 'high' : 'medium', category: 'Content', section: s.section, urls: urls((p) => p.thin),
+        key: 'section_thin', priority: 'low', category: 'Content', section: s.section, urls: urls((p) => p.thin),
+        issue: `Note, section ${s.section}: ${s.thin === 1 ? 'a hub or utility page has' : `${s.thin} hub or utility pages have`} under ${THIN_WORDS} words in the HTML response`,
+        fix: 'Hub, contact, about and legal pages are often short, and that is fine. If the page should be quoted, give it a short opening paragraph that says what the section or company is and for whom. Do not pad.',
+      });
+    } else if (s.thinDeep) {
+      recs.push({
+        key: 'section_thin', priority: s.thinDeep === deepAudited ? 'high' : 'medium', category: 'Content', section: s.section, urls: urls((p) => p.thin),
         issue: `Section ${s.section}: ${s.thin} of ${s.audited} sampled pages have under ${THIN_WORDS} words in the HTML response (${foundPhrase(s, source)}${est})`,
         fix: 'Pages in one section usually share a template, so the fix belongs in the template or the content source, not page by page. Put the page\'s own text in the HTML response (server-side rendering or prerendering) and give each page real content: what it is, for whom, and the facts behind it. Do not pad.',
       });
