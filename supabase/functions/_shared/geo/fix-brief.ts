@@ -136,6 +136,16 @@ const VERIFY: Record<string, string> = {
   section_template_text: 'Compare two of the listed pages side by side: each has text that is only about that page. Re-run the CortIQ AI Visibility audit: the section is no longer flagged.',
   section_stub_pages: 'Open the listed pages: each has body text under the heading, or is left out of the sitemap if it should not be indexed.',
   redirect_drops_path: 'Run `curl -sI` on the old host with a path (for example `/llms.txt`): the `Location` header ends with the same path on the canonical host, then 200.',
+  robots_noindex: 'Run `curl -sI {url}` (no `X-Robots-Tag: noindex`) and View source (no `noindex` in `<meta name="robots">` or `<meta name="googlebot">`). Then Search Console → URL Inspection: "Indexing allowed? Yes".',
+  robots_nosnippet: 'Run `curl -sI {url}` and View source: no `nosnippet` or `max-snippet:0` in the X-Robots-Tag header or the robots meta tags.',
+  robots_noai: 'Run `curl -sI {url}` and View source: `noai`/`noimageai` are gone, or stay on purpose. Run `curl -s {origin}/robots.txt` to check the training crawler groups.',
+  schema_same_as: 'Paste the page URL into https://validator.schema.org/ — the Organization node lists sameAs URLs, and each opens a profile about the organisation.',
+  schema_author_missing: 'Paste the page URL into https://validator.schema.org/ — the Article node has an author with a name.',
+  schema_author_org: 'Paste the page URL into https://validator.schema.org/ — the author is a Person (or the organisation, on purpose) and the organisation is the publisher.',
+  schema_rich_result_limited: 'No check needed if the page really is a FAQ or a guide. Otherwise paste the URL into https://validator.schema.org/ — the FAQPage/HowTo node is gone.',
+  schema_offer_missing: 'Paste the page URL into https://search.google.com/test/rich-results — the Product or Service with its offers is detected without errors, and the prices match the page.',
+  sitemap_not_in_robots: 'Run `curl -s {origin}/robots.txt`: a `Sitemap:` line with the full sitemap URL, which opens with status 200.',
+  sitemap_lastmod_identical: 'Open the sitemap: lastmod differs between pages and matches when each page last changed (spot-check two pages you know).',
   ai_catalog_invalid: 'Run `curl -s {origin}/.well-known/ard.json | python -m json.tool`: no error, and every entry has `identifier` (urn:air:…), `displayName`, `type`, `url` or `data`, and 2–5 `representativeQueries`. Then `{lighthouseAgentic}`: "ard-schema" passes.',
 };
 
