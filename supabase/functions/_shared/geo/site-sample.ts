@@ -8,6 +8,7 @@ import { parseSitemap, parseRobotsSitemaps, parseLinks } from '../tracking-check
 import { checkRendering, checkHeadingOrder, checkControlNames, countRawWords, countWords, htmlToText } from './site-checks.ts';
 import { extractSchemaTypes } from './json-ld.ts';
 import { analyzeCitability } from './citability.ts';
+import { pageSignals, pageSignalRecommendations, type PageSignalKey } from './page-signals.ts';
 import { hostForwardingStep, plural, redirectEvidence, REDIRECT_HOSTING_NOTE, type AuditScope, type RedirectMadeBy, type SampleSource } from './site-report.ts';
 
 export { htaccessRedirectRule, REDIRECT_HOSTING_NOTE, siteScopeLine } from './site-report.ts';
@@ -35,6 +36,7 @@ export interface Fetched {
   body: string;
   finalUrl?: string;
   hops?: Hop[];
+  headers?: Headers;
 }
 export interface Hop {
   url: string;
@@ -158,18 +160,31 @@ export interface SiteUrls {
   from: string | null;
   /** True when a sitemap index listed more child sitemaps than were read (counts are then a lower bound). */
   partial: boolean;
+  /** `lastmod` values of the page URLs in the sitemap files read (empty when no sitemap was used). */
+  lastmods?: string[];
+  /** True when robots.txt has a same-site Sitemap: line. */
+  robotsListsSitemap?: boolean;
+}
+
+/** `lastmod` of each <url> entry in a urlset that has one. */
+export function sitemapLastmods(xml: string): string[] {
+  if (!/<urlset\b/i.test(xml)) return [];
+  const out: string[] = [];
+  for (const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+    const lm = m[1].match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i)?.[1];
+    if (lm) out.push(lm);
+  }
+  return out;
 }
 
 /** URLs from the XML sitemap (robots.txt Sitemap lines first, then the usual paths), else the home page's links. */
 export async function discoverSiteUrls(origin: string, robotsTxt: string, homeHtml: string, get: Getter): Promise<SiteUrls> {
-  const candidates = [...new Set([
-    ...parseRobotsSitemaps(robotsTxt).filter((u) => sameSite(u, origin)),
-    ...SITEMAP_CANDIDATES.map((p) => `${origin}${p}`),
-  ])];
+  const listed = parseRobotsSitemaps(robotsTxt).filter((u) => sameSite(u, origin));
+  const candidates = [...new Set([...listed, ...SITEMAP_CANDIDATES.map((p) => `${origin}${p}`)])];
   const read = async (url: string) => {
     try {
       const r = await get(url, SITEMAP_FETCH);
-      return ok(r) && /<(urlset|sitemapindex)\b/i.test(r.body) ? parseSitemap(r.body) : null;
+      return ok(r) && /<(urlset|sitemapindex)\b/i.test(r.body) ? { ...parseSitemap(r.body), lastmods: sitemapLastmods(r.body) } : null;
     } catch { return null; }
   };
   for (const sm of candidates) {
@@ -177,19 +192,23 @@ export async function discoverSiteUrls(origin: string, robotsTxt: string, homeHt
     if (!parsed) continue;
     const children = parsed.sitemaps.filter((u) => sameSite(u, origin));
     const urls = [...parsed.pages];
+    const lastmods = [...parsed.lastmods];
     const chosen = children.slice(0, MAX_CHILD_SITEMAPS);
     for (let i = 0; i < chosen.length; i += 2) {
-      for (const child of await Promise.all(chosen.slice(i, i + 2).map(read))) if (child) urls.push(...child.pages);
+      for (const child of await Promise.all(chosen.slice(i, i + 2).map(read))) if (child) { urls.push(...child.pages); lastmods.push(...child.lastmods); }
     }
     const same = [...new Set(urls.filter((u) => sameSite(u, origin)))];
     if (same.length) {
-      return { urls: same.slice(0, MAX_SITEMAP_URLS), source: 'sitemap', from: sm, partial: children.length > chosen.length || same.length > MAX_SITEMAP_URLS };
+      return {
+        urls: same.slice(0, MAX_SITEMAP_URLS), source: 'sitemap', from: sm, partial: children.length > chosen.length || same.length > MAX_SITEMAP_URLS,
+        lastmods, robotsListsSitemap: listed.length > 0,
+      };
     }
   }
   const links = parseLinks(homeHtml, `${origin}/`);
   return links.length
-    ? { urls: links, source: 'links', from: `${origin}/`, partial: false }
-    : { urls: [], source: 'none', from: null, partial: false };
+    ? { urls: links, source: 'links', from: `${origin}/`, partial: false, robotsListsSitemap: listed.length > 0 }
+    : { urls: [], source: 'none', from: null, partial: false, robotsListsSitemap: listed.length > 0 };
 }
 
 // ── Pacing ────────────────────────────────────────────────────────────────────────────────────────
@@ -266,10 +285,12 @@ export interface PageResult {
   unnamedLinks?: number;
   thin?: boolean;
   stub?: boolean;
+  /** Schema depth and robots directive findings (page-signals.ts). */
+  signals?: PageSignalKey[];
 }
 
 /** The page-level checks on one sampled page's raw HTML (the same functions as the single-URL audit). */
-export function analyzePage(pick: SamplePick, html: string, status: number, finalUrl?: string): PageResult {
+export function analyzePage(pick: SamplePick, html: string, status: number, finalUrl?: string, xRobotsTag?: string | null): PageResult {
   const { words, noscriptWords } = countRawWords(html);
   const cit = analyzeCitability(html);
   const controls = checkControlNames(html);
@@ -287,6 +308,7 @@ export function analyzePage(pick: SamplePick, html: string, status: number, fina
     unnamedLinks: controls.links,
     thin: words < THIN_WORDS,
     stub: isStubPage(html),
+    signals: pageSignals(html, xRobotsTag),
   };
 }
 
@@ -567,6 +589,30 @@ export function redirectRecommendation(checks: RedirectCheck[], canonical: strin
   return { ...base, issue: `Redirect drops the path: ${examples}`, fix: `${keep} The fix brief has an .htaccess rule. ${REDIRECT_HOSTING_NOTE}` };
 }
 
+/** Days that count as "every URL has the same lastmod" only from this many dated URLs. */
+export const LASTMOD_MIN_URLS = 10;
+
+export function sitemapRecommendations(found: SiteUrls): SiteRecommendation[] {
+  if (found.source !== 'sitemap' || !found.from) return [];
+  const recs: SiteRecommendation[] = [];
+  if (!found.robotsListsSitemap) {
+    recs.push({
+      key: 'sitemap_not_in_robots', priority: 'low', category: 'AI access', urls: [found.from],
+      issue: `robots.txt has no Sitemap: line (the sitemap was found at ${found.from})`,
+      fix: `Add "Sitemap: ${found.from}" on its own line in robots.txt. Crawlers that do not guess the usual paths find the sitemap there.`,
+    });
+  }
+  const days = (found.lastmods ?? []).map((d) => d.slice(0, 10));
+  if (days.length >= LASTMOD_MIN_URLS && new Set(days).size === 1) {
+    recs.push({
+      key: 'sitemap_lastmod_identical', priority: 'low', category: 'Technical', urls: [found.from],
+      issue: `All ${plural(days.length, 'URL')} with a lastmod in the sitemap${found.partial ? ' files read' : ''} have the same date (${days[0]})`,
+      fix: 'lastmod should be the date the page\'s content last changed. One date on every URL usually means the sitemap is stamped when it is generated. Google uses lastmod only when it is consistently accurate, and Bing uses it to schedule crawls. Take the date from the content\'s own modified date, or leave lastmod out.',
+    });
+  }
+  return recs;
+}
+
 // ── Orchestration ─────────────────────────────────────────────────────────────────────────────────
 
 export interface SiteAudit {
@@ -584,6 +630,8 @@ export interface SiteAuditInput {
   homeUrl: string;
   homeHtml: string;
   homeStatus: number;
+  /** The home page's X-Robots-Tag header (null when absent). */
+  homeXRobotsTag?: string | null;
   /** The origin the user entered (redirects are checked on it and on its www/bare counterpart). */
   enteredOrigin: string;
   robotsTxt: string;
@@ -600,7 +648,7 @@ export async function auditSite(input: SiteAuditInput): Promise<SiteAudit> {
   const found = await discoverSiteUrls(origin, input.robotsTxt, input.homeHtml, get);
   const { picks, sections } = samplePages(input.homeUrl, found.urls);
   const home = picks[0];
-  const homeResult = analyzePage(home, input.homeHtml, input.homeStatus);
+  const homeResult = analyzePage(home, input.homeHtml, input.homeStatus, undefined, input.homeXRobotsTag);
 
   const htmlByUrl = new Map<string, string>([[home.url, input.homeHtml]]);
   const fetched = await runPaced(picks.slice(1), async (pick) => {
@@ -616,7 +664,7 @@ export async function auditSite(input: SiteAuditInput): Promise<SiteAudit> {
     if (f.skipped) { notAudited.push({ url: item.url, reason: 'time_budget' }); pages.push({ ...item, status: null, error: 'not audited (time budget)' }); continue; }
     if (f.error || !f.result) { notAudited.push({ url: item.url, reason: 'fetch_failed' }); pages.push({ ...item, status: null, error: f.error ?? 'no answer' }); continue; }
     if (!ok(f.result)) { notAudited.push({ url: item.url, reason: 'http_status', status: f.result.status }); pages.push({ ...item, status: f.result.status, error: `HTTP ${f.result.status}` }); continue; }
-    pages.push(analyzePage(item, f.result.body, f.result.status, f.result.finalUrl));
+    pages.push(analyzePage(item, f.result.body, f.result.status, f.result.finalUrl, f.result.headers?.get('x-robots-tag') ?? null));
   }
 
   const templates = templateScores(pages.filter((p) => htmlByUrl.has(p.url) && p.role !== 'home').map((p) => ({ url: p.url, section: p.section, html: htmlByUrl.get(p.url)! })));
@@ -641,6 +689,8 @@ export async function auditSite(input: SiteAuditInput): Promise<SiteAudit> {
   const recommendations = [
     ...sectionRecommendations(sectionRows, pages, found.source),
     ...[redirectRecommendation(redirects, canonical)].filter((r): r is SiteRecommendation => !!r),
+    ...pageSignalRecommendations(pages.filter((p) => p.signals).map((p) => ({ url: p.url, signals: p.signals! })), true),
+    ...sitemapRecommendations(found),
   ];
   return { scope, pages, sections: sectionRows, redirects, canonicalOrigin: canonical, summary: siteSummary(pages), recommendations };
 }

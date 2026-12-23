@@ -13,6 +13,7 @@ import { ARD_PATHS, validateArd, type AiCatalogCheck } from '../_shared/geo/ard.
 import { runUaProbe, type UaProbe } from '../_shared/geo/ua-probe.ts';
 import { extractSchemaTypes, jsonLdNodes, nodeTypes } from '../_shared/geo/json-ld.ts';
 import { auditSite, isUtilityPage, sameSite, siteScopeLine, type SiteAudit } from '../_shared/geo/site-sample.ts';
+import { pageSignals, pageSignalRecommendations } from '../_shared/geo/page-signals.ts';
 
 // Score model version stored with each audit. v2 (2026-10) adds deterministic passage
 // citability, 14 AI crawlers with proper robots.txt groups, llms.txt validation,
@@ -34,6 +35,8 @@ import { auditSite, isUtilityPage, sameSite, siteScopeLine, type SiteAudit } fro
 // samples a deep page per section first, estimates thin pages from deep pages only and never flags a hub or a
 // contact/about/legal page as high-priority thin content. Citability scores and site-mode findings are
 // not directly comparable with v7.
+// 2026-12-23: schema depth, robots directives and sitemap checks (page-signals.ts) are recommendations without
+// score weight, so v8 scores stay comparable and the dashboard can compare runs.
 const SCORE_VERSION = 8;
 const GEO_UA = 'CortIQ-GEO-Audit/2.0';
 /** Site mode stops starting page fetches after this; pages left are stored as "not audited (time budget)". */
@@ -575,6 +578,7 @@ serve(async (req) => {
         homeUrl: pageFinal && sameSite(pageFinal, enteredOrigin) ? pageFinal : targetUrl,
         homeHtml: html,
         homeStatus: pageRes.value.status,
+        homeXRobotsTag: pageRes.value.headers.get('x-robots-tag'),
         enteredOrigin,
         robotsTxt,
         get: (url, o) => safeFetch(url, { ...o, headers: () => ({ 'User-Agent': GEO_UA }) }),
@@ -637,7 +641,8 @@ serve(async (req) => {
 
     const recommendations = [
       ...buildRecommendations(findings, schemaTypes, crawlerAccess, llms, rendering, security, citability, localBusiness, freshnessScore, pageModified, aiCatalog, headingSkips, controlNames, uaProbe, targetUrl),
-      ...(site?.recommendations ?? []),
+      // Schema depth and robots directives (no score weight): site mode reports them over every sampled page.
+      ...(site ? site.recommendations : pageSignalRecommendations([{ url: targetUrl, signals: pageSignals(html, pageRes.value.headers.get('x-robots-tag')) }], false)),
     ];
     // Site mode: the scores above are the home page's and the site files' (site score = home page score); the
     // sampled pages add findings and recommendations, never a score.

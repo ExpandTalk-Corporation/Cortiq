@@ -10,6 +10,9 @@ import { signalLine } from '../../../../supabase/functions/_shared/geo/fix-brief
 import {
   isSiteScope, NOT_AUDITED_LABEL, SOURCE_LABEL, siteScopeLine, type AuditScope,
 } from '../../../../supabase/functions/_shared/geo/site-report.ts';
+import {
+  compareAudits, formatDiff, overallChangeByUrl, previousAudit, type AuditRow,
+} from '../../../../supabase/functions/_shared/geo/audit-delta.ts';
 import { ROBOTS_TXT_ONLY_TOKENS } from '@/lib/aiBotRegistry';
 import { KEY_CRAWLERS } from '../../../../supabase/functions/_shared/geo/site-checks.ts';
 import type { UaProbe, ProbeReason } from '../../../../supabase/functions/_shared/geo/ua-probe.ts';
@@ -87,6 +90,72 @@ interface PageSummary {
   freshness_score: number;
   page_last_modified: string | null;
   created_at: string;
+  score_version: number | null;
+  /** findings.scope.mode: 'site' on site-mode audits. */
+  mode?: string | null;
+}
+
+// Typed as string: the JSON path alias otherwise sends the select-string type parser past its depth limit (TS2589).
+const PAGE_ROW_COLUMNS: string =
+  'url, overall_score, freshness_score, page_last_modified, created_at, score_version, mode:findings->scope->>mode';
+
+const toPageSummary = (a: GeoAudit): PageSummary => ({
+  url: a.url, overall_score: a.overall_score, freshness_score: a.freshness_score, page_last_modified: a.page_last_modified,
+  created_at: a.created_at, score_version: a.score_version, mode: (a.findings?.scope as { mode?: string } | undefined)?.mode ?? null,
+});
+
+function SinceLastAuditCard({ audit, history }: { audit: GeoAudit; history: GeoAudit[] }) {
+  const prev = previousAudit(history, audit);
+  if (prev.status === 'none') return null;
+  const when = new Date(prev.previous.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  if (prev.status === 'other_version') {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Previous audit of this URL ({when}) used score model v{prev.previous.score_version ?? 1}: not compared with this one (v{audit.score_version}).
+      </p>
+    );
+  }
+  const delta = compareAudits(prev.previous, audit);
+  const recLine = (r: { priority: string; issue: string; section?: string }, i: number) => (
+    <li key={i} className="flex items-start gap-2 text-xs">
+      <Badge variant="outline" className={`text-[10px] shrink-0 ${PRIORITY_BADGE[r.priority] ?? ''}`}>{r.priority}</Badge>
+      <span>{r.issue}</span>
+    </li>
+  );
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Clock className="h-4 w-4" /> Changed since the previous audit
+        </CardTitle>
+        <CardDescription>
+          Compared with the audit of {when} (same URL, same score model v{audit.score_version}). A score change is a change in
+          what this audit measures, not a measured change in AI traffic or citations.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {delta.scores.map((c) => (
+            <Badge key={c.label} variant="outline" className="text-xs font-normal">
+              {c.label} {c.before} → {c.after}{' '}
+              <span className={`ml-1 font-semibold ${c.diff > 0 ? 'text-green-400' : c.diff < 0 ? 'text-red-400' : 'text-muted-foreground'}`}>{formatDiff(c.diff)}</span>
+            </Badge>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div>
+            <p className="text-sm font-medium mb-2 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-green-400" /> No longer reported ({delta.resolved.length})</p>
+            {delta.resolved.length ? <ul className="space-y-1.5">{delta.resolved.map(recLine)}</ul> : <p className="text-xs text-muted-foreground">None.</p>}
+          </div>
+          <div>
+            <p className="text-sm font-medium mb-2 flex items-center gap-1.5"><AlertTriangle className="h-4 w-4 text-yellow-400" /> New in this audit ({delta.added.length})</p>
+            {delta.added.length ? <ul className="space-y-1.5">{delta.added.map(recLine)}</ul> : <p className="text-xs text-muted-foreground">None.</p>}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">{delta.stillOpen} {delta.stillOpen === 1 ? 'item is' : 'items are'} in both audits.</p>
+      </CardContent>
+    </Card>
+  );
 }
 
 interface AIVisibilityTabProps {
@@ -269,6 +338,9 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
 
   const [audit, setAudit] = useState<GeoAudit | null>(null);
   const [pages, setPages] = useState<PageSummary[]>([]);
+  // Recent full audits (comparison with the previous run) and every audit's summary row (the Change column).
+  const [history, setHistory] = useState<GeoAudit[]>([]);
+  const [allRows, setAllRows] = useState<AuditRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -289,20 +361,23 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
         .limit(50),
       supabase
         .from('geo_audits')
-        .select('url, overall_score, freshness_score, page_last_modified, created_at')
+        .select(PAGE_ROW_COLUMNS)
         .eq('site_id', siteId)
         .order('created_at', { ascending: false }),
     ]);
     // Audits of other domains (competitor checks) are kept, but the site's own page is shown first.
     const recent = (recentAudits ?? []) as unknown as GeoAudit[];
+    setHistory(recent);
+    const rows = (allAudits ?? []) as unknown as PageSummary[];
+    setAllRows(rows);
     setAudit(recent.find((a) => isOnSite(a.url, siteDomain)) ?? recent[0] ?? null);
     // Deduplicate: keep latest audit per URL
     const seen = new Set<string>();
     const deduped: PageSummary[] = [];
-    for (const row of allAudits ?? []) {
+    for (const row of rows) {
       if (!seen.has(row.url)) {
         seen.add(row.url);
-        deduped.push(row as PageSummary);
+        deduped.push(row);
       }
     }
     setPages(deduped);
@@ -340,11 +415,10 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
         throw new Error(msg);
       }
       setAudit(data.audit);
+      setHistory(prev => [data.audit, ...prev]);
+      setAllRows(prev => [toPageSummary(data.audit), ...prev]);
       // Refresh pages list with new entry
-      setPages(prev => {
-        const updated = prev.filter(p => p.url !== data.audit.url);
-        return [{ url: data.audit.url, overall_score: data.audit.overall_score, freshness_score: data.audit.freshness_score, page_last_modified: data.audit.page_last_modified, created_at: data.audit.created_at }, ...updated];
-      });
+      setPages(prev => [toPageSummary(data.audit), ...prev.filter(p => p.url !== data.audit.url)]);
       toast.success('AI Visibility audit complete');
       // The audit itself never depends on the AI note; say why it is missing instead of hiding it.
       if (data.ai?.error) toast.warning(`AI citability note: ${data.ai.error}`);
@@ -377,6 +451,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
   }
 
   const findings = (audit?.findings ?? {}) as SiteFindings;
+  const changeByUrl = overallChangeByUrl(allRows);
   const siteScope = isSiteScope(findings.scope) ? findings.scope : null;
 
   if (loading) {
@@ -503,6 +578,8 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
               </Card>
             ))}
           </div>
+
+          <SinceLastAuditCard audit={audit} history={history} />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Crawler access */}
@@ -834,6 +911,7 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                   <tr className="border-b text-muted-foreground text-xs">
                     <th className="text-left px-4 py-2 font-medium">Page</th>
                     <th className="text-center px-4 py-2 font-medium w-24">GEO</th>
+                    <th className="text-center px-4 py-2 font-medium w-24" title="GEO score change since the previous audit of the URL with the same score model">Change</th>
                     <th className="text-center px-4 py-2 font-medium w-24">Freshness</th>
                     <th className="text-left px-4 py-2 font-medium w-36">Last modified</th>
                     <th className="text-left px-4 py-2 font-medium w-36">Audited</th>
@@ -858,6 +936,14 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
                       </td>
                       <td className="px-4 py-2.5 text-center">
                         <span className={`font-semibold ${SCORE_COLOR(page.overall_score)}`}>{page.overall_score}</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-center text-xs">
+                        {(() => {
+                          const d = changeByUrl.get(page.url);
+                          return d == null
+                            ? <span className="text-muted-foreground opacity-50">—</span>
+                            : <span className={d > 0 ? 'text-green-400' : d < 0 ? 'text-red-400' : 'text-muted-foreground'}>{formatDiff(d)}</span>;
+                        })()}
                       </td>
                       <td className="px-4 py-2.5 text-center">
                         <span className={`font-semibold ${SCORE_COLOR(page.freshness_score)}`}>{page.freshness_score}</span>
