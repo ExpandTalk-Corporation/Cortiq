@@ -9,7 +9,10 @@
 import { auditScopeLine, LIGHTHOUSE_WIDTHS, lighthouseCommands } from './site-checks.ts';
 import { MIN_PASSAGE_WORDS, type PassageSignals } from './citability.ts';
 import { ardDraft } from './ard.ts';
-import { htaccessRedirectRule, isSiteScope, NOT_AUDITED_LABEL, REDIRECT_HOSTING_NOTE, siteScopeLine } from './site-report.ts';
+import {
+  hostForwarding, hostForwardingStep, htaccessRedirectRule, isSiteScope, NOT_AUDITED_LABEL, redirectEvidence,
+  REDIRECT_HOSTING_NOTE, type RedirectOrigin, siteScopeLine,
+} from './site-report.ts';
 
 export interface FixBriefRecommendation {
   key?: string;
@@ -135,7 +138,7 @@ const VERIFY: Record<string, string> = {
   section_thin: 'Run `curl -s` on the listed pages: the text that answers the page\'s question is in the HTML response. Re-run the CortIQ AI Visibility audit: the section\'s thin count drops.',
   section_template_text: 'Compare two of the listed pages side by side: each has text that is only about that page. Re-run the CortIQ AI Visibility audit: the section is no longer flagged.',
   section_stub_pages: 'Open the listed pages: each has body text under the heading, or is left out of the sitemap if it should not be indexed.',
-  redirect_drops_path: 'Run `curl -sI` on the old host with a path (for example `/llms.txt`): the `Location` header ends with the same path on the canonical host, then 200.',
+  redirect_drops_path: 'Run `curl -sI` on the old host with a path and a query string (for example `/llms.txt?x=1`): the `Location` header ends with the same path and query string on the canonical host, then 200.',
   robots_noindex: 'Run `curl -sI {url}` (no `X-Robots-Tag: noindex`) and View source (no `noindex` in `<meta name="robots">` or `<meta name="googlebot">`). Then Search Console → URL Inspection: "Indexing allowed? Yes".',
   robots_nosnippet: 'Run `curl -sI {url}` and View source: no `nosnippet` or `max-snippet:0` in the X-Robots-Tag header or the robots meta tags.',
   robots_noai: 'Run `curl -sI {url}` and View source: `noai`/`noimageai` are gone, or stay on purpose. Run `curl -s {origin}/robots.txt` to check the training crawler groups.',
@@ -205,6 +208,16 @@ function jsonLdDraft(audit: FixBriefAudit, origin: string): string {
   return `<script type="application/ld+json">\n${JSON.stringify(graph, null, 2)}\n</script>`;
 }
 
+/** The check for host forwarding: the path survives and the answer comes from the site's own web server. */
+function hostForwardingVerify(c: RedirectOrigin, canonical: string): string {
+  const u = new URL(c.requested);
+  const path = u.pathname === '/' ? '/llms.txt' : u.pathname;
+  const marker = c.missingHeaders?.[0];
+  return `Run \`curl -sI "${u.origin}${path}?x=1"\`: \`Location: ${canonical}${path}?x=1\`` +
+    (marker ? `, and the response carries \`${marker}\`, a header the site itself sends: it shows the request reached the web server.` : '.') +
+    ' Then the new location answers 200.';
+}
+
 function draftFor(key: string, audit: FixBriefAudit, origin: string): string | null {
   const lang = audit.citability_details?.language;
   switch (key) {
@@ -223,7 +236,16 @@ function draftFor(key: string, audit: FixBriefAudit, origin: string): string | n
       return '```html\n<meta name="description" content="TODO: verify — 120–160 characters saying what the page offers and for whom">\n```';
     case 'redirect_drops_path': {
       const canonical = str(audit.findings?.canonicalOrigin) || origin;
-      return `\`.htaccess\` rule for the site root (Apache):\n\n\`\`\`apache\n${htaccessRedirectRule(canonical)}\n\`\`\`\n\n${REDIRECT_HOSTING_NOTE}`;
+      const rule = `\`\`\`apache\n${htaccessRedirectRule(canonical)}\n\`\`\``;
+      const fwd = hostForwarding(audit.findings?.redirects);
+      if (fwd) {
+        return `The redirect is likely made before the web server (host or registrar forwarding): ${redirectEvidence(fwd)}. ` +
+          `A rule in \`.htaccess\` alone does not change it.\n\n` +
+          `1. ${hostForwardingStep(fwd, canonical)}\n` +
+          `2. Then make sure the site root's \`.htaccess\` (Apache) has this rule, which keeps the path and query string. ` +
+          `If it is already there, step 1 is all that is needed:\n\n${rule}`;
+      }
+      return `\`.htaccess\` rule for the site root (Apache):\n\n${rule}\n\n${REDIRECT_HOSTING_NOTE}`;
     }
     case 'html_lang_mismatch':
     case 'html_lang_missing':
@@ -393,7 +415,8 @@ export function buildFixBrief(audit: FixBriefAudit): string {
   if (!recs.length) out.push('The audit found nothing to fix on this page.', '');
   recs.forEach((rec, i) => {
     const key = recKey(rec);
-    const verify = (VERIFY[key] ?? 'Re-run the CortIQ AI Visibility audit: the issue is gone.')
+    const fwd = key === 'redirect_drops_path' ? hostForwarding(audit.findings?.redirects) : null;
+    const verify = fwd ? hostForwardingVerify(fwd, str(audit.findings?.canonicalOrigin) || origin) : (VERIFY[key] ?? 'Re-run the CortIQ AI Visibility audit: the issue is gone.')
       .replace(/{lighthouseMobile}/g, () => lh.mobile).replace(/{lighthouseDesktop}/g, () => lh.desktop)
       .replace(/{lighthouseAgentic}/g, () => lighthouseCommands(audit.url, 'agentic-browsing').mobile)
       .replace(/{mobileWidth}/g, String(LIGHTHOUSE_WIDTHS.mobile)).replace(/{desktopWidth}/g, String(LIGHTHOUSE_WIDTHS.desktop))

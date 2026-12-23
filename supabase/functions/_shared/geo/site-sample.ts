@@ -9,10 +9,11 @@ import { checkRendering, checkHeadingOrder, checkControlNames, countRawWords, co
 import { extractSchemaTypes } from './json-ld.ts';
 import { analyzeCitability } from './citability.ts';
 import { pageSignals, pageSignalRecommendations, type PageSignalKey } from './page-signals.ts';
-import { plural, REDIRECT_HOSTING_NOTE, type AuditScope, type SampleSource } from './site-report.ts';
+import { hostForwardingStep, plural, redirectEvidence, REDIRECT_HOSTING_NOTE, type AuditScope, type RedirectMadeBy, type SampleSource } from './site-report.ts';
 
 export { htaccessRedirectRule, REDIRECT_HOSTING_NOTE, siteScopeLine } from './site-report.ts';
-export type { AuditScope, NotAuditedReason, SampleSource } from './site-report.ts';
+export { hostForwarding, hostForwardingStep, redirectEvidence } from './site-report.ts';
+export type { AuditScope, NotAuditedReason, RedirectMadeBy, RedirectOrigin, SampleSource } from './site-report.ts';
 
 export const MAX_PAGES = 15;               // home included
 export const PER_SECTION = 2;
@@ -34,14 +35,21 @@ export interface Fetched {
   status: number;
   body: string;
   finalUrl?: string;
-  hops?: Array<{ url: string; status: number }>;
+  hops?: Hop[];
   headers?: Headers;
 }
-export type Getter = (url: string, opts: { maxBytes: number; timeoutMs: number }) => Promise<Fetched>;
+export interface Hop {
+  url: string;
+  status: number;
+  /** Redirect checks only: response header names (lowercase). */
+  headerNames?: string[];
+  server?: string;
+}
+export type Getter = (url: string, opts: { maxBytes: number; timeoutMs: number; hopHeaders?: boolean }) => Promise<Fetched>;
 
 const PAGE_FETCH = { maxBytes: 1_500_000, timeoutMs: 8000 };
 const SITEMAP_FETCH = { maxBytes: 3_000_000, timeoutMs: 6000 };
-const REDIRECT_FETCH = { maxBytes: 16_000, timeoutMs: 5000 };
+const REDIRECT_FETCH = { maxBytes: 16_000, timeoutMs: 5000, hopHeaders: true };
 
 const ok = (r: { status: number }) => r.status >= 200 && r.status < 300;
 const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, '');
@@ -352,12 +360,36 @@ export function templateScores(pages: Array<{ url: string; section: string; html
 
 export interface RedirectCheck {
   requested: string;
-  hops: Array<{ url: string; status: number }>;
+  hops: Hop[];
   finalUrl: string | null;
   status: number | null;
   dropsPath: boolean;
   error?: string;
+  /** Set by classifyRedirects on checks with a redirect hop. */
+  madeBy?: RedirectMadeBy;
+  missingHeaders?: string[];
+  redirectServer?: string;
+  siteServer?: string;
 }
+
+// Headers that differ per response (body, caching, cookies) or come from the application rather than the web
+// server's own configuration: their absence on a redirect says nothing about who made it.
+const IGNORED_HEADERS = new Set([
+  'date', 'server', 'location', 'content-type', 'content-length', 'content-encoding', 'content-language',
+  'content-disposition', 'transfer-encoding', 'connection', 'keep-alive', 'etag', 'last-modified', 'accept-ranges',
+  'vary', 'cache-control', 'expires', 'pragma', 'age', 'set-cookie', 'link', 'refresh', 'x-powered-by',
+  'x-pingback', 'x-redirect-by', 'x-robots-tag', 'x-served-by', 'x-timer', 'cf-cache-status', 'cf-ray',
+  'x-litespeed-cache', 'alt-svc', 'nel', 'report-to', 'reporting-endpoints',
+]);
+const MAX_MISSING = 6;
+
+function trimHop(h: Hop): Hop {
+  if (!h.headerNames) return { url: h.url, status: h.status };
+  const names = h.headerNames.filter((n) => !IGNORED_HEADERS.has(n) && !n.startsWith('x-cache') && !n.startsWith('x-wp-')).slice(0, 40);
+  return { url: h.url, status: h.status, headerNames: names, ...(h.server ? { server: h.server } : {}) };
+}
+
+const serverName = (s?: string) => (s ?? '').trim().split(/[\s/(]/)[0].toLowerCase();
 
 const normPath = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p) || '/';
 
@@ -372,7 +404,35 @@ export function dropsPath(requested: string, finalUrl: string): boolean {
 export function redirectCheck(requested: string, res: Fetched | null, error?: string): RedirectCheck {
   if (!res) return { requested, hops: [], finalUrl: null, status: null, dropsPath: false, error: error ?? 'no answer' };
   const finalUrl = res.finalUrl ?? requested;
-  return { requested, hops: res.hops ?? [], finalUrl, status: res.status, dropsPath: dropsPath(requested, finalUrl) };
+  return { requested, hops: (res.hops ?? []).map(trimHop), finalUrl, status: res.status, dropsPath: dropsPath(requested, finalUrl) };
+}
+
+/**
+ * Compares each check's first 3xx response with the canonical home page's 200 response. A path-dropping redirect
+ * that lacks two or more of the site's own headers, or names another server, is `before_web_server` (host or
+ * registrar forwarding: .htaccess never sees the request). Same headers and server = `web_server`. No headers
+ * recorded or mixed signals = `unknown`. An inference: Apache's `Header set` without `always` also leaves headers
+ * off redirects the web server makes itself, so copy says "likely".
+ */
+export function classifyRedirects(checks: RedirectCheck[], canonical: string): RedirectCheck[] {
+  const base = checks.find((c) => c.status === 200 && c.hops.length === 1 && !!c.hops[0].headerNames
+    && new URL(c.requested).origin === canonical && new URL(c.requested).pathname === '/')?.hops[0];
+  return checks.map((c) => {
+    const hop = c.hops.find((h) => h.status >= 300 && h.status < 400);
+    if (!hop) return c;
+    if (!base?.headerNames || !hop.headerNames) return { ...c, madeBy: 'unknown' };
+    const missing = base.headerNames.filter((n) => !hop.headerNames!.includes(n));
+    const rs = serverName(hop.server), ss = serverName(base.server);
+    const otherServer = !!rs && !!ss && rs !== ss;
+    const madeBy: RedirectMadeBy = !missing.length && !otherServer ? 'web_server'
+      : c.dropsPath && (missing.length >= 2 || otherServer) ? 'before_web_server' : 'unknown';
+    return {
+      ...c, madeBy,
+      ...(missing.length ? { missingHeaders: missing.slice(0, MAX_MISSING) } : {}),
+      ...(rs ? { redirectServer: rs } : {}),
+      ...(ss ? { siteServer: ss } : {}),
+    };
+  });
 }
 
 /** www.example.com ↔ example.com; null for an IP address or a host with no counterpart. */
@@ -506,11 +566,27 @@ export function redirectRecommendation(checks: RedirectCheck[], canonical: strin
   const dropping = checks.filter((c) => c.dropsPath);
   if (!dropping.length) return null;
   const examples = dropping.slice(0, 3).map((c) => `${c.requested} → ${c.finalUrl}`).join('; ');
-  return {
-    key: 'redirect_drops_path', priority: 'high', category: 'Technical', urls: dropping.map((c) => c.requested),
-    issue: `Redirect drops the path: ${examples}`,
-    fix: `Make the redirect keep the path, so ${new URL(dropping[0].requested).pathname} ends on ${canonical}${new URL(dropping[0].requested).pathname}. AI crawlers that follow it now get the home page instead of the file or page. The fix brief has an .htaccess rule. ${REDIRECT_HOSTING_NOTE}`,
-  };
+  const path = new URL(dropping[0].requested).pathname;
+  const keep = `Make the redirect keep the path, so ${path} ends on ${canonical}${path}. AI crawlers that follow it now get the home page instead of the file or page.`;
+  const base = { key: 'redirect_drops_path', priority: 'high', category: 'Technical', urls: dropping.map((c) => c.requested) };
+  const forwarded = dropping.find((c) => c.madeBy === 'before_web_server');
+  if (forwarded) {
+    return {
+      ...base,
+      issue: `Redirect drops the path, likely host or registrar forwarding: ${examples}`,
+      fix: `${keep} The redirect is likely made before the web server: ${redirectEvidence(forwarded)}. ` +
+        `${hostForwardingStep(forwarded, canonical)} Then the .htaccess rule in the fix brief keeps the path and query string.`,
+    };
+  }
+  if (dropping.every((c) => c.madeBy === 'web_server')) {
+    return {
+      ...base,
+      issue: `Redirect drops the path: ${examples}`,
+      fix: `${keep} The redirect carries the same headers as the site, so the site's own web server likely makes it: ` +
+        'change that rule (.htaccess, server config or the CMS redirect setting). The fix brief has an .htaccess rule.',
+    };
+  }
+  return { ...base, issue: `Redirect drops the path: ${examples}`, fix: `${keep} The fix brief has an .htaccess rule. ${REDIRECT_HOSTING_NOTE}` };
 }
 
 /** Days that count as "every URL has the same lastmod" only from this many dated URLs. */
@@ -602,8 +678,9 @@ export async function auditSite(input: SiteAuditInput): Promise<SiteAudit> {
   const redirectRuns = await runPaced(targets, (url) => get(url, REDIRECT_FETCH), {
     deadline: Math.max(input.deadline, (input.now ?? Date.now)()) + 15_000, concurrency: 2, gapMs: 200, now: input.now, sleep: input.sleep,
   });
-  const redirects = redirectRuns.map((r) => redirectCheck(r.item, r.result ?? null, r.skipped ? 'not checked (time budget)' : r.error));
-  const canonical = canonicalOrigin(redirects.filter((c) => new URL(c.requested).pathname === '/' && new URL(c.requested).origin === input.enteredOrigin), origin);
+  const checked = redirectRuns.map((r) => redirectCheck(r.item, r.result ?? null, r.skipped ? 'not checked (time budget)' : r.error));
+  const canonical = canonicalOrigin(checked.filter((c) => new URL(c.requested).pathname === '/' && new URL(c.requested).origin === input.enteredOrigin), origin);
+  const redirects = classifyRedirects(checked, canonical);
 
   const scope: AuditScope = {
     mode: 'site', source: found.source, from: found.from, partial: found.partial, urlsFound: found.urls.length,
