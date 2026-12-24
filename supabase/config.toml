@@ -142,6 +142,9 @@ verify_jwt = false
 [functions.pipeline-freshness]
 verify_jwt = false
 
+[functions.measurement-intel]
+verify_jwt = false
+
 [functions.weekly-report]
 verify_jwt = false
 

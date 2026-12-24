@@ -445,8 +445,31 @@ Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Pl
   Keys = `SERIES_KEYS` (test). A down alert makes a day `not_measured` only when it covers the whole local day.
 - **Quality periods:** `measurement_quality_periods` (service role writes; owner reports never `confirmed_fault`).
 - **Evidence:** one shape, `_shared/measurement-intel/evidence.ts`; inferred evidence is never `confirmed`.
-- Retention: `measurement_intel_retention()` (cron `25 4 * * *`): change log site cutoff but ≥ 400 days; quality
-  periods and external conversions at the site cutoff.
+- **Detector (PR 2):** `measurement-intel` Edge Function, cron hourly at :47 (`x-cron-secret` from Vault,
+  `measurement_intel_cron_secret_matches`). `runOnce()` (`_shared/measurement-intel/run.ts`): recover → claim →
+  `evaluateSiteDay()` → apply, over a `Store` (`supabase-store.ts`; tests and the backtest use `memory-store.ts`).
+- **Run contract (§7.4):** `measurement_intel_runs`, one row per site day and version. RPCs `mi_recover_stale_runs`,
+  `mi_claim_site_days`, `mi_apply_site_day` (one transaction; raises when the attempt is not the current one),
+  `mi_fail_run`. One running run per site, stale after 15 min, failed after 3 attempts, at most 3 days of catch-up,
+  oldest first, never today or a day before its collectors' settle hours.
+- **Baseline:** every number is in `thresholds.ts` (`DETECTOR_VERSION`). Bonferroni cut over the site's family of tests;
+  after a `MATERIAL_SETTINGS` change on day c, [c, c+6] is scored on the old baseline and from c+7 only new-method
+  days count (`insufficient_history` until there are enough). `not_measured`/`unknown` days never count.
+- **Diagnosis:** `diagnosis.ts` is deterministic (`DIAGNOSIS_RULES_VERSION`); the §8 guards each have a test.
+  History is append-only (`measurement_incident_diagnoses`, `current_diagnosis_id`). Time overlap alone never groups.
+  `confirmed_fault` needs evidence with `direct: true` (`mi-confirmed-fault.test.mjs`).
+- **Siblings:** a sibling is "steady" only if it holds against its last 28 undisturbed days and against the days before
+  them; otherwise a lasting traffic drop is headlined as a measurement fault (2026-12-24). No answer is better than that.
+- **Shadow until the gate:** `visible_to_owner` is false; owners see no anomaly, incident, diagnosis or incident quality
+  row; admins (`has_role`) see all. No email, AI call or notify column. Bump a version on any rule change.
+- **Backtest:** `node scripts/measurement-intel/backtest.mjs --synthetic --inject [--split dev|validation|test]`
+  (CI fixture in `tests/measurement-intel/fixtures/`). Splits 60/20/20 by time; the test split once per version.
+  Real data: `export-series.mjs <site> <from> <to>` writes to `MI_DATA_DIR`, which must be outside the repo; real
+  exports, labels and reports are never committed. Known limitation: the 28-day fallback (before six same-weekday
+  weeks) can flag weekend days on sites with a strong weekly pattern.
+- Retention: `measurement_intel_retention()` (cron `25 4 * * *`): change log site cutoff but ≥ 400 days; external
+  conversions at the site cutoff; anomalies, incidents (with their diagnoses and quality rows) and other quality
+  periods when `day_to` is older than `least(site cutoff, 400)` days; runs after 400 days.
 - **Import run contract (PR 1b):** one `running` row per site and source (`external_import_runs_one_running`;
   ga4-import answers 409 `import_running`). A truncated run must pass `p_through` (`replaceThrough`: the day before the
   range when nothing is complete); `complete_through` records it. An older run never overwrites days a newer finished

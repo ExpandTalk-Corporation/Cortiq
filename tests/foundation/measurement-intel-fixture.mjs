@@ -1,18 +1,25 @@
 // PGlite schema for the Measurement Intelligence tests: the measurement health fixture plus stubs of the log tables
-// (only the columns and policies the migrations read, matching prod) and the PR 0 / PR 1 migrations.
+// (only the columns and policies the migrations read, matching prod) and the PR 0 / PR 1 / PR 2 migrations.
 import { readdirSync, readFileSync } from 'node:fs';
 import { measurementDb, asUser, OWNER, OTHER, S1, S2 } from './measurement-fixture.mjs';
 
 export { asUser, OWNER, OTHER, S1, S2 };
+export const ADMIN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 const MIG = new URL('../../supabase/migrations/', import.meta.url);
-export const INTEL_MIGRATIONS = ['_ga4_external_conversions.sql', '_site_change_log.sql', '_measurement_series.sql', '_ga4_run_contract.sql', '_measurement_series_collectors.sql'];
+export const INTEL_MIGRATIONS = ['_ga4_external_conversions.sql', '_site_change_log.sql', '_measurement_series.sql', '_ga4_run_contract.sql', '_measurement_series_collectors.sql', '_measurement_incidents.sql'];
 const own = `site_id IN (SELECT id FROM public.sites WHERE user_id = auth.uid())`;
 
 /** upTo = how many of INTEL_MIGRATIONS to load (Task 2 tests run before the series migration exists). */
 export async function intelDb({ upTo = INTEL_MIGRATIONS.length } = {}) {
   const pg = await measurementDb();
   await pg.exec(`
+    CREATE TYPE public.app_role AS ENUM ('admin', 'moderator', 'user');
+    CREATE TABLE public.user_roles (user_id uuid, role public.app_role);
+    INSERT INTO public.user_roles VALUES ('${ADMIN}', 'admin');
+    CREATE FUNCTION public.has_role(_user_id uuid, _role public.app_role) RETURNS boolean LANGUAGE sql STABLE
+      SECURITY DEFINER SET search_path = '' AS $$
+      SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role) $$;
     ALTER TABLE public.sites ADD COLUMN tracking_mode text NOT NULL DEFAULT 'full',
       ADD COLUMN aggregate_enabled_at timestamptz, ADD COLUMN reported_channel_enabled_at timestamptz,
       ADD COLUMN consent_setup text, ADD COLUMN consent_cmp text, ADD COLUMN banner_language text DEFAULT 'auto',
