@@ -2,6 +2,7 @@ import { createClient } from '../_shared/supabase.ts';
 import { PIPELINES, alertSentence, pipelineLabel, type Pipeline, type PipelineAlert } from '../_shared/pipeline-alerts.ts';
 import { conversionEmailBody, type ConversionAlert } from '../_shared/conversion-alerts.ts';
 import { escapeHtml as escape, sendAlertEmail } from '../_shared/resend.ts';
+import { sitesWithAlertEmails } from '../_shared/alert-email-opt-in.ts';
 
 // Hourly from pg_cron (x-cron-secret, checked against a vault secret; verify_jwt is off in config.toml).
 // check_pipeline_freshness() opens and resolves pipeline alerts; check_conversion_alerts() does the same for
@@ -40,7 +41,9 @@ async function emailOwners<T extends Alert>(
   body: (domain: string, opened: T[], resolved: T[]) => { subject: string; html: string },
 ): Promise<number> {
   const bySite = Map.groupBy(pending, (a) => a.site_id);
-  const { data: sites } = await supabase.from('sites').select('id, domain, user_id').in('id', [...bySite.keys()]);
+  const optedIn = await sitesWithAlertEmails(supabase, [...bySite.keys()]);
+  if (!optedIn.size) return 0;
+  const { data: sites } = await supabase.from('sites').select('id, domain, user_id').in('id', [...optedIn]);
   let emailed = 0;
   for (const site of sites ?? []) {
     const { data: owner } = await supabase.auth.admin.getUserById(site.user_id);

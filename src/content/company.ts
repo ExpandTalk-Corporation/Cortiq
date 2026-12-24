@@ -85,8 +85,8 @@ export const SECURITY: ContentPageData = {
           type: 'list',
           items: [
             '**Cloudflare** (USA): edge analytics and geo lookup, with the Cloudflare integration.',
-            '**Resend** (USA, EU-US Data Privacy Framework): when you send a report export by email.',
-            '**Anthropic** (USA, Standard Contractual Clauses): AI insights on the dashboard, which receive aggregated statistics only.',
+            '**Resend** (USA, EU-US Data Privacy Framework): when you send a report export by email, or turn on alert emails or the weekly report.',
+            '**Anthropic** (USA, Standard Contractual Clauses): AI insights on the dashboard (aggregated statistics) and the AI review of bot traffic (bot names, user agents, countries, page paths and counts). Prompts and outputs are normally kept by Anthropic for up to 30 days.',
           ],
         },
         { type: 'p', text: 'Services you connect with your own account act under your own agreement with them, not as our subprocessors: Google Analytics, Search Console and Google Ads, HubSpot, and Anthropic (AI features with your own API key).' },
@@ -399,6 +399,11 @@ export const CHANGELOG: ContentPageData = {
         {
           type: 'list',
           items: [
+            '**Numbers that say what they are (5.5.29).** Reports show a database error as an error and missing data as "Not measured" with how to fix it, never as 0. Long periods are counted in full instead of stopping at 1,000 rows. An order is counted once, and amounts in different currencies are no longer added together.',
+            '**Emails you choose.** A weekly report and alert emails, both off until you turn them on under Measurement health.',
+            '**Server log import** reads large files in parts, shows progress and does not count the same file twice.',
+            '**Accessibility.** The public site is checked against WCAG 2.2 A and AA rules with automated tests, and for broken links, on every change. Automated tests do not find every problem.',
+            '**Data Processing Agreement 1.10 (24 December 2026).** Anthropic\'s retention of prompts and outputs is stated, the AI review of bot traffic is added to the Anthropic row, and Resend\'s role covers alert emails and the weekly report. No provider is added or replaced. Not a material change under section 12 of the Terms of Service. [Read the DPA](/dpa/).',
             '**Funnels (5.5.28).** Save multi-step funnels and see how many visits reach each step, within one visit. A step matches an event (page view, click, conversion, form submitted or abandoned, ecommerce event) and a page path, exact or by prefix, and can filter on properties your site sends with `props`. Built from consented visits only; visits a site keeps in memory only are left out of the report.',
             '**Data Processing Agreement 1.9 (17 December 2026).** The sequence of events within one visit (event name, page path without query, time and limited event properties) is added to the visitor analytics data categories, for funnel reports. Same purpose, same analytics consent and same retention as the events it is built from; email-, ID- and token-like values are masked. Not a material change under section 12 of the Terms of Service. [Read the DPA](/dpa/).',
           ],

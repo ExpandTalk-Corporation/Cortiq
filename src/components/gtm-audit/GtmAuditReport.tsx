@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import type { ReportData } from "../../../supabase/functions/_shared/gtm-audit/report";
 import type { ConsentStatus, MigrationClass, TagRow } from "../../../supabase/functions/_shared/gtm-audit/types";
 import { MIGRATION_CLASSES } from "../../../supabase/functions/_shared/gtm-audit/types";
@@ -129,14 +130,14 @@ export function GtmAuditReport({ report, sample }: Props) {
           </div>
         </div>
         <p className="text-xs text-muted-foreground">Only dependencies inside this container are shown. Code on the site or in another container can also rely on a tag.</p>
-        <div className="overflow-x-auto rounded-lg border">
+        <ScrollRegion label="Tags table" className="rounded-lg border">
           <table className="w-full min-w-[960px] text-sm">
             <thead className="bg-muted/50 text-left">
               <tr><th className="p-2">Tag</th><th className="p-2">Vendor</th><th className="p-2">Sends to</th><th className="p-2">Triggers</th><th className="p-2">Consent</th><th className="p-2">Plan</th><th className="p-2">Relied on by</th></tr>
             </thead>
             <tbody className="divide-y">
               {tags.map((t) => (
-                <tr key={t.id} className={t.paused ? "opacity-60" : ""}>
+                <tr key={t.id} className={t.paused ? "bg-muted/40 italic" : ""}>
                   <td className="p-2 align-top"><div className="font-medium">{t.name}</div><div className="text-xs text-muted-foreground">{t.typeLabel}{t.paused ? " · paused" : ""}</div></td>
                   <td className="p-2 align-top">{t.vendorName}</td>
                   <td className="p-2 align-top break-all text-xs">{t.sendsTo.join(", ") || "—"}</td>
@@ -148,7 +149,7 @@ export function GtmAuditReport({ report, sample }: Props) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </section>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { readAllRows } from '@/lib/readAllRows';
 
 export interface ServerLogAnalytics {
   id: string;
@@ -13,6 +14,8 @@ export interface ServerLogAnalytics {
   country_code: string | null;
   referrer_domain: string | null;
   avg_load_time_ms: number | null;
+  /** Page views with a load time; 0 = not measured. */
+  load_time_samples: number;
   status_2xx: number;
   status_3xx: number;
   status_4xx: number;
@@ -29,16 +32,16 @@ export function useServerLogAnalytics(
   return useQuery({
     queryKey: ['server-log-analytics', siteId, range.from, range.to],
     queryFn: async () => {
-      const { data, error } = await supabase
+      // Every row, in pages: one request stops at 1000.
+      return readAllRows<ServerLogAnalytics>((from, to) => supabase
         .from('server_log_analytics')
         .select('*')
         .eq('site_id', siteId)
         .gte('date', range.from)
         .lte('date', range.to)
-        .order('date', { ascending: false });
-
-      if (error) throw error;
-      return data as ServerLogAnalytics[];
+        .order('date', { ascending: false })
+        .order('id')
+        .range(from, to) as any);
     },
     enabled: !!siteId
   });

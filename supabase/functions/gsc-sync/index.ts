@@ -154,23 +154,14 @@ async function syncMonth(supabase: Supabase, accessToken: string, credential: Cr
     queryGSC(accessToken, property_url, periodStart, queryEnd, 'page', PAGE_ROWS),
   ]);
 
-  // Replace the whole month, so a query that dropped out of the top rows does not linger.
-  const { error: deleteError } = await supabase
-    .from('gsc_data')
-    .delete()
-    .eq('site_id', site_id)
-    .eq('period_start', periodStart)
-    .eq('period_end', periodEnd);
-  if (deleteError) throw deleteError;
-
+  // Replace the whole month, in one transaction,
+  // so a query that dropped out of the top rows does not linger and a failure keeps the old rows.
   const rows = [
-    ...queries.map((r) => ({ site_id, period_start: periodStart, period_end: periodEnd, dimension: 'query', ...r })),
-    ...pages.map((r) => ({ site_id, period_start: periodStart, period_end: periodEnd, dimension: 'page', ...r })),
+    ...queries.map((r) => ({ dimension: 'query', ...r })),
+    ...pages.map((r) => ({ dimension: 'page', ...r })),
   ];
-  if (rows.length > 0) {
-    const { error } = await supabase.from('gsc_data').insert(rows);
-    if (error) throw error;
-  }
+  const { error } = await supabase.rpc('replace_gsc_data', { p_site_id: site_id, p_from: periodStart, p_to: periodEnd, p_rows: rows });
+  if (error) throw error;
 
   // AI search types: replace only the type/dimension pairs the API answered for,
   // so an unavailable type or a transient failure keeps what was synced before.

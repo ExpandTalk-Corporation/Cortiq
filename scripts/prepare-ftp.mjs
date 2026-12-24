@@ -11,7 +11,7 @@ const { latest, versions } = JSON.parse(fs.readFileSync(path.join(root, 'src', '
 const pinned = Object.entries(versions).flatMap(([v, { files }]) => Object.keys(files).map(f => `v/${v}/${f}`));
 // Snippets with a fixed banner language load consent-banner.<lang>.js (scripts/banner-languages.mjs).
 const bannerLangs = Object.keys(versions[latest].files).filter(f => /^consent-banner\.[a-z]{2}\.js$/.test(f));
-for (const file of ['index.html', '.htaccess', 'cortiq.js', 'consent-banner.min.js', ...bannerLangs, 'assets', 'v/.htaccess', ...pinned]) {
+for (const file of ['index.html', '404.html', '.htaccess', 'cortiq.js', 'consent-banner.min.js', ...bannerLangs, 'assets', 'v/.htaccess', ...pinned]) {
   if (!fs.existsSync(path.join(dist, file))) throw new Error(`Missing FTP artifact: ${file}`);
 }
 // Only remove the generated SSR bundle after prerendering succeeds.

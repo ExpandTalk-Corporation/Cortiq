@@ -12,7 +12,7 @@ export const DPA: ContentPageData = {
   "cta": false,
   "eyebrow": "Legal",
   "h1": "Data Processing Agreement",
-  "lead": "Version 1.9, dated 17 December 2026. This agreement governs how CortIQ processes your website visitors' personal data on your behalf (GDPR art. 28). It is part of the [Terms of Service](/terms/).",
+  "lead": "Version 1.10, dated 24 December 2026. This agreement governs how CortIQ processes your website visitors' personal data on your behalf (GDPR art. 28). It is part of the [Terms of Service](/terms/).",
   "sections": [
     {
       "id": "parties",
@@ -272,14 +272,14 @@ export const DPA: ContentPageData = {
             ],
             [
               "Plus Five Five, Inc., trading as Resend (USA)",
-              "Email delivery of large report exports (over 10,000 rows) — Resend receives the recipient's address and a download link to EU storage that expires after one hour, not the export itself",
+              "Email delivery of large report exports (over 10,000 rows) — Resend receives the recipient's address and a download link to EU storage that expires after one hour, not the export itself; and, only if the Customer turns them on, site alerts and a weekly report with aggregated site figures, sent to the account owner's address. For these, Resend receives the address and the content of the email",
               "USA",
               "EU-US Data Privacy Framework; SCCs, Module 3",
               "[Resend DPA](https://resend.com/legal/dpa)"
             ],
             [
               "Anthropic, PBC (USA)",
-              "AI insights on the dashboard overview and the KPI dashboard, using CortIQ's own API key. Receives aggregated statistics only: for the overview, page paths without query strings, page-view and session counts, device breakdown, form names and conversion rates; for the KPI dashboard, monthly KPI figures and traffic-channel totals. No visitor identifiers, IP addresses or email addresses",
+              "AI insights on the dashboard overview and the KPI dashboard, and the AI review of bot traffic, using CortIQ's own API key. For the overview, receives aggregated statistics: page paths without query strings, page-view and session counts, device breakdown, form names and conversion rates; for the KPI dashboard, monthly KPI figures and traffic-channel totals; for the bot review, bot names, user agents of the detected bots, countries, page paths and counts. No visitor identifiers, IP addresses or email addresses. Anthropic's standard retention is up to 30 days for prompts and outputs, longer where needed to enforce its usage policy or required by law; the default model, Claude Opus 5.6, requires 30-day retention",
               "USA",
               "SCCs, Module 3",
               "Anthropic's Data Processing Addendum (part of its Commercial Terms)"
@@ -344,7 +344,7 @@ export const DPA: ContentPageData = {
             ],
             [
               "Anthropic (Claude API), with the Customer's own key",
-              "AI assistant and GEO analysis send relevant analytics results to Anthropic. (AI insights with CortIQ's key are listed in Section 6.1.)",
+              "AI assistant and GEO analysis send relevant analytics results to Anthropic. The AI assistant uses Claude Opus 5.6 unless the Customer chooses another model; that model requires 30-day retention of prompts and outputs under the Customer's own Anthropic account. (AI insights with CortIQ's key are listed in Section 6.1.)",
               "The Customer's own Anthropic API key"
             ],
             [
@@ -384,7 +384,7 @@ export const DPA: ContentPageData = {
             "**Supabase, Inc.** — data is stored in AWS eu-north-1 (Stockholm). Supabase is a US company, and access to the data by Supabase or its own sub-processors from outside the EEA can be a transfer. Such transfers are covered by the European Commission's Standard Contractual Clauses (Implementing Decision (EU) 2021/914), Module 3 (processor to processor), which are incorporated in the Supabase DPA (Art. 46.2(c) GDPR). Supabase's DPA does not rely on the EU-US Data Privacy Framework.",
             "**Loopia AB** — processing in Sweden. No transfer.",
             "**Resend** — data is processed in the USA. Resend participates in the EU-US Data Privacy Framework (adequacy decision (EU) 2023/1795, Art. 45 GDPR). Its DPA also incorporates the SCCs, Module 3, for transfers where CortIQ acts as processor.",
-            "**Anthropic, PBC** — aggregated statistics are processed in the USA. Transfers rely on the Standard Contractual Clauses, Module 3, in Anthropic's Data Processing Addendum (Art. 46.2(c) GDPR). No visitor identifiers are sent.",
+            "**Anthropic, PBC** — the data listed in Section 6.1 is processed in the USA. Transfers rely on the Standard Contractual Clauses, Module 3, in Anthropic's Data Processing Addendum (Art. 46.2(c) GDPR). No visitor identifiers are sent.",
             "**Cloudflare** — requests pass through Cloudflare's edge network, which may process them outside the EEA. For the geo edge, Cloudflare processes the IP address, user agent and request content in transit and returns the country (and US state or Canadian province); nothing is stored in the Worker. With the optional Cloudflare integration, Cloudflare processes visitor IP addresses at its edge to derive country and aggregate traffic statistics. Transfers rely on the Standard Contractual Clauses, Module 3, in Cloudflare's Data Processing Addendum (Art. 46.2(c) GDPR). Cloudflare also participates in the EU-US Data Privacy Framework (Art. 45 GDPR).",
             "**Customer-connected services (Section 6.2)** — CortIQ transfers data to these providers on the Customer's documented instruction. The transfer basis is governed by the Customer's own agreement with each provider.",
             "**Agent API** — CortIQ returns results to whatever system presents the Customer's key, on the Customer's instruction (Section 3.1a). If that system or the provider behind it is outside the EU/EEA, the Customer is responsible for the transfer tool under Section 4.6(c). CortIQ does not record where the calling system is located."
@@ -485,7 +485,11 @@ export const DPA: ContentPageData = {
       "blocks": [
         {
           "type": "p",
-          "text": "Version: 1.9, dated 17 December 2026 (replaces version 1.8 of 14 December 2026). Changes to this DPA follow the change procedure in section 12 of the Terms of Service."
+          "text": "Version: 1.10, dated 24 December 2026 (replaces version 1.9 of 17 December 2026). Changes to this DPA follow the change procedure in section 12 of the Terms of Service."
+        },
+        {
+          "type": "p",
+          "text": "Changes in 1.10: Anthropic's retention of prompts and outputs stated in 6.1 and 6.2, as the default model now requires 30-day retention; the AI review of bot traffic, which already existed, added to the Anthropic row, and Section 7 aligned; Resend's role extended to site alerts and a weekly report. No sub-processor is added or replaced, and location and transfer basis are unchanged. This is not a material change under section 12 of the Terms of Service: the emails are off until the Customer turns them on, and no new categories of visitor data are processed."
         },
         {
           "type": "p",

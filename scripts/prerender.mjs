@@ -117,6 +117,20 @@ for (const route of MARKETING_ROUTES) {
   }
 }
 
+// 404.html: the ErrorDocument in public/.htaccess. Never indexed, no canonical, not in the sitemap.
+try {
+  const html = injectSEO(template.replace('<!--app-html-->', render('/404.html')), {
+    title: 'Page not found — CortIQ',
+    description: 'The page you are looking for does not exist or has moved.',
+    canonical: SITE_ORIGIN + '/',
+  }).replace(/<link\s+rel="canonical"[^>]*>/i, '<meta name="robots" content="noindex" />');
+  fs.writeFileSync(resolve('dist/404.html'), html, 'utf-8');
+  console.log('  ✓ 404.html');
+} catch (err) {
+  console.error(`  ✗ 404.html: ${err.message}`);
+  errors++;
+}
+
 const sitemap = [
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

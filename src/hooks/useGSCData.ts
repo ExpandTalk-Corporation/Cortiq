@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { summariseGSC } from '@/lib/gscSummary';
+
+export type { GSCSummary } from '@/lib/gscSummary';
 
 export interface GSCQuery {
   value: string;
@@ -16,13 +19,6 @@ export interface GSCPage {
   impressions: number;
   ctr: number;
   position: number | null;
-}
-
-export interface GSCSummary {
-  totalClicks: number;
-  totalImpressions: number;
-  avgCtr: number;
-  avgPosition: number;
 }
 
 function useGSCCredential(siteId: string | null) {
@@ -109,20 +105,6 @@ export function useGSCData(siteId: string | null, range?: GSCRange) {
   const lastSync      = active?.last_sync_at ?? null;
   const brandKeywords = active?.brand_keywords ?? null;
 
-  const summary: GSCSummary = {
-    totalClicks:      queries.data?.reduce((s, r) => s + r.clicks, 0) ?? 0,
-    totalImpressions: queries.data?.reduce((s, r) => s + r.impressions, 0) ?? 0,
-    avgCtr:           queries.data?.length
-      ? queries.data.reduce((s, r) => s + r.ctr, 0) / queries.data.length
-      : 0,
-    // Weighted by impressions, like Search Console's own average position.
-    avgPosition: (() => {
-      const rows = (queries.data ?? []).filter((r) => r.position != null && r.impressions > 0);
-      const imps = rows.reduce((s, r) => s + r.impressions, 0);
-      return imps > 0 ? rows.reduce((s, r) => s + r.position! * r.impressions, 0) / imps : 0;
-    })(),
-  };
-
   return {
     isConnected,
     needsProperty,
@@ -130,7 +112,9 @@ export function useGSCData(siteId: string | null, range?: GSCRange) {
     brandKeywords,
     queries:  queries.data ?? [],
     pages:    pages.data   ?? [],
-    summary,
+    summary:  summariseGSC(queries.data ?? []),
     loading:  credential.isLoading || queries.isLoading || pages.isLoading,
+    error:    credential.error ?? queries.error ?? pages.error,
+    refetch:  () => Promise.all([credential.refetch(), queries.refetch(), pages.refetch()]),
   };
 }

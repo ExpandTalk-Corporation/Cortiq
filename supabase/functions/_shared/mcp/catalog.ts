@@ -47,7 +47,7 @@ export const CATALOG: readonly ToolMeta[] = Object.freeze([
     description: 'Pageviews and unique visitors grouped by device type (mobile, tablet, desktop) with percentage breakdown.',
     inputSchema: schema(WINDOW) }),
   tool({ name: 'cortiq_avg_engagement_time', title: 'Engagement time', group: 'Engagement & Behavior', dataClasses: ['aggregate', 'paths'], tables: ['page_views'],
-    description: 'Per-URL engagement: average time on page (ms) and average scroll depth (0–100%). Sorted by traffic volume. Filter by url_prefix for specific sections.',
+    description: 'Per-URL engagement: page views and average time on page (ms), measured between two page views in the same visit. null = not measured. Sorted by traffic volume. Filter by url_prefix for specific sections.',
     inputSchema: schema({ ...WINDOW, limit: LIMIT, url_prefix: PATH }) }),
   tool({ name: 'cortiq_click_counts', title: 'Click counts', group: 'Engagement & Behavior', dataClasses: ['aggregate'], tables: ['tracking_sessions', 'user_interactions'],
     description: 'Aggregate click counts grouped by HTML element (tag + CSS classes). Shows which UI elements receive the most interaction.',

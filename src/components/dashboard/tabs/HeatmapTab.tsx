@@ -5,16 +5,17 @@ import { PageSelector } from '@/components/dashboard/PageSelector';
 import { HeatmapFilters } from '@/components/dashboard/HeatmapFilters';
 import { MobileHeatmapInsights } from '@/components/dashboard/MobileHeatmapInsights';
 import { useHeatmapData, type HeatmapFilters as HeatmapFiltersType } from '@/hooks/useHeatmapData';
-import type { HeatmapPoint } from '@/types/dashboard';
-import type { DateRange } from 'react-day-picker';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { LoadError } from '@/components/dashboard/LoadError';
 
 interface HeatmapTabProps {
   siteId: string | null;
   selectedSite?: any;
-  dateRange?: DateRange;
 }
 
-export function HeatmapTab({ siteId, selectedSite, dateRange }: HeatmapTabProps) {
+export function HeatmapTab({ siteId }: HeatmapTabProps) {
+  // Site-local report days: `bounds` are their instants (end exclusive).
+  const { filters: globalFilters, bounds } = useDashboardFilters();
   const [filters, setFilters] = useState<HeatmapFiltersType>({
     deviceType: 'all',
     days: 365, // Show all available data by default
@@ -28,10 +29,10 @@ export function HeatmapTab({ siteId, selectedSite, dateRange }: HeatmapTabProps)
     selectedUrl, 
     setSelectedUrl, 
     loading,
+    error,
+    reloadPages,
     loadHeatmapData
   } = useHeatmapData(siteId);
-
-  const dr = dateRange?.from && dateRange?.to ? { from: dateRange.from, to: dateRange.to } : undefined;
 
   // Device, type and period changes apply at once (the Apply button reloads the same view).
   const handleFiltersChange = (newFilters: HeatmapFiltersType) => {
@@ -39,21 +40,21 @@ export function HeatmapTab({ siteId, selectedSite, dateRange }: HeatmapTabProps)
   };
 
   const handleApplyFilters = () => {
-    loadHeatmapData(filters, dr);
+    loadHeatmapData(filters, bounds);
   };
 
   const isMobileFilter = filters.deviceType === 'mobile';
 
   React.useEffect(() => {
-    loadHeatmapData(filters, dr);
+    loadHeatmapData(filters, bounds);
     // loadHeatmapData is recreated every render; the inputs below are what decide the query.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [siteId, selectedUrl, filters.deviceType, filters.days, filters.interactionType, dr?.from.getTime(), dr?.to.getTime()]);
+  }, [siteId, selectedUrl, filters.deviceType, filters.days, filters.interactionType, bounds.start, bounds.end]);
 
   const days = filters.days ?? 365;
   const periodLabel = days < 365
     ? `Last ${days} days`
-    : dr ? `${dr.from.toLocaleDateString('sv-SE')} – ${dr.to.toLocaleDateString('sv-SE')}` : 'Last 365 days';
+    : `${globalFilters.from} – ${globalFilters.to}`;
 
   return (
     <div className="space-y-6">
@@ -65,8 +66,10 @@ export function HeatmapTab({ siteId, selectedSite, dateRange }: HeatmapTabProps)
         pages={topPages.map((p) => ({ url: p.url, detail: `${p.clicks} clicks · ${p.scrolls} scroll events` }))}
       />
       
+      {error && <LoadError error={error} onRetry={() => { reloadPages(); loadHeatmapData(filters, bounds); }} />}
+
       {/* Visualization first; filters refine it below. */}
-      {filters.interactionType === 'scroll' ? (
+      {error ? null : filters.interactionType === 'scroll' ? (
         <ScrollDepthChart
           counts={scrollCounts}
           selectedUrl={selectedUrl}
@@ -91,7 +94,7 @@ export function HeatmapTab({ siteId, selectedSite, dateRange }: HeatmapTabProps)
       />
       
       {/* Mobile-specific insights when mobile filter is active */}
-      {isMobileFilter && (
+      {isMobileFilter && !error && (
         <MobileHeatmapInsights 
           heatmapData={heatmapData}
           loading={loading}

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Link } from "react-router-dom";
 import PublicNavigation from "@/components/PublicNavigation";
 import PublicFooter from "@/components/PublicFooter";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { useSEO } from "@/hooks/useSEO";
 import { seoFor } from "@/marketing-routes";
 import {
@@ -39,10 +40,10 @@ const examplesFor = (category: BotCategory) => botsInCategory(category).slice(0,
 const BOT_TYPES = [
   {
     type: "Training Crawlers",
-    color: "text-red-400",
-    bg: "bg-red-500/10 border-red-500/20",
-    badge: "bg-red-500/20 text-red-400",
-    icon: <AlertTriangle className="h-6 w-6 text-red-400" />,
+    color: "text-red-800 dark:text-red-400",
+    bg: "bg-red-500/5 dark:bg-red-500/10 border-red-500/20",
+    badge: "bg-red-500/20 text-red-800 dark:text-red-400",
+    icon: <AlertTriangle className="h-6 w-6 text-red-800 dark:text-red-400" />,
     value: "Infrastructure cost",
     description:
       "Crawling your content to train AI models. Generates server load, zero referral traffic.",
@@ -51,10 +52,10 @@ const BOT_TYPES = [
   },
   {
     type: "Agentic Fetches",
-    color: "text-green-400",
-    bg: "bg-green-500/10 border-green-500/20",
-    badge: "bg-green-500/20 text-green-400",
-    icon: <Zap className="h-6 w-6 text-green-400" />,
+    color: "text-green-800 dark:text-green-400",
+    bg: "bg-green-500/5 dark:bg-green-500/10 border-green-500/20",
+    badge: "bg-green-500/20 text-green-800 dark:text-green-400",
+    icon: <Zap className="h-6 w-6 text-green-800 dark:text-green-400" />,
     value: "Real visitors with intent",
     description:
       "An AI assistant opening your page because a real user asked it to. The user has intent — the AI is their browser.",
@@ -63,10 +64,10 @@ const BOT_TYPES = [
   },
   {
     type: "Citation Crawlers",
-    color: "text-blue-400",
-    bg: "bg-blue-500/10 border-blue-500/20",
-    badge: "bg-blue-500/20 text-blue-400",
-    icon: <Eye className="h-6 w-6 text-blue-400" />,
+    color: "text-blue-800 dark:text-blue-400",
+    bg: "bg-blue-500/5 dark:bg-blue-500/10 border-blue-500/20",
+    badge: "bg-blue-500/20 text-blue-800 dark:text-blue-400",
+    icon: <Eye className="h-6 w-6 text-blue-800 dark:text-blue-400" />,
     value: "AI visibility signal",
     description:
       "Indexing your content for AI-powered search results. Drives indirect discovery in ChatGPT, Perplexity, Gemini.",
@@ -300,7 +301,7 @@ export default function FeaturesAI() {
             <div key={stat.value} className="space-y-1">
               <div className="text-3xl font-bold text-primary">{stat.value}</div>
               <div className="text-sm text-muted-foreground leading-snug">{stat.label}</div>
-              <div className="text-xs text-muted-foreground/60">{stat.source}</div>
+              <div className="text-xs text-muted-foreground">{stat.source}</div>
             </div>
           ))}
         </div>
@@ -413,7 +414,7 @@ export default function FeaturesAI() {
               ))}
               <p className="text-sm text-muted-foreground">
                 Definitions of each class are in the{" "}
-                <Link to="/glossary/#agent-ontology" className="text-primary underline-offset-4 hover:underline">
+                <Link to="/glossary/#agent-ontology" className="text-primary underline underline-offset-4">
                   glossary
                 </Link>
                 .
@@ -522,7 +523,7 @@ export default function FeaturesAI() {
           </div>
           <Card>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              <ScrollRegion label="Agent coverage table">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b bg-muted/40">
@@ -545,7 +546,7 @@ export default function FeaturesAI() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             </CardContent>
           </Card>
         </section>

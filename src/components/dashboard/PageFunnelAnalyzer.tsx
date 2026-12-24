@@ -19,19 +19,11 @@ import {
   Filter
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { useToast } from '@/hooks/use-toast';
+import { toPageFunnel, type PageFunnel } from '@/lib/pageFunnel';
+import { percent } from '@/lib/metrics';
+import { LoadError } from '@/components/dashboard/LoadError';
+import { NotMeasured } from '@/components/dashboard/NotMeasured';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
-
-interface FunnelData {
-  pageVisits: number;
-  formStarts: number;
-  formSubmissions: number;
-  phoneClicks: number;
-  emailClicks: number;
-  totalClicks: number;
-  conversionRate: number;
-  dropoffRate: number;
-}
 
 interface PageFunnelAnalyzerProps {
   siteId: string;
@@ -43,18 +35,23 @@ const IMPORTANT_PAGE_HINTS = [
   '/tjanster', '/services', '/produkter', '/products', '/priser', '/pricing',
 ];
 
+const HOW_FORMS = 'Needs form tracking in the tracking script and visitors who accept analytics.';
+const HOW_CONTACT = 'Needs click tracking on tel: and mailto: links, after analytics consent.';
+
 export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
   const { filters } = useDashboardFilters();
   const p_from = filters.from;
   const p_to = filters.to;
   const p_path = filters.path;
   const [selectedUrl, setSelectedUrl] = useState('');
-  const [funnelData, setFunnelData] = useState<FunnelData | null>(null);
+  const [funnelData, setFunnelData] = useState<PageFunnel | null>(null);
+  const [pagesError, setPagesError] = useState<unknown>(null);
+  const [funnelError, setFunnelError] = useState<unknown>(null);
   const [availablePages, setAvailablePages] = useState<{ url: string; detail: string }[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const { toast } = useToast();
   // Only the latest funnel request may set state; switching page or range drops older answers.
   const loadId = useRef(0);
+  const pagesId = useRef(0);
 
   useEffect(() => {
     if (siteId && p_from && p_to) {
@@ -66,17 +63,22 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
     if (selectedUrl && siteId && p_from && p_to) {
       loadFunnelData();
     } else {
+      loadId.current++;
       setFunnelData(null);
+      setFunnelError(null);
+      setIsLoading(false);
     }
   }, [selectedUrl, siteId, p_from, p_to]);
 
   const loadAvailablePages = async () => {
+    const id = ++pagesId.current;
+    setPagesError(null);
     try {
       // Most viewed pages in the date range under the URL filter (get_top_pages).
       const { data, error } = await supabase.rpc('get_top_pages', {
         p_site_id: siteId, p_from, p_to, p_limit: 200, p_path,
       });
-
+      if (id !== pagesId.current) return;
       if (error) throw error;
       // jsonb RPC: the shape is defined by get_top_pages.
       const top = data as unknown as { pages?: { url: string; views: number }[] } | null;
@@ -96,6 +98,9 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
         current && finalPages.some((p) => p.url === current) ? current : finalPages[0]?.url ?? '');
     } catch (error) {
       console.error('Error loading available pages:', error);
+      if (id !== pagesId.current) return;
+      setAvailablePages([]);
+      setPagesError(error);
     }
   };
 
@@ -104,6 +109,9 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
     const id = ++loadId.current;
     const stale = () => id !== loadId.current;
 
+    // The previous page's numbers must not stay under the new choice.
+    setFunnelData(null);
+    setFunnelError(null);
     setIsLoading(true);
     try {
       // Counted in the database (get_page_funnel) for the global date range.
@@ -112,41 +120,11 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
       });
       if (stale()) return;
       if (error) throw error;
-      // jsonb RPC: the shape is defined by get_page_funnel.
-      const f = data as unknown as Partial<Record<
-        'page_visits' | 'total_clicks' | 'form_starts' | 'form_submissions' | 'phone_clicks' | 'email_clicks',
-        number
-      >> | null;
-
-      const pageVisits = Number(f?.page_visits ?? 0);
-      const totalClicks = Number(f?.total_clicks ?? 0);
-      const formStarts = Number(f?.form_starts ?? 0);
-      const formSubmissions = Number(f?.form_submissions ?? 0);
-      const phoneClicks = Number(f?.phone_clicks ?? 0);
-      const emailClicks = Number(f?.email_clicks ?? 0);
-
-      const conversionRate = pageVisits > 0 ? (formSubmissions / pageVisits) * 100 : 0;
-      const dropoffRate = formStarts > 0 ? ((formStarts - formSubmissions) / formStarts) * 100 : 0;
-
-      setFunnelData({
-        pageVisits,
-        formStarts,
-        formSubmissions,
-        phoneClicks,
-        emailClicks,
-        totalClicks,
-        conversionRate,
-        dropoffRate
-      });
-
+      setFunnelData(toPageFunnel(data));
     } catch (error) {
       if (stale()) return;
       console.error('Error loading funnel data:', error);
-      toast({
-        title: "Error",
-        description: "Could not load funnel data",
-        variant: "destructive"
-      });
+      setFunnelError(error);
     } finally {
       if (!stale()) setIsLoading(false);
     }
@@ -158,17 +136,19 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
     value, 
     total, 
     color = "blue",
-    description 
+    description,
+    howToMeasure,
   }: {
     icon: any;
     title: string;
-    value: number;
+    value: number | null;
     total: number;
     color?: string;
     description: string;
+    howToMeasure?: string;
   }) => {
-    const percentage = total > 0 ? (value / total) * 100 : 0;
-    
+    const percentage = percent(value, total);
+
     return (
       <div className="flex items-center justify-between p-4 border rounded-lg">
         <div className="flex items-center gap-3">
@@ -181,14 +161,20 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
           </div>
         </div>
         <div className="text-right">
-          <div className="text-2xl font-bold">{value}</div>
-          <div className="text-sm text-muted-foreground">
-            {percentage.toFixed(1)}% of visitors
-          </div>
+          {value === null ? <NotMeasured hint={howToMeasure ?? ''} tab="setup" action="Open setup" className="max-w-56" /> : (
+            <>
+              <div className="text-2xl font-bold">{value}</div>
+              {percentage !== null && <div className="text-sm text-muted-foreground">{percentage.toFixed(1)}% of page visits</div>}
+            </>
+          )}
         </div>
       </div>
     );
   };
+
+  const highDropoff = (funnelData?.dropoffRate ?? 0) > 50;
+  const phonePreferred = funnelData != null && funnelData.phoneClicks !== null && funnelData.formSubmissions !== null
+    && funnelData.phoneClicks > funnelData.formSubmissions;
 
   return (
     <div className="space-y-6">
@@ -230,6 +216,9 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
         </CardContent>
       </Card>
 
+      {pagesError && <LoadError error={pagesError} onRetry={loadAvailablePages} what="pages" />}
+      {funnelError && <LoadError error={funnelError} onRetry={loadFunnelData} what="page funnel" />}
+
       {/* Funnel Data */}
       {funnelData && (
         <>
@@ -252,7 +241,7 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                 <div className="flex items-center gap-2">
                   <MousePointer className="h-5 w-5 text-green-500" />
                   <div>
-                    <div className="text-2xl font-bold">{funnelData.totalClicks}</div>
+                    <div className="text-2xl font-bold">{funnelData.totalClicks ?? <span className="text-base text-muted-foreground">Not measured</span>}</div>
                     <div className="text-sm text-muted-foreground">Total clicks</div>
                   </div>
                 </div>
@@ -264,7 +253,7 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                 <div className="flex items-center gap-2">
                   <Send className="h-5 w-5 text-purple-500" />
                   <div>
-                    <div className="text-2xl font-bold">{funnelData.formSubmissions}</div>
+                    <div className="text-2xl font-bold">{funnelData.formSubmissions ?? <span className="text-base text-muted-foreground">Not measured</span>}</div>
                     <div className="text-sm text-muted-foreground">Forms submitted</div>
                   </div>
                 </div>
@@ -276,8 +265,12 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                 <div className="flex items-center gap-2">
                   <TrendingUp className="h-5 w-5 text-orange-500" />
                   <div>
-                    <div className="text-2xl font-bold">{funnelData.conversionRate.toFixed(1)}%</div>
-                    <div className="text-sm text-muted-foreground">Conversion rate</div>
+                    <div className="text-2xl font-bold">
+                      {funnelData.conversionRate === null
+                        ? <span className="text-base text-muted-foreground">Not measured</span>
+                        : `${funnelData.conversionRate.toFixed(1)}%`}
+                    </div>
+                    <div className="text-sm text-muted-foreground">Forms submitted per visit</div>
                   </div>
                 </div>
               </CardContent>
@@ -299,7 +292,7 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                 value={funnelData.pageVisits}
                 total={funnelData.pageVisits}
                 color="blue"
-                description="Number of unique visits to this page"
+                description="Visits to this page"
               />
 
               <div className="flex justify-center">
@@ -313,6 +306,7 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                 total={funnelData.pageVisits}
                 color="green"
                 description="Started filling in form or clicked a field"
+                howToMeasure={HOW_FORMS}
               />
 
               <div className="flex justify-center">
@@ -326,6 +320,7 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                 total={funnelData.pageVisits}
                 color="purple"
                 description="Completed and submitted the form"
+                howToMeasure={HOW_FORMS}
               />
 
               {/* Alternative conversions */}
@@ -339,6 +334,7 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                     total={funnelData.pageVisits}
                     color="orange"
                     description="Clicked on phone number"
+                    howToMeasure={HOW_CONTACT}
                   />
 
                   <FunnelStep
@@ -348,44 +344,38 @@ export function PageFunnelAnalyzer({ siteId }: PageFunnelAnalyzerProps) {
                     total={funnelData.pageVisits}
                     color="indigo"
                     description="Clicked on email address"
+                    howToMeasure={HOW_CONTACT}
                   />
                 </div>
               </div>
 
-              {/* Insights */}
-              <div className="border-t pt-4 mt-6">
-                <h4 className="font-medium mb-3">Insights</h4>
-                <div className="space-y-2">
-                  {funnelData.dropoffRate > 50 && (
-                    <div className="flex items-center gap-2 p-3 bg-red-50 rounded-lg">
-                      <TrendingDown className="h-5 w-5 text-red-500" />
-                      <div className="text-sm">
-                        <strong>High drop-off rate:</strong> {funnelData.dropoffRate.toFixed(1)}% abandon the form.
-                        Consider simplifying the form.
+              {/* Insights: only from measured figures. */}
+              {(highDropoff || phonePreferred) && (
+                <div className="border-t pt-4 mt-6">
+                  <h4 className="font-medium mb-3">Insights</h4>
+                  <div className="space-y-2">
+                    {highDropoff && (
+                      <div className="flex items-center gap-2 p-3 bg-red-50 rounded-lg">
+                        <TrendingDown className="h-5 w-5 text-red-500" />
+                        <div className="text-sm">
+                          <strong>High drop-off rate:</strong> {funnelData.dropoffRate!.toFixed(1)}% abandon the form.
+                          Consider simplifying the form.
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {funnelData.conversionRate > 5 && (
-                    <div className="flex items-center gap-2 p-3 bg-green-50 rounded-lg">
-                      <TrendingUp className="h-5 w-5 text-green-500" />
-                      <div className="text-sm">
-                        <strong>Good conversion:</strong> {funnelData.conversionRate.toFixed(1)}% conversion rate is above average.
+                    {phonePreferred && (
+                      <div className="flex items-center gap-2 p-3 bg-blue-50 rounded-lg">
+                        <Phone className="h-5 w-5 text-blue-500" />
+                        <div className="text-sm">
+                          <strong>Phone preferred:</strong> More users click the phone number than submit the form.
+                          Consider making the phone number more prominent.
+                        </div>
                       </div>
-                    </div>
-                  )}
-
-                  {funnelData.phoneClicks > funnelData.formSubmissions && (
-                    <div className="flex items-center gap-2 p-3 bg-blue-50 rounded-lg">
-                      <Phone className="h-5 w-5 text-blue-500" />
-                      <div className="text-sm">
-                        <strong>Phone preferred:</strong> More users click the phone number than submit the form.
-                        Consider making the phone number more prominent.
-                      </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </CardContent>
           </Card>
         </>

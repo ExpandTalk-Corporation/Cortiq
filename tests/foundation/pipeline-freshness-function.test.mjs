@@ -5,10 +5,10 @@ import { loadEdge, mockDatabase } from './edge-harness.mjs';
 
 const S1 = '11111111-1111-4111-8111-111111111111';
 
-function setup({ conversionError = null } = {}) {
+function setup({ conversionError = null, optedIn = true } = {}) {
   const rpcCalls = [];
   const db = mockDatabase(
-    (op) => op.table === 'sites' ? { data: [{ id: S1, domain: 'https://one.example.test/', user_id: 'u1' }], error: null } : { data: null, error: null },
+    (op) => op.table === 'weekly_report_settings' ? { data: optedIn ? [{ site_id: S1 }] : [], error: null } : op.table === 'sites' ? { data: [{ id: S1, domain: 'https://one.example.test/', user_id: 'u1' }], error: null } : { data: null, error: null },
     async (name) => {
       rpcCalls.push(name);
       if (name === 'pipeline_freshness_cron_secret_matches') return { data: true, error: null };
@@ -43,4 +43,11 @@ test('a failing conversion check does not stop pipeline emails', async () => {
   assert.equal(res.status, 200);
   assert.deepEqual((await res.json()).conversions, { pending: 0, emailed: 0, error: 'check failed' });
   assert.equal(sent.length, 1);
+});
+
+test('no email while the owner has not turned alert emails on, and the alert stays pending', async () => {
+  const { handler, req, db, sent } = setup({ optedIn: false });
+  assert.equal((await (await handler(req)).json()).emailed, 0);
+  assert.equal(sent.length, 0);
+  assert.ok(!db.calls.some((c) => c.type === 'update'));
 });

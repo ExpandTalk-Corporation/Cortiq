@@ -59,8 +59,8 @@ test('simple daily rollups and assistant windows use the site day', () => {
   const uses = {
     'content-tracking/index.ts': /dayInZone\(new Date\(\), await siteTimeZone\(supabase, siteId\)\)/,
     'pixel-tracking/index.ts': /p_date: dayInZone\(new Date\(\), await siteTimeZone\(supabase, siteId\)\)/,
-    'import-server-logs/index.ts': /p_date: dayInZone\(logEntry\.timestamp, siteTz\)/,
-    'ai-assistant/index.ts': /windowInZone\(input\.since, input\.until, tz\)/,
+    'import-server-logs/index.ts': /aggregateLog\(log_content, log_format, \(at\) => dayInZone\(at, siteTz\)\)/,
+    'ai-assistant/index.ts': /timeZone: await siteTimeZone\(client, siteId\)/,
     '_shared/mcp/tools/common.ts': /windowInZone\(sinceDay, untilDay, timeZone, now\)/,
     '_shared/mcp/tools/traffic.ts': /dayInZone\(String\(s\.started_at\), timeZone\)/,
     '_shared/mcp/pipeline.ts': /await siteTimeZone\(client, siteId\)/,

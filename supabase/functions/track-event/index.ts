@@ -531,6 +531,7 @@ Deno.serve(async (req) => {
     // ingest_pageview resolves from the URL's domain. Best-effort: never fail the
     // event if the bridge errors.
     let viewSiteId: string | null = null;
+    let pageViewFailed = false;
     let goalsForTracker: ReturnType<typeof clientGoals> | undefined;
     let sessionTimeoutMinutes: number | undefined;
     let reportedChannelForTracker: { field: string; map: Record<string, string> } | undefined;
@@ -545,7 +546,7 @@ Deno.serve(async (req) => {
           viewSiteId = domainSiteId;
           const ua = browserAndOs(req.headers.get('user-agent'));
           const geo = await requestGeo();
-          await supabase.rpc('ingest_pageview', {
+          const pageView = {
             p_url: pageUrl,
             p_session: body.session_id ?? null,
             p_device: metadata.device_type ?? null,
@@ -559,7 +560,16 @@ Deno.serve(async (req) => {
             // Browser and OS families only (no versions); the User-Agent itself is not stored.
             p_browser: ua.browser,
             p_os: ua.os,
-          });
+          };
+          // One retry; a page view that still cannot be stored is counted, so the gap shows in the dashboard.
+          let { error: viewError } = await supabase.rpc('ingest_pageview', pageView);
+          if (viewError) ({ error: viewError } = await supabase.rpc('ingest_pageview', pageView));
+          if (viewError) {
+            pageViewFailed = true;
+            console.error('page view not stored:', viewError);
+            const { error: countError } = await supabase.rpc('record_ingest_failure', { p_site_id: domainSiteId, p_kind: 'page_view' });
+            if (countError) console.error('page view failure not counted:', countError);
+          }
         } else if (foreignSiteId) {
           console.warn('page_view bridge: domain-resolved site not owned by caller; skipping', {
             company_id: company.id, resolved_site: foreignSiteId,
@@ -626,6 +636,7 @@ Deno.serve(async (req) => {
       JSON.stringify({
         success: true,
         event_id: event.id,
+        ...(pageViewFailed && { page_view_stored: false }),
         ...(goalsForTracker && { goals: goalsForTracker }),
         ...(sessionTimeoutMinutes !== undefined && { session_timeout_minutes: sessionTimeoutMinutes }),
         ...(reportedChannelForTracker && { reported_channel: reportedChannelForTracker }),

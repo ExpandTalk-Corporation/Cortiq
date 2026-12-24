@@ -31,6 +31,17 @@ export function likePrefix(s: string): string {
   return `${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
+// Stored URLs are absolute; callers often pass a path. A path can only narrow the read ("contains"), so the exact
+// check is matchesPrefix() on the rows.
+export function urlFilter(prefix: string): string {
+  return prefix.startsWith('/') ? `%${likePrefix(prefix)}` : likePrefix(prefix);
+}
+export function matchesPrefix(raw: unknown, prefix: string): boolean {
+  if (typeof raw !== 'string') return false;
+  if (!prefix.startsWith('/')) return raw.startsWith(prefix);
+  try { return new URL(raw, BASE).pathname.startsWith(prefix); } catch { return false; }
+}
+
 // Where a caller gets a key: shown on 401 and on a non-POST request (someone opening the URL in a browser).
 export const KEY_HINT = 'Sign in at https://cortiq.se and create a key under Settings → Agent API (MCP), then send it as "Authorization: Bearer <key>".';
 

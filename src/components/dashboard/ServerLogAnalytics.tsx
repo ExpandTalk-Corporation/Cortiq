@@ -2,6 +2,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useServerLogAnalytics } from '@/hooks/useServerLogAnalytics';
 import { BarChart3, Globe, Monitor, TrendingUp, Activity } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { rowLimitNote } from '@/lib/readAllRows';
+import { LoadError, RowLimitNote } from './LoadError';
+import { NotMeasured } from './NotMeasured';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 
 interface ServerLogAnalyticsProps {
@@ -11,7 +14,7 @@ interface ServerLogAnalyticsProps {
 export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
   // Report days in the site's zone (the import keys rows the same way).
   const { filters } = useDashboardFilters();
-  const { data: analytics, isLoading } = useServerLogAnalytics(siteId, { from: filters.from, to: filters.to });
+  const { data, isLoading, error, refetch } = useServerLogAnalytics(siteId, { from: filters.from, to: filters.to });
 
   if (isLoading) {
     return (
@@ -27,7 +30,10 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
     );
   }
 
-  if (!analytics || analytics.length === 0) {
+  if (error || !data) return <LoadError error={error} what="server logs" onRetry={refetch} />;
+  const analytics = data.rows;
+
+  if (analytics.length === 0) {
     return (
       <Card className="glass shadow-elegant">
         <CardHeader>
@@ -35,9 +41,7 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
           <CardDescription>Cookie-free data from server logs</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground">
-            No data available. Import server logs to view statistics.
-          </p>
+          <NotMeasured hint="No imported log lines in this period. Import an access log above, or choose the period your log covers." />
         </CardContent>
       </Card>
     );
@@ -46,9 +50,10 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
   // Calculate totals
   const totalPageViews = analytics.reduce((sum, item) => sum + item.page_views, 0);
   const totalUniqueVisitors = analytics.reduce((sum, item) => sum + item.unique_visitors, 0);
-  const avgLoadTime = Math.round(
-    analytics.reduce((sum, item) => sum + (item.avg_load_time_ms || 0), 0) / analytics.length
-  );
+  const loadSamples = analytics.reduce((sum, item) => sum + item.load_time_samples, 0);
+  const avgLoadTime = loadSamples > 0
+    ? Math.round(analytics.reduce((sum, item) => sum + (item.avg_load_time_ms ?? 0) * item.load_time_samples, 0) / loadSamples)
+    : null;
 
   // Device breakdown
   const deviceStats = analytics.reduce((acc, item) => {
@@ -61,13 +66,6 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
   const browserStats = analytics.reduce((acc, item) => {
     const browser = item.browser || 'unknown';
     acc[browser] = (acc[browser] || 0) + item.page_views;
-    return acc;
-  }, {} as Record<string, number>);
-
-  // Country breakdown
-  const countryStats = analytics.reduce((acc, item) => {
-    const country = item.country_code || 'XX';
-    acc[country] = (acc[country] || 0) + item.page_views;
     return acc;
   }, {} as Record<string, number>);
 
@@ -88,6 +86,7 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
 
   return (
     <div className="space-y-6">
+      <RowLimitNote show={data.truncated} note={rowLimitNote()} />
       {/* Overview Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="glass">
@@ -111,7 +110,7 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
           <CardContent>
             <div className="text-2xl font-bold">{totalUniqueVisitors.toLocaleString()}</div>
             <p className="text-xs text-muted-foreground">
-              Per page and day, anonymized from IP; a returning visitor counts again
+              Distinct per page and day; a visitor counts once per page, day and imported file part
             </p>
           </CardContent>
         </Card>
@@ -122,10 +121,14 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{avgLoadTime}ms</div>
-            <p className="text-xs text-muted-foreground">
-              Performance data
-            </p>
+            {avgLoadTime === null
+              ? <NotMeasured hint="The log has no response times. Import a JSON log with load_time in milliseconds." />
+              : (
+                <>
+                  <div className="text-2xl font-bold">{avgLoadTime} ms</div>
+                  <p className="text-xs text-muted-foreground">Over {loadSamples.toLocaleString()} page views with a time in the log</p>
+                </>
+              )}
           </CardContent>
         </Card>
 
@@ -171,7 +174,7 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
                     <div className="w-32 bg-muted rounded-full h-2">
                       <div
                         className="bg-primary h-2 rounded-full"
-                        style={{ width: `${(count / totalPageViews) * 100}%` }}
+                        style={{ width: `${totalPageViews ? (count / totalPageViews) * 100 : 0}%` }}
                       />
                     </div>
                     <span className="text-sm font-semibold">{count}</span>
@@ -201,7 +204,7 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
                       <div className="w-32 bg-muted rounded-full h-2">
                         <div
                           className="bg-primary h-2 rounded-full"
-                          style={{ width: `${(count / totalPageViews) * 100}%` }}
+                          style={{ width: `${totalPageViews ? (count / totalPageViews) * 100 : 0}%` }}
                         />
                       </div>
                       <span className="text-sm font-semibold">{count}</span>
@@ -230,32 +233,6 @@ export function ServerLogAnalytics({ siteId }: ServerLogAnalyticsProps) {
                 <span className="text-sm font-semibold">{count} views</span>
               </div>
             ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Country Breakdown */}
-      <Card className="glass shadow-elegant">
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Globe className="h-5 w-5" />
-            <span>Geographic Distribution</span>
-          </CardTitle>
-          <CardDescription>Anonymized from IP addresses</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {Object.entries(countryStats)
-              .sort(([, a], [, b]) => b - a)
-              .map(([country, count]) => (
-                <div key={country} className="text-center p-3 bg-primary/5 rounded-lg">
-                  <div className="text-2xl font-bold">{country}</div>
-                  <div className="text-sm text-muted-foreground">{count} visits</div>
-                  <div className="text-xs text-muted-foreground">
-                    {Math.round((count / totalPageViews) * 100)}%
-                  </div>
-                </div>
-              ))}
           </div>
         </CardContent>
       </Card>

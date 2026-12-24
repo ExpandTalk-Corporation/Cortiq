@@ -3,6 +3,7 @@ import { createClient } from '../_shared/supabase.ts';
 import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
 import { urlPath } from '../_shared/mcp/privacy.ts';
+import { readAll } from '../_shared/read-all.ts';
 import { SMALL_COUNT_MIN } from '../_shared/mcp/small-counts.ts';
 
 const corsHeaders = {
@@ -156,19 +157,17 @@ async function handleGetPages(siteId: string, params: Record<string, string>, su
 
 /**
  * GET /sites/{id}/referrers - Sessions with a referrer, aggregated by referrer hostname.
- * Aggregates over at most MAX_LIMIT sessions (most recent first) in the window.
+ * Counts every session in the window, read in pages.
  */
 async function handleGetReferrers(siteId: string, params: Record<string, string>, supabase: any) {
   const { dateFrom, dateTo } = getWindow(params);
-  const { data, error } = await supabase
+  const { data, error } = await readAll(() => supabase
     .from('tracking_sessions')
     .select('referrer_url')
     .eq('site_id', siteId)
     .gte('started_at', dateFrom)
     .lte('started_at', dateTo)
-    .not('referrer_url', 'is', null)
-    .order('started_at', { ascending: false })
-    .limit(MAX_LIMIT);
+    .not('referrer_url', 'is', null));
 
   if (error) throw error;
 

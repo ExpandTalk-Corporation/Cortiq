@@ -1,9 +1,25 @@
 // Small helpers shared by every handler. Moved verbatim from the legacy mcp-server/index.ts.
 import type { ToolContext } from '../types.ts';
+import { readAll } from '../../read-all.ts';
 import { addDays, dayInZone, DEFAULT_TIME_ZONE, normalizeTimeZone, todayInZone, windowInZone } from '../../site-time.ts';
 
 // Row cap for every readAll in a handler (M10): readAll's own default is 100,000 rows, too much for one call.
 export const MAX_ROWS = 20_000;
+
+/** readAll with the caller's row cap (ctx.maxRows, else MAX_ROWS). A read that reaches the cap is reported through
+ *  ctx.partial, so a capped count is never returned as if it were complete. */
+export async function readRows(ctx: Pick<ToolContext, 'maxRows' | 'partial'>, build: Parameters<typeof readAll>[0]): ReturnType<typeof readAll> {
+  const max = ctx.maxRows ?? MAX_ROWS;
+  const res = await readAll(build, max);
+  if ((res.data?.length ?? 0) >= max) ctx.partial?.(max);
+  return res;
+}
+
+/** Adds the "not complete" marker to a result whose reads reached the cap. */
+export function markPartial(result: unknown, max: number | null): unknown {
+  if (max === null || !result || typeof result !== 'object') return result;
+  return { ...result, partial: true, partial_note: `The period has more than ${max} rows, so these figures cover only a part of it. Ask for a shorter period.` };
+}
 
 // Tool windows follow the site's report time zone (sites.timezone, spec 2026-12-04-site-timezone-design.md),
 // with the same semantics as ai-assistant: a bare YYYY-MM-DD is local midnight, the default window is the last
@@ -34,6 +50,10 @@ function avg(arr: number[]): number {
 function pct(a: number, b: number): number {
   return b > 0 ? Math.round((a / b) * 1000) / 10 : 0;
 }
+
+/** Sort comparator: oldest page view first. */
+export const byViewedAt = (a: Record<string, unknown>, b: Record<string, unknown>): number =>
+  Date.parse(String(a.viewed_at)) - Date.parse(String(b.viewed_at));
 
 export { parseWindow, pct, avg };
 // Pure day helpers for handlers (tool files import only common.ts; site-time's client lookup stays in the pipeline).

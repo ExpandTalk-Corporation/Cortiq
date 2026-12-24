@@ -107,7 +107,7 @@ test('geo-analyze reports an AI provider error instead of swallowing it', async 
   const body = await (await handler(request())).json();
   assert.equal(calls.anthropic, 1);
   assert.equal(body.ai.status, 'error');
-  assert.match(body.ai.error, /529/);
+  assert.match(body.ai.error, /overloaded/);
 });
 
 test('geo-analyze stores a grounded note and records usage', async () => {

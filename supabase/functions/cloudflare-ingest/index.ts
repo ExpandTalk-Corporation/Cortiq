@@ -169,7 +169,7 @@ serve(async (req) => {
       });
     }
 
-    await supabase.from('cloudflare_traffic').insert({
+    const { error: trafficError } = await supabase.from('cloudflare_traffic').insert({
       site_id:      siteId,
       url_path:     automated ? path : '/',
       method:       method.toUpperCase(),
@@ -184,6 +184,8 @@ serve(async (req) => {
       ip_subnet:    automated ? anonymizeIP(ipSubnet) : null,
       ray_id:       automated ? (rayId ?? '').slice(0, 50) : null,
     });
+
+    if (trafficError) throw trafficError; // a lost hit answers 500, never ok
 
     // Fork AI-vendor bot hits into the canonical AI-bot store (ai_bot_traffic) so they
     // surface in the AI Bot Classification dashboard. get_ai_bot_tracking reads that

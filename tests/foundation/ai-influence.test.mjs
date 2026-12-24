@@ -44,11 +44,12 @@ test('parseAiInfluence fills gaps; totals and shares', () => {
   const d = parseAiInfluence({
     windowDays: 7,
     daily: [{ day: '2026-11-05', agentic: 1, citation: '2', referrals: 3 }, { day: '2026-11-06', agentic: 2 }],
-    conversions: { total: 4, onAiReadPages: 1 },
+    conversions: { total: 9, withPage: 4, onAiReadPages: 1 },
     brand: [{ periodStart: '2026-11-01', periodEnd: '2026-11-30', brandClicks: 1, otherClicks: 3 }],
   });
   assert.deepEqual(aiInfluenceTotals(d), { agentic: 3, citation: 2, referrals: 3 });
-  assert.equal(aiReadShare(d.conversions), 25);
+  assert.equal(aiReadShare(d.conversions), 25, 'only conversions with a known page are compared');
+  assert.equal(aiReadShare({ total: 9, withPage: 0, onAiReadPages: 0 }), null, 'unknown pages are not 0 %');
   assert.equal(brandClickShare(d.brand[0]), 25);
   assert.equal(brandClickShare({ ...d.brand[0], brandClicks: 0, otherClicks: 0 }), null);
 });

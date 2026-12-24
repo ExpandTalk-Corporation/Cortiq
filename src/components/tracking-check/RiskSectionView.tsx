@@ -1,9 +1,10 @@
 // Spec 2026-12-12 §5: the public "CortIQ's technical risk assessment" — levels 1–4 only. The boundary test in
 // tracking-check-risk-section.test.mjs keeps the logged-in-only axis out of this file.
 import { useState } from 'react';
+import { ScrollRegion } from '@/components/ScrollRegion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { CLASS_TEXT, CLASS_TITLE, LEVEL_LABEL, PUBLIC_CLASSES, RISK_DISCLAIMER, infrastructureNote } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
 import { STATE_LABEL } from '../../../supabase/functions/_shared/tracking-check/report.ts';
 import type { RiskSection } from '../../../supabase/functions/_shared/tracking-check/risk-section.ts';
@@ -45,7 +46,7 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
           {section.truncated && ` Showing the first ${rows.length} observations.`}
         </p>
       </CardHeader>
-      <CardContent className="space-y-4 overflow-x-auto">
+      <ScrollRegion label={section.heading} className="space-y-4 p-6 pt-0">
         {rows.length > 0 && (
           <table className="w-full min-w-[720px] text-sm">
             <thead>
@@ -95,7 +96,7 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
           ))}
         </dl>
         <p className="text-xs text-muted-foreground">Rules version {section.version}. {RISK_DISCLAIMER}</p>
-      </CardContent>
+      </ScrollRegion>
     </Card>
   );
 }

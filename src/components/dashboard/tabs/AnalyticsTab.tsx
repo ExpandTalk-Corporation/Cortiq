@@ -3,16 +3,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeviceBreakdown } from '@/components/dashboard/DeviceBreakdown';
 import { PageFunnelAnalyzer } from '@/components/dashboard/PageFunnelAnalyzer';
 import { TrafficSourcesAnalysis } from '@/components/dashboard/TrafficSourcesAnalysis';
-import { useSites } from '@/hooks/useSites';
+import { LoadError } from '@/components/dashboard/LoadError';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
-import type { Analytics } from '@/types/dashboard';
+import type { Analytics, Site } from '@/types/dashboard';
 
 interface AnalyticsTabProps {
+  selectedSite: Site;
   analytics: Analytics | null;
+  analyticsError?: unknown;
+  onRetryAnalytics?: () => unknown;
 }
 
-export function AnalyticsTab({ analytics }: AnalyticsTabProps) {
-  const { selectedSite } = useSites();
+export function AnalyticsTab({ selectedSite, analytics, analyticsError, onRetryAnalytics }: AnalyticsTabProps) {
   // Site-local report days (YYYY-MM-DD); `to` is already clamped to today in the site's zone.
   const { filters } = useDashboardFilters();
   const startDate = filters.from;
@@ -21,23 +23,20 @@ export function AnalyticsTab({ analytics }: AnalyticsTabProps) {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Traffic Sources from Google Analytics */}
-      {selectedSite && (
-        <TrafficSourcesAnalysis 
-          siteId={selectedSite.id} 
-          startDate={startDate} 
-          endDate={endDate} 
-          selectedSite={selectedSite}
-        />
-      )}
+      <TrafficSourcesAnalysis
+        siteId={selectedSite.id}
+        startDate={startDate}
+        endDate={endDate}
+        selectedSite={selectedSite}
+      />
 
       {/* Funnel Analysis */}
-      {selectedSite && (
-        // Keyed by site: a new site starts with an empty page choice instead of the last site's page.
-        <PageFunnelAnalyzer key={selectedSite.id} siteId={selectedSite.id} />
-      )}
+      {/* Keyed by site: a new site starts with an empty page choice instead of the last site's page. */}
+      <PageFunnelAnalyzer key={selectedSite.id} siteId={selectedSite.id} />
 
       <div className="grid gap-6 md:grid-cols-2">
-        {analytics && <DeviceBreakdown deviceBreakdown={analytics.deviceBreakdown} />}
+        {analyticsError ? <LoadError error={analyticsError} onRetry={onRetryAnalytics} what="devices" />
+          : analytics && <DeviceBreakdown deviceBreakdown={analytics.deviceBreakdown} />}
 
         <Card>
           <CardHeader>

@@ -1,12 +1,11 @@
-import { readAll } from '../../read-all.ts';
 import { addDays } from '../../site-time.ts';
 import type { ToolHandler } from '../types.ts';
-import { avg, limitOf, pct, windowOf, MAX_ROWS } from './common.ts';
+import { avg, limitOf, pct, windowOf, readRows } from './common.ts';
 
 export const cortiq_form_analytics: ToolHandler = async (ctx, input) => {
   const { since, until } = windowOf(input, ctx);
   const limit = limitOf(input);
-  const { data, error } = await readAll(() => ctx.db.select('form_sessions', 'form_id, form_type, completed_at, completion_time').gte('started_at', since).lt('started_at', until), MAX_ROWS);
+  const { data, error } = await readRows(ctx, () => ctx.db.select('form_sessions', 'form_id, form_type, completed_at, completion_time').gte('started_at', since).lt('started_at', until));
   if (error) throw new Error('form_sessions read failed');
   const formMap = new Map<string, { type: string; starts: number; completions: number; times: number[] }>();
   for (const s of data ?? []) {
@@ -26,7 +25,8 @@ export const cortiq_form_analytics: ToolHandler = async (ctx, input) => {
         starts: v.starts,
         completions: v.completions,
         abandonment_rate_pct: pct(v.starts - v.completions, v.starts),
-        avg_completion_time_seconds: v.times.length > 0 ? Math.round(avg(v.times) / 1000) : null,
+        // form_sessions.completion_time is stored in seconds (record_form_session)
+        avg_completion_time_seconds: v.times.length > 0 ? Math.round(avg(v.times)) : null,
       })),
     window: { since, until },
   };

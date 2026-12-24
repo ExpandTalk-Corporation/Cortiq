@@ -101,7 +101,7 @@ test('generate-kpi-insights reads KPI numbers from get_kpi_monthly and ignores c
   assert.ok(!prompt.includes('987654'), 'client monthlyData must never reach the model');
   assert.match(prompt, /m1 \| Sessions, whole year \| 2700/);
   assert.match(prompt, /\{\{mN\}\}/);
-  assert.equal(calls.prompts[0].model, 'claude-opus-5');
+  assert.equal(calls.prompts[0].model, 'claude-opus-5-6');
 });
 
 test('generate-kpi-insights makes no AI call when KPI data cannot be read', async () => {

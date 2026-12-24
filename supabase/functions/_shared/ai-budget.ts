@@ -1,6 +1,8 @@
 // The company's monthly AI cost cap (check_ai_budget / record_ai_usage, service role only). The check
 // fails CLOSED: an RPC error or any answer other than true means no paid call.
 
+import type { ClaudeUsage } from './claude.ts';
+
 interface RpcClient {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
 }
@@ -27,17 +29,20 @@ export async function checkAiBudget(client: RpcClient, companyId: string | null 
 
 /** Best effort: a failed write is logged, never thrown, so it cannot turn a finished answer into an error. */
 export async function recordAiUsage(client: RpcClient, usage: {
-  companyId: string; siteId: string | null; fn: string; model: string; inputTokens: number; outputTokens: number;
+  companyId: string; siteId: string | null; fn: string; model: string; tokens: ClaudeUsage;
 }): Promise<void> {
-  if (!usage.inputTokens && !usage.outputTokens) return;
+  const t = usage.tokens;
+  if (!t.input && !t.output && !t.cacheRead && !t.cacheWrite) return;
   try {
     const { error } = await client.rpc('record_ai_usage', {
       p_company_id: usage.companyId,
       p_site_id: usage.siteId,
       p_function: usage.fn,
       p_model: usage.model,
-      p_input_tokens: usage.inputTokens,
-      p_output_tokens: usage.outputTokens,
+      p_input_tokens: t.input,
+      p_output_tokens: t.output,
+      p_cache_read_tokens: t.cacheRead,
+      p_cache_write_tokens: t.cacheWrite,
     });
     if (error) console.error('record_ai_usage failed', error);
   } catch (err) {

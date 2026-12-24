@@ -1,5 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { LoadError } from '@/components/dashboard/LoadError';
 import { usePixelReadiness } from '@/hooks/usePixelReadiness';
 import type { ReadinessState } from '@/lib/pixelReadiness';
 import type { Site } from '@/types/dashboard';
@@ -20,9 +21,10 @@ const COPY: Record<ReadinessState, { badge: string; headline: string; action: st
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function PixelReadinessCard({ selectedSite }: { selectedSite: Site }) {
-  const { data, isLoading, error } = usePixelReadiness(selectedSite);
+  const { data, isLoading, error, refetch } = usePixelReadiness(selectedSite);
   if (isLoading) return <div className="h-40 animate-pulse rounded-lg bg-muted" aria-busy="true" />;
-  if (error || !data) return null;
+  if (error) return <LoadError error={error} onRetry={refetch} what="pixel readiness" />;
+  if (!data) return null;
   const copy = COPY[data.state];
 
   return (

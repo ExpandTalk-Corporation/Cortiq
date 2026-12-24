@@ -446,8 +446,13 @@ export type Database = {
       }
       agent_model_pricing: {
         Row: {
+          cache_read_per_1m: number | null
+          cache_write_per_1m: number | null
           effective_from: string
           input_cost_per_1m: number
+          long_input_per_1m: number | null
+          long_output_per_1m: number | null
+          long_prompt_above: number | null
           model_id: string
           notes: string | null
           output_cost_per_1m: number
@@ -455,16 +460,26 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cache_read_per_1m?: number | null
+          cache_write_per_1m?: number | null
           effective_from?: string
           input_cost_per_1m?: number
+          long_input_per_1m?: number | null
+          long_output_per_1m?: number | null
+          long_prompt_above?: number | null
           model_id: string
           notes?: string | null
           output_cost_per_1m?: number
           provider: string
         }
         Update: {
+          cache_read_per_1m?: number | null
+          cache_write_per_1m?: number | null
           effective_from?: string
           input_cost_per_1m?: number
+          long_input_per_1m?: number | null
+          long_output_per_1m?: number | null
+          long_prompt_above?: number | null
           model_id?: string
           notes?: string | null
           output_cost_per_1m?: number
@@ -921,6 +936,72 @@ export type Database = {
         }
         Relationships: []
       }
+      aggregate_shape_daily: {
+        Row: {
+          computed_at: string
+          day: string
+          device_counts: NonNullable<Json>
+          engaged_visits: number
+          engagement_measured_visits: number
+          engagement_ms: number
+          entry_paths: number | null
+          hour_counts: number[]
+          pv2plus_visits: number
+          segment: string
+          single_pageview_visits: number
+          site_id: string
+          stream: string
+          top_entry_share: number | null
+          visits: number
+          zero_duration_visits: number
+        }
+        ComputedFields: never
+        Insert: {
+          computed_at?: string
+          day: string
+          device_counts?: NonNullable<Json>
+          engaged_visits: number
+          engagement_measured_visits: number
+          engagement_ms: number
+          entry_paths?: number | null
+          hour_counts: number[]
+          pv2plus_visits: number
+          segment: string
+          single_pageview_visits: number
+          site_id: string
+          stream: string
+          top_entry_share?: number | null
+          visits: number
+          zero_duration_visits: number
+        }
+        Update: {
+          computed_at?: string
+          day?: string
+          device_counts?: NonNullable<Json>
+          engaged_visits?: number
+          engagement_measured_visits?: number
+          engagement_ms?: number
+          entry_paths?: number | null
+          hour_counts?: number[]
+          pv2plus_visits?: number
+          segment?: string
+          single_pageview_visits?: number
+          site_id?: string
+          stream?: string
+          top_entry_share?: number | null
+          visits?: number
+          zero_duration_visits?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aggregate_shape_daily_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aggregate_site_salts: {
         Row: {
           day: string
@@ -1011,10 +1092,10 @@ export type Database = {
           last_seen_at: string
           referrer_domain: string
           site_id: string
+          utc_salt: boolean
           utm_campaign: string
           utm_medium: string
           utm_source: string
-          utc_salt: boolean
           visit_engaged: boolean
           visit_engagement_ms: number
           visit_pageviews: number
@@ -1030,10 +1111,10 @@ export type Database = {
           last_seen_at: string
           referrer_domain?: string
           site_id: string
+          utc_salt?: boolean
           utm_campaign?: string
           utm_medium?: string
           utm_source?: string
-          utc_salt?: boolean
           visit_engaged?: boolean
           visit_engagement_ms?: number
           visit_pageviews?: number
@@ -1048,10 +1129,10 @@ export type Database = {
           last_seen_at?: string
           referrer_domain?: string
           site_id?: string
+          utc_salt?: boolean
           utm_campaign?: string
           utm_medium?: string
           utm_source?: string
-          utc_salt?: boolean
           visit_engaged?: boolean
           visit_engagement_ms?: number
           visit_pageviews?: number
@@ -1382,10 +1463,12 @@ export type Database = {
           region_code: string | null
           request_type: string | null
           requests_markdown_format: boolean | null
+          seen_by: string[] | null
           server_signal: string | null
           session_id: string | null
           site_id: string
           source: string
+          status_code: number | null
           url: string
           user_agent: string | null
         }
@@ -1406,10 +1489,12 @@ export type Database = {
           region_code?: string | null
           request_type?: string | null
           requests_markdown_format?: boolean | null
+          seen_by?: string[] | null
           server_signal?: string | null
           session_id?: string | null
           site_id: string
           source?: string
+          status_code?: number | null
           url: string
           user_agent?: string | null
         }
@@ -1429,10 +1514,12 @@ export type Database = {
           region_code?: string | null
           request_type?: string | null
           requests_markdown_format?: boolean | null
+          seen_by?: string[] | null
           server_signal?: string | null
           session_id?: string | null
           site_id?: string
           source?: string
+          status_code?: number | null
           url?: string
           user_agent?: string | null
         }
@@ -1696,6 +1783,8 @@ export type Database = {
       }
       ai_usage: {
         Row: {
+          cache_read_tokens: number
+          cache_write_tokens: number
           company_id: string
           created_at: string
           est_cost_usd: number
@@ -1704,10 +1793,13 @@ export type Database = {
           input_tokens: number
           model: string | null
           output_tokens: number
+          price_known: boolean
           site_id: string | null
         }
         ComputedFields: never
         Insert: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
           company_id: string
           created_at?: string
           est_cost_usd?: number
@@ -1716,9 +1808,12 @@ export type Database = {
           input_tokens?: number
           model?: string | null
           output_tokens?: number
+          price_known?: boolean
           site_id?: string | null
         }
         Update: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
           company_id?: string
           created_at?: string
           est_cost_usd?: number
@@ -1727,6 +1822,7 @@ export type Database = {
           input_tokens?: number
           model?: string | null
           output_tokens?: number
+          price_known?: boolean
           site_id?: string | null
         }
         Relationships: [
@@ -4214,6 +4310,7 @@ export type Database = {
           currency: string | null
           event_type: string
           id: string
+          is_duplicate: boolean
           price: number | null
           product_brand: string | null
           product_category: string | null
@@ -4236,6 +4333,7 @@ export type Database = {
           currency?: string | null
           event_type: string
           id?: string
+          is_duplicate?: boolean
           price?: number | null
           product_brand?: string | null
           product_category?: string | null
@@ -4257,6 +4355,7 @@ export type Database = {
           currency?: string | null
           event_type?: string
           id?: string
+          is_duplicate?: boolean
           price?: number | null
           product_brand?: string | null
           product_category?: string | null
@@ -4425,6 +4524,118 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      external_conversions_daily: {
+        Row: {
+          conversions: number
+          day: string
+          device: string
+          event_count: number
+          event_name: string
+          imported_at: string
+          page_path: string
+          run_id: string | null
+          site_id: string
+          source: string
+          source_medium: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversions: number
+          day: string
+          device?: string
+          event_count?: number
+          event_name: string
+          imported_at?: string
+          page_path?: string
+          run_id?: string | null
+          site_id: string
+          source: string
+          source_medium?: string
+        }
+        Update: {
+          conversions?: number
+          day?: string
+          device?: string
+          event_count?: number
+          event_name?: string
+          imported_at?: string
+          page_path?: string
+          run_id?: string | null
+          site_id?: string
+          source?: string
+          source_medium?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "external_conversions_daily_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "external_import_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "external_conversions_daily_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      external_import_runs: {
+        Row: {
+          complete_through: string | null
+          date_from: string
+          date_to: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          rows: number
+          site_id: string
+          skipped_days: number
+          source: string
+          started_at: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          complete_through?: string | null
+          date_from: string
+          date_to: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          rows?: number
+          site_id: string
+          skipped_days?: number
+          source: string
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          complete_through?: string | null
+          date_from?: string
+          date_to?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          rows?: number
+          site_id?: string
+          skipped_days?: number
+          source?: string
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "external_import_runs_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
             referencedColumns: ["id"]
           },
         ]
@@ -4774,33 +4985,75 @@ export type Database = {
           },
         ]
       }
+      funnel_daily: {
+        Row: {
+          day: string
+          funnel_id: string
+          site_id: string
+          step_index: number
+          steps_version: number
+          visits: number
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          funnel_id: string
+          site_id: string
+          step_index: number
+          steps_version: number
+          visits: number
+        }
+        Update: {
+          day?: string
+          funnel_id?: string
+          site_id?: string
+          step_index?: number
+          steps_version?: number
+          visits?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "funnel_daily_funnel_id_fkey"
+            columns: ["funnel_id"]
+            isOneToOne: false
+            referencedRelation: "funnels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       funnels: {
         Row: {
+          backfill_pending: boolean
           created_at: string | null
           funnel_name: string
           id: string
           is_active: boolean | null
           site_id: string
           steps: NonNullable<Json>
+          steps_version: number
           updated_at: string | null
         }
         ComputedFields: never
         Insert: {
+          backfill_pending?: boolean
           created_at?: string | null
           funnel_name: string
           id?: string
           is_active?: boolean | null
           site_id: string
           steps: NonNullable<Json>
+          steps_version?: number
           updated_at?: string | null
         }
         Update: {
+          backfill_pending?: boolean
           created_at?: string | null
           funnel_name?: string
           id?: string
           is_active?: boolean | null
           site_id?: string
           steps?: NonNullable<Json>
+          steps_version?: number
           updated_at?: string | null
         }
         Relationships: [
@@ -5546,6 +5799,39 @@ export type Database = {
           },
         ]
       }
+      ingest_failures_daily: {
+        Row: {
+          day: string
+          failures: number
+          kind: string
+          last_failed_at: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          failures?: number
+          kind: string
+          last_failed_at?: string
+          site_id: string
+        }
+        Update: {
+          day?: string
+          failures?: number
+          kind?: string
+          last_failed_at?: string
+          site_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ingest_failures_daily_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       insynshandel_transactions: {
         Row: {
           avanza_id: string | null
@@ -6141,6 +6427,54 @@ export type Database = {
           },
           {
             foreignKeyName: "mcp_tool_calls_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      measurement_quality_periods: {
+        Row: {
+          basis: string
+          created_at: string
+          day_from: string
+          day_to: string
+          id: string
+          incident_id: string | null
+          series: string
+          site_id: string
+          status: string
+          subject: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          basis: string
+          created_at?: string
+          day_from: string
+          day_to: string
+          id?: string
+          incident_id?: string | null
+          series: string
+          site_id: string
+          status: string
+          subject?: Json | null
+        }
+        Update: {
+          basis?: string
+          created_at?: string
+          day_from?: string
+          day_to?: string
+          id?: string
+          incident_id?: string | null
+          series?: string
+          site_id?: string
+          status?: string
+          subject?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "measurement_quality_periods_site_id_fkey"
             columns: ["site_id"]
             isOneToOne: false
             referencedRelation: "sites"
@@ -7129,6 +7463,36 @@ export type Database = {
           },
         ]
       }
+      privacy_risk_test_sites: {
+        Row: {
+          flagged_at: string
+          flagged_by: string | null
+          note: string | null
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          flagged_at?: string
+          flagged_by?: string | null
+          note?: string | null
+          site_id: string
+        }
+        Update: {
+          flagged_at?: string
+          flagged_by?: string | null
+          note?: string | null
+          site_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "privacy_risk_test_sites_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: true
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producer_countries: {
         Row: {
           annual_production: number | null
@@ -7769,6 +8133,7 @@ export type Database = {
           date: string
           device_type: string | null
           id: string
+          load_time_samples: number
           page_views: number | null
           referrer_domain: string | null
           site_id: string
@@ -7789,6 +8154,7 @@ export type Database = {
           date: string
           device_type?: string | null
           id?: string
+          load_time_samples?: number
           page_views?: number | null
           referrer_domain?: string | null
           site_id: string
@@ -7808,6 +8174,7 @@ export type Database = {
           date?: string
           device_type?: string | null
           id?: string
+          load_time_samples?: number
           page_views?: number | null
           referrer_domain?: string | null
           site_id?: string
@@ -7832,6 +8199,7 @@ export type Database = {
       server_log_imports: {
         Row: {
           completed_at: string | null
+          content_hash: string | null
           created_at: string | null
           error_message: string | null
           failed_lines: number | null
@@ -7846,6 +8214,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           completed_at?: string | null
+          content_hash?: string | null
           created_at?: string | null
           error_message?: string | null
           failed_lines?: number | null
@@ -7859,6 +8228,7 @@ export type Database = {
         }
         Update: {
           completed_at?: string | null
+          content_hash?: string | null
           created_at?: string | null
           error_message?: string | null
           failed_lines?: number | null
@@ -7879,6 +8249,161 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      session_events: {
+        Row: {
+          event_name: string
+          id: number
+          occurred_at: string
+          page_path: string | null
+          props: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_name: string
+          id?: number
+          occurred_at: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        Update: {
+          event_name?: string
+          id?: number
+          occurred_at?: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id?: string
+          site_id?: string
+        }
+        Relationships: []
+      }
+      session_events_y2026m12: {
+        Row: {
+          event_name: string
+          id: number
+          occurred_at: string
+          page_path: string | null
+          props: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_name: string
+          id?: number
+          occurred_at: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        Update: {
+          event_name?: string
+          id?: number
+          occurred_at?: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id?: string
+          site_id?: string
+        }
+        Relationships: []
+      }
+      session_events_y2027m01: {
+        Row: {
+          event_name: string
+          id: number
+          occurred_at: string
+          page_path: string | null
+          props: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_name: string
+          id?: number
+          occurred_at: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        Update: {
+          event_name?: string
+          id?: number
+          occurred_at?: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id?: string
+          site_id?: string
+        }
+        Relationships: []
+      }
+      session_events_y2027m02: {
+        Row: {
+          event_name: string
+          id: number
+          occurred_at: string
+          page_path: string | null
+          props: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_name: string
+          id?: number
+          occurred_at: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        Update: {
+          event_name?: string
+          id?: number
+          occurred_at?: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id?: string
+          site_id?: string
+        }
+        Relationships: []
+      }
+      session_events_y2027m03: {
+        Row: {
+          event_name: string
+          id: number
+          occurred_at: string
+          page_path: string | null
+          props: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_name: string
+          id?: number
+          occurred_at: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id: string
+          site_id: string
+        }
+        Update: {
+          event_name?: string
+          id?: number
+          occurred_at?: string
+          page_path?: string | null
+          props?: NonNullable<Json>
+          session_id?: string
+          site_id?: string
+        }
+        Relationships: []
       }
       session_recording_events: {
         Row: {
@@ -8069,6 +8594,51 @@ export type Database = {
           },
           {
             foreignKeyName: "session_recordings_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_change_log: {
+        Row: {
+          actor: string | null
+          actor_kind: string
+          changed_at: string
+          id: number
+          new_value: Json | null
+          old_value: Json | null
+          setting: string
+          site_id: string
+          source_table: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          actor_kind: string
+          changed_at?: string
+          id?: never
+          new_value?: Json | null
+          old_value?: Json | null
+          setting: string
+          site_id: string
+          source_table: string
+        }
+        Update: {
+          actor?: string | null
+          actor_kind?: string
+          changed_at?: string
+          id?: never
+          new_value?: Json | null
+          old_value?: Json | null
+          setting?: string
+          site_id?: string
+          source_table?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_change_log_site_id_fkey"
             columns: ["site_id"]
             isOneToOne: false
             referencedRelation: "sites"
@@ -8301,6 +8871,54 @@ export type Database = {
           },
         ]
       }
+      site_sensitive_paths: {
+        Row: {
+          category: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          matched_term: string | null
+          path_pattern: string
+          site_id: string
+          source: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          matched_term?: string | null
+          path_pattern: string
+          site_id: string
+          source?: string
+          status: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          matched_term?: string | null
+          path_pattern?: string
+          site_id?: string
+          source?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_sensitive_paths_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       site_uptime: {
         Row: {
           checked_at: string
@@ -8414,6 +9032,7 @@ export type Database = {
           salesforce_account_id: string | null
           salesforce_pardot_enabled: boolean | null
           screenshot_urls: Json | null
+          sensitive_industry: string | null
           server_side_tracking_config: Json | null
           session_timeout_minutes: number
           site_name: string
@@ -8497,6 +9116,7 @@ export type Database = {
           salesforce_account_id?: string | null
           salesforce_pardot_enabled?: boolean | null
           screenshot_urls?: Json | null
+          sensitive_industry?: string | null
           server_side_tracking_config?: Json | null
           session_timeout_minutes?: number
           site_name: string
@@ -8579,6 +9199,7 @@ export type Database = {
           salesforce_account_id?: string | null
           salesforce_pardot_enabled?: boolean | null
           screenshot_urls?: Json | null
+          sensitive_industry?: string | null
           server_side_tracking_config?: Json | null
           session_timeout_minutes?: number
           site_name?: string
@@ -9199,6 +9820,46 @@ export type Database = {
           },
         ]
       }
+      tracking_check_owner_risk: {
+        Row: {
+          created_at: string
+          data: NonNullable<Json>
+          run_id: string
+          site_id: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data: NonNullable<Json>
+          run_id: string
+          site_id: string
+          version: string
+        }
+        Update: {
+          created_at?: string
+          data?: NonNullable<Json>
+          run_id?: string
+          site_id?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tracking_check_owner_risk_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: true
+            referencedRelation: "tracking_check_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tracking_check_owner_risk_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tracking_check_runs: {
         Row: {
           assessing_at: string | null
@@ -9486,6 +10147,7 @@ export type Database = {
           screen_width: number | null
           session_id: string
           session_rotation_count: number | null
+          session_scope: string | null
           site_id: string
           started_at: string
           user_agent: string | null
@@ -9517,6 +10179,7 @@ export type Database = {
           screen_width?: number | null
           session_id: string
           session_rotation_count?: number | null
+          session_scope?: string | null
           site_id: string
           started_at?: string
           user_agent?: string | null
@@ -9547,6 +10210,7 @@ export type Database = {
           screen_width?: number | null
           session_id?: string
           session_rotation_count?: number | null
+          session_scope?: string | null
           site_id?: string
           started_at?: string
           user_agent?: string | null
@@ -9563,6 +10227,99 @@ export type Database = {
             foreignKeyName: "tracking_sessions_site_id_fkey"
             columns: ["site_id"]
             isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      traffic_baseline_daily: {
+        Row: {
+          band_high: number | null
+          band_low: number | null
+          computed_at: string
+          day: string
+          excess_high: number | null
+          excess_low: number | null
+          expected: number | null
+          label: string | null
+          method_version: string
+          missing: string[]
+          observed: number
+          rules: string[]
+          segment: string
+          site_id: string
+          status: string
+          stream: string
+          support: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          band_high?: number | null
+          band_low?: number | null
+          computed_at?: string
+          day: string
+          excess_high?: number | null
+          excess_low?: number | null
+          expected?: number | null
+          label?: string | null
+          method_version: string
+          missing?: string[]
+          observed: number
+          rules?: string[]
+          segment: string
+          site_id: string
+          status: string
+          stream: string
+          support?: string[]
+        }
+        Update: {
+          band_high?: number | null
+          band_low?: number | null
+          computed_at?: string
+          day?: string
+          excess_high?: number | null
+          excess_low?: number | null
+          expected?: number | null
+          label?: string | null
+          method_version?: string
+          missing?: string[]
+          observed?: number
+          rules?: string[]
+          segment?: string
+          site_id?: string
+          status?: string
+          stream?: string
+          support?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "traffic_baseline_daily_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      traffic_baseline_pilot_sites: {
+        Row: {
+          added_at: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          site_id: string
+        }
+        Update: {
+          added_at?: string
+          site_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "traffic_baseline_pilot_sites_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: true
             referencedRelation: "sites"
             referencedColumns: ["id"]
           },
@@ -9743,8 +10500,10 @@ export type Database = {
           kind: string
           opened_at: string
           opened_notified_at: string | null
+          opened_webhook_at: string | null
           resolved_at: string | null
           resolved_notified_at: string | null
+          resolved_webhook_at: string | null
           site_id: string
         }
         ComputedFields: never
@@ -9754,8 +10513,10 @@ export type Database = {
           kind: string
           opened_at?: string
           opened_notified_at?: string | null
+          opened_webhook_at?: string | null
           resolved_at?: string | null
           resolved_notified_at?: string | null
+          resolved_webhook_at?: string | null
           site_id: string
         }
         Update: {
@@ -9764,8 +10525,10 @@ export type Database = {
           kind?: string
           opened_at?: string
           opened_notified_at?: string | null
+          opened_webhook_at?: string | null
           resolved_at?: string | null
           resolved_notified_at?: string | null
+          resolved_webhook_at?: string | null
           site_id?: string
         }
         Relationships: [
@@ -10372,6 +11135,45 @@ export type Database = {
         }
         Relationships: []
       }
+      visitor_erasures: {
+        Row: {
+          erased_at: string
+          erased_by: string
+          id: string
+          identifier_kinds: string[]
+          rows_deleted: NonNullable<Json>
+          site_id: string
+          total_rows: number
+        }
+        ComputedFields: never
+        Insert: {
+          erased_at?: string
+          erased_by: string
+          id?: string
+          identifier_kinds: string[]
+          rows_deleted?: NonNullable<Json>
+          site_id: string
+          total_rows?: number
+        }
+        Update: {
+          erased_at?: string
+          erased_by?: string
+          id?: string
+          identifier_kinds?: string[]
+          rows_deleted?: NonNullable<Json>
+          site_id?: string
+          total_rows?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "visitor_erasures_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       visitor_events: {
         Row: {
           created_at: string
@@ -10774,6 +11576,7 @@ export type Database = {
           attempt_count: number
           channel_id: string
           delivered_at: string
+          error: string | null
           event_type: string
           http_status: number | null
           id: string
@@ -10787,6 +11590,7 @@ export type Database = {
           attempt_count?: number
           channel_id: string
           delivered_at?: string
+          error?: string | null
           event_type: string
           http_status?: number | null
           id?: string
@@ -10799,6 +11603,7 @@ export type Database = {
           attempt_count?: number
           channel_id?: string
           delivered_at?: string
+          error?: string | null
           event_type?: string
           http_status?: number | null
           id?: string
@@ -10819,6 +11624,69 @@ export type Database = {
             foreignKeyName: "webhook_deliveries_site_id_fkey"
             columns: ["site_id"]
             isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      webhook_secrets: {
+        Row: {
+          channel_id: string
+          created_at: string
+          secret_sealed: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel_id: string
+          created_at?: string
+          secret_sealed: string
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          secret_sealed?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "webhook_secrets_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: true
+            referencedRelation: "notification_channels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      weekly_report_settings: {
+        Row: {
+          alert_emails: boolean
+          enabled: boolean
+          enabled_at: string | null
+          last_sent_at: string | null
+          last_week: string | null
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_emails?: boolean
+          enabled?: boolean
+          enabled_at?: string | null
+          last_sent_at?: string | null
+          last_week?: string | null
+          site_id: string
+        }
+        Update: {
+          alert_emails?: boolean
+          enabled?: boolean
+          enabled_at?: string | null
+          last_sent_at?: string | null
+          last_week?: string | null
+          site_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_report_settings_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: true
             referencedRelation: "sites"
             referencedColumns: ["id"]
           },
@@ -10930,6 +11798,18 @@ export type Database = {
           },
         ]
       }
+      site_changes: {
+        Row: {
+          changed_at: string | null
+          kind: string | null
+          setting: string | null
+          site_id: string | null
+          source: string | null
+          summary: Json | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       v_banks_enriched: {
         Row: {
           alpha_vantage_ticker: string | null
@@ -11011,13 +11891,6 @@ export type Database = {
       }
     }
     Functions: {
-      _ai_price_per_mtok: {
-        Args: { p_model: string }
-        Returns: {
-          input_price: number
-          output_price: number
-        }[]
-      }
       _is_reserved_event_key: { Args: { p_key: string }; Returns: boolean }
       _norm_host: { Args: { u: string }; Returns: string }
       _url_param: { Args: { p_key: string; p_url: string }; Returns: string }
@@ -11056,10 +11929,36 @@ export type Database = {
         Args: { p_host: string; p_utm_source: string }
         Returns: string
       }
+      ai_bot_channel: {
+        Args: { p_source: string; p_url: string }
+        Returns: string
+      }
+      ai_bot_path_key: { Args: { p_url: string }; Returns: string }
+      ai_call_cost: {
+        Args: {
+          p_cache_read?: number
+          p_cache_write?: number
+          p_input: number
+          p_model: string
+          p_output: number
+        }
+        Returns: number
+      }
+      ai_model_key: { Args: { p_model: string }; Returns: string }
       anonymize_ip: { Args: { ip_address: string }; Returns: string }
       apply_reported_channel_hubspot: {
         Args: { p_category: string; p_hashed_email: string; p_site_id: string }
         Returns: number
+      }
+      apply_server_log_import: {
+        Args: {
+          p_failed: number
+          p_import_id: string
+          p_processed: number
+          p_rows: Json
+          p_total: number
+        }
+        Returns: undefined
       }
       assistant_avg_engagement: {
         Args: {
@@ -11203,6 +12102,10 @@ export type Database = {
             Args: { p_key: string; p_max_count: number; p_window_sec?: number }
             Returns: boolean
           }
+      claim_weekly_report: {
+        Args: { p_site_id: string; p_week: string }
+        Returns: boolean
+      }
       classify_trader_tier: { Args: { volume_usd: number }; Returns: string }
       classify_visitor_segments: {
         Args: { p_visitor_id: string }
@@ -11230,6 +12133,10 @@ export type Database = {
       cleanup_rate_limit_buckets: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      compute_funnel_daily: {
+        Args: { p_from: string; p_funnel_id: string; p_to: string }
+        Returns: number
       }
       compute_span_cost: {
         Args: {
@@ -11263,6 +12170,10 @@ export type Database = {
           site_id: string
           subject: string
         }[]
+      }
+      count_aggregate_bot: {
+        Args: { p_class: string; p_now?: string; p_site_id: string }
+        Returns: boolean
       }
       coverage_by_country: {
         Args: { p_from: string; p_site_id: string; p_to: string }
@@ -11317,6 +12228,68 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      drop_old_session_event_partitions: {
+        Args: { p_before: string }
+        Returns: number
+      }
+      ensure_session_event_partitions: {
+        Args: { p_from: string; p_months: number }
+        Returns: number
+      }
+      erase_visitor: {
+        Args: {
+          p_hashed_email?: string
+          p_session_ids?: string[]
+          p_site_id: string
+          p_visitor_id?: string
+        }
+        Returns: Json
+      }
+      explore_funnel: {
+        Args: { p_from: string; p_site_id: string; p_steps: Json; p_to: string }
+        Returns: Json
+      }
+      funnel_clean_path: { Args: { p_path: string }; Returns: string }
+      funnel_counts: {
+        Args: { p_from: string; p_site_id: string; p_steps: Json; p_to: string }
+        Returns: {
+          day: string
+          step_index: number
+          visits: number
+        }[]
+      }
+      funnel_coverage: {
+        Args: { p_from: string; p_site_id: string; p_to: string }
+        Returns: Json
+      }
+      funnel_page_scope_visits: {
+        Args: { p_from: string; p_site_id: string; p_to: string }
+        Returns: number
+      }
+      funnel_report_core: {
+        Args: {
+          p_from: string
+          p_funnel_id: string
+          p_site_id: string
+          p_to: string
+        }
+        Returns: Json
+      }
+      funnel_step_match: {
+        Args: {
+          p_event_name: string
+          p_match: Json
+          p_page_path: string
+          p_props: Json
+        }
+        Returns: boolean
+      }
+      funnel_step_rows: {
+        Args: { p_counts: Json; p_steps: Json }
+        Returns: Json
+      }
+      funnel_steps_normalize: { Args: { p_steps: Json }; Returns: Json }
+      funnel_steps_valid: { Args: { p_steps: Json }; Returns: boolean }
       generate_geoheatmap_density: {
         Args: { p_date: string; p_site_id: string }
         Returns: undefined
@@ -11375,6 +12348,13 @@ export type Database = {
           tool_name: string
         }[]
       }
+      get_agent_unpriced_calls: {
+        Args: { p_company_id: string; p_from: string; p_to: string }
+        Returns: {
+          calls: number
+          model: string
+        }[]
+      }
       get_aggregate_install_status: {
         Args: { p_site_id: string }
         Returns: Json
@@ -11389,6 +12369,20 @@ export type Database = {
           drop_off_rate: number
           page_type: string
           sessions_count: number
+        }[]
+      }
+      get_ai_bot_observed_status: {
+        Args: { p_days?: number; p_site_id: string }
+        Returns: {
+          bot_name: string
+          last_seen: string
+          s2xx: number
+          s3xx: number
+          s429: number
+          s4xx: number
+          s5xx: number
+          with_status: number
+          without_status: number
         }[]
       }
       get_ai_bot_source_breakdown: {
@@ -11550,6 +12544,10 @@ export type Database = {
         }
         Returns: Json
       }
+      get_ecommerce_summary: {
+        Args: { p_from: string; p_site_id: string; p_to: string }
+        Returns: Json
+      }
       get_event_property_keys: {
         Args: { p_from: string; p_site_id: string; p_to: string }
         Returns: {
@@ -11557,6 +12555,15 @@ export type Database = {
           key: string
           registered: boolean
         }[]
+      }
+      get_form_funnel: {
+        Args: {
+          p_form_id: string
+          p_from: string
+          p_site_id: string
+          p_to: string
+        }
+        Returns: Json
       }
       get_form_stats: {
         Args: {
@@ -11570,6 +12577,15 @@ export type Database = {
       }
       get_freshness_emoji: { Args: { last_updated: string }; Returns: string }
       get_freshness_status: { Args: { last_updated: string }; Returns: string }
+      get_funnel_report: {
+        Args: {
+          p_from: string
+          p_funnel_id: string
+          p_site_id: string
+          p_to: string
+        }
+        Returns: Json
+      }
       get_geo_breakdown: {
         Args: {
           p_from: string
@@ -11608,6 +12624,18 @@ export type Database = {
           url: string
         }[]
       }
+      get_import_coverage: {
+        Args: {
+          p_from: string
+          p_site_id: string
+          p_source: string
+          p_to: string
+        }
+        Returns: {
+          coverage: string
+          day: string
+        }[]
+      }
       get_ip_segment_stats: {
         Args: { p_company_id: string; p_from?: string; p_to?: string }
         Returns: {
@@ -11620,6 +12648,10 @@ export type Database = {
           total_events: number
           unique_sessions: number
         }[]
+      }
+      get_jurisdiction_admin_overview: {
+        Args: { p_days?: number }
+        Returns: Json
       }
       get_key_page_visits: {
         Args: { p_from: string; p_site_id: string; p_to: string }
@@ -11703,6 +12735,21 @@ export type Database = {
       get_measurement_health: {
         Args: { p_now?: string; p_site_id: string }
         Returns: Json
+      }
+      get_measurement_series: {
+        Args: {
+          p_from: string
+          p_series: string
+          p_site_id: string
+          p_subject?: Json
+          p_to: string
+        }
+        Returns: {
+          coverage: string
+          day: string
+          denominator: number
+          value: number
+        }[]
       }
       get_navigation_flow: {
         Args: {
@@ -11879,6 +12926,7 @@ export type Database = {
           visitor_type: string
         }[]
       }
+      goal_changes: { Args: { p_new: Json; p_old: Json }; Returns: Json }
       gsc_cron_secret_matches: { Args: { p_secret: string }; Returns: boolean }
       has_role: {
         Args: {
@@ -11933,20 +12981,6 @@ export type Database = {
           p_menu_title: string
           p_menu_url: string
           p_site_id: string
-        }
-        Returns: undefined
-      }
-      increment_server_log_analytics: {
-        Args: {
-          p_browser: string
-          p_country_code: string
-          p_date: string
-          p_device_type: string
-          p_load_time_ms: number
-          p_referrer_domain: string
-          p_site_id: string
-          p_status_code: number
-          p_url: string
         }
         Returns: undefined
       }
@@ -12024,9 +13058,11 @@ export type Database = {
         Returns: boolean
       }
       is_paid_social_medium: { Args: { p_medium: string }; Returns: boolean }
+      is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_reported_channel: { Args: { p: string }; Returns: boolean }
       is_social_medium: { Args: { p_medium: string }; Returns: boolean }
       is_valid_reported_channel_map: { Args: { p: Json }; Returns: boolean }
+      is_valid_timezone: { Args: { p_tz: string }; Returns: boolean }
       issue_company_api_key: { Args: { p_company_id: string }; Returns: string }
       jurisdiction_decisions_retention: {
         Args: Record<PropertyKey, never>
@@ -12121,6 +13157,10 @@ export type Database = {
           site_id: string
         }[]
       }
+      measurement_intel_retention: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       observed_channel: {
         Args: {
           p_referrer: string
@@ -12133,6 +13173,10 @@ export type Database = {
       org_role_rank: {
         Args: { r: Database["public"]["Enums"]["org_role"] }
         Returns: number
+      }
+      page_view_at: {
+        Args: { p_at: string; p_session: string }
+        Returns: string
       }
       path_like_prefix: { Args: { p_path: string }; Returns: string }
       pipeline_activity: {
@@ -12150,8 +13194,11 @@ export type Database = {
         Args: { p_secret: string }
         Returns: boolean
       }
+      privacy_risk_enabled: { Args: { p_site: string }; Returns: boolean }
       record_ai_usage: {
         Args: {
+          p_cache_read_tokens?: number
+          p_cache_write_tokens?: number
           p_company_id: string
           p_est_cost_usd?: number
           p_function: string
@@ -12198,6 +13245,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      record_ingest_failure: {
+        Args: { p_kind: string; p_site_id: string }
+        Returns: undefined
+      }
+      record_session_event: {
+        Args: {
+          p_at: string
+          p_event_name: string
+          p_page_path: string
+          p_props: Json
+          p_session: string
+          p_session_scope: string
+          p_site_id: string
+        }
+        Returns: number
+      }
       record_uptime_check: {
         Args: {
           p_detail: string
@@ -12236,6 +13299,25 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      refresh_funnel_nightly: {
+        Args: { p_funnel_id: string; p_today: string }
+        Returns: string
+      }
+      refresh_funnels_hourly: { Args: { p_now?: string }; Returns: number }
+      refresh_funnels_nightly: { Args: { p_today?: string }; Returns: Json }
+      replace_external_conversions: {
+        Args: {
+          p_rows: Json
+          p_run_id: string
+          p_status: string
+          p_through?: string
+        }
+        Returns: number
+      }
+      replace_gsc_data: {
+        Args: { p_from: string; p_rows: Json; p_site_id: string; p_to: string }
+        Returns: number
+      }
       reported_channel_consent_ok: {
         Args: { p_path: string; p_session: string; p_site_id: string }
         Returns: boolean
@@ -12246,6 +13328,14 @@ export type Database = {
       }
       reported_channel_total: { Args: { p: number }; Returns: Json }
       resolve_site_by_domain: { Args: { p_url: string }; Returns: string }
+      rollup_sessions_shape_range: {
+        Args: { p_from: string; p_site_id: string; p_to: string }
+        Returns: number
+      }
+      rollup_shape: {
+        Args: { p_day: string; p_site_id?: string; p_stream: string }
+        Returns: number
+      }
       run_agent_telemetry_retention: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -12294,6 +13384,8 @@ export type Database = {
         Args: { p_session_id: string; p_site_id: string }
         Returns: boolean
       }
+      site_day: { Args: { p_site_id: string; p_ts: string }; Returns: string }
+      site_tz: { Args: { p_site_id: string }; Returns: string }
       site_uptime_cron_secret_matches: {
         Args: { p_secret: string }
         Returns: boolean
@@ -12351,6 +13443,28 @@ export type Database = {
       tracking_check_runs_to_finalize: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      traffic_baseline_inputs: {
+        Args: {
+          p_from: string
+          p_site_id: string
+          p_stream: string
+          p_to: string
+        }
+        Returns: Json
+      }
+      traffic_baseline_support: {
+        Args: { p_from: string; p_site_id: string; p_to: string }
+        Returns: Json
+      }
+      traffic_referrer_host: { Args: { p_referrer: string }; Returns: string }
+      traffic_segment: {
+        Args: {
+          p_referrer_domain: string
+          p_utm_medium: string
+          p_utm_source: string
+        }
+        Returns: string
       }
       update_content_performance: {
         Args: Record<PropertyKey, never>
@@ -12416,8 +13530,31 @@ export type Database = {
           kind: string
           opened_at: string
           opened_notified_at: string | null
+          opened_webhook_at: string | null
           resolved_at: string | null
           resolved_notified_at: string | null
+          resolved_webhook_at: string | null
+          site_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "uptime_alerts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      uptime_alerts_to_webhook: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          detail: string | null
+          id: string
+          kind: string
+          opened_at: string
+          opened_notified_at: string | null
+          opened_webhook_at: string | null
+          resolved_at: string | null
+          resolved_notified_at: string | null
+          resolved_webhook_at: string | null
           site_id: string
         }[]
         SetofOptions: {
@@ -12428,6 +13565,7 @@ export type Database = {
         }
       }
       url_path_key: { Args: { p_url: string }; Returns: string }
+      use_site_timezone: { Args: { p_site_id: string }; Returns: string }
       validate_api_key: {
         Args: { p_key_hash: string }
         Returns: {
@@ -12449,6 +13587,23 @@ export type Database = {
       }
       validate_email: { Args: { email_input: string }; Returns: boolean }
       waitlist_retention: { Args: Record<PropertyKey, never>; Returns: number }
+      webhook_deliveries_retention: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      weekly_report_cron_secret_matches: {
+        Args: { p_secret: string }
+        Returns: boolean
+      }
+      weekly_reports_due: {
+        Args: { p_now?: string }
+        Returns: {
+          domain: string
+          site_id: string
+          user_id: string
+          week_start: string
+        }[]
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

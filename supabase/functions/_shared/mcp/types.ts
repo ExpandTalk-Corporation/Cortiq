@@ -82,6 +82,8 @@ export interface ToolContext {
   timeZone: string;                                 // the site's report zone (sites.timezone); windows use local days
   principal: Readonly<{ keyId: string; permissions: ReadonlySet<Permission> }>;
   services: ToolServices;                           // built by the pipeline; never a DbClient or service client
+  maxRows?: number;                                 // row cap per read (default MAX_ROWS)
+  partial?(max: number): void;                      // a read reached the cap: the result is marked partial
   annotate(detail: AuditDetail): void;              // merged into this call's audit row
 }
 export type ToolHandler = (ctx: ToolContext, input: Record<string, unknown>) => Promise<unknown>;

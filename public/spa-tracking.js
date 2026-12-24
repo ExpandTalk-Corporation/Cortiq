@@ -1,7 +1,7 @@
 /**
  * CortIQ Advanced Tracking Script
  * Unified visitor profiling with AI agent detection
- * Version: 5.5.28 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
+ * Version: 5.5.29 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
  *
  * Usage:
  * <script>
@@ -17,7 +17,7 @@
   'use strict';
 
   // Keep in sync with wordpress-plugin/cortiq-analytics.php (CORTIQ_VERSION).
-  const CORTIQ_VERSION = '5.5.28';
+  const CORTIQ_VERSION = '5.5.29';
 
   // Configuration: window.cortiqConfig, overridden by data-* attributes on this script
   // tag, so a single-tag install (<script src=… data-site-id=…>) works and a tag that
@@ -616,7 +616,7 @@
         // …and the attributable conversion row (conversion_events + Enhanced Conversions).
         recordConversion(form, contentId);
         // …and an e-commerce purchase when a monetary value is declared.
-        if (value > 0) trackEcommercePurchase(contentId, value, currency);
+        if (value > 0) trackEcommercePurchase(contentId, value, currency, form.getAttribute('data-wfa-order-id'));
       }
     });
   }
@@ -1128,15 +1128,17 @@
     });
   }
 
-  // E-commerce purchase — fired from data-wfa-value conversions.
-  function trackEcommercePurchase(id, value, currency) {
+  // E-commerce purchase — fired from data-wfa-value conversions. The server counts an order id once: pass the shop's
+  // own id in data-wfa-order-id. Without it, the same item and amount in the same visit is one order.
+  function trackEcommercePurchase(id, value, currency, orderId) {
     try {
+      const session = touchSession();
       apiFetch('/ecommerce-tracking', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          siteId: SITE_ID, sessionId: touchSession(), eventType: 'purchase',
-          orderId: 'order_' + Date.now(), currency: currency || 'SEK', total: value,
+          siteId: SITE_ID, sessionId: session, eventType: 'purchase',
+          orderId: String(orderId || ['cq', session, value, currency, id].join('_')).slice(0, 200), currency: currency || 'SEK', total: value,
           items: [{ id: id, name: id, price: value, quantity: 1 }],
         }),
         keepalive: true,
@@ -1156,7 +1158,7 @@
         const value = parseFloat(el.getAttribute('data-wfa-value') || '0');
         const currency = el.getAttribute('data-wfa-currency') || 'SEK';
         trackEvent('conversion', contentId, { ...(value > 0 && { value: value, currency: currency }), server_record: true });
-        if (value > 0) trackEcommercePurchase(contentId, value, currency);
+        if (value > 0) trackEcommercePurchase(contentId, value, currency, el.getAttribute('data-wfa-order-id'));
       }
     });
   }

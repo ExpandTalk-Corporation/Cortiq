@@ -10,6 +10,7 @@ import { scopedDb } from './scoped-db.ts';
 import { ERRORS } from './privacy.ts';
 import { suppressSmallCounts } from './small-counts.ts';
 import { ToolError } from './errors.ts';
+import { markPartial } from './tools/common.ts';
 import { DEFAULT_TIME_ZONE, siteTimeZone } from '../site-time.ts';
 import type { AuditDetail, DbClient, ErrorCode, Principal, ToolServices } from './types.ts';
 
@@ -63,14 +64,16 @@ export async function callTool(deps: Deps, name: unknown, rawArgs: unknown): Pro
   try {
     // Only window tools need the zone; one cached read per site (60 s), UTC when it fails.
     const timeZone = 'since' in meta.inputSchema.properties ? await siteTimeZone(client, siteId) : DEFAULT_TIME_ZONE;
+    let partialAt: number | null = null;
     const ctx = {
       db: scopedDb(client, siteId, meta.tables), siteId, now: deps.now ?? new Date(), timeZone,
       principal: Object.freeze({ keyId: principal.keyId, permissions: principal.permissions }),
       services: (deps.services ?? ((id: string) => defaultServices(client, id)))(siteId),
+      partial: (max: number) => { partialAt = max; },
       annotate: (d: AuditDetail) => { detail = { ...detail, ...d }; },
     };
     // Small groups are suppressed for every tool before anything leaves CortIQ or is measured for the audit row.
-    const result = (deps.suppress ?? suppressSmallCounts)(meta.name, await handler(ctx, checked.value));
+    const result = markPartial((deps.suppress ?? suppressSmallCounts)(meta.name, await handler(ctx, checked.value)), partialAt);
     const text = JSON.stringify(result);
     // M3 (final-fixes.md): UTF-8 bytes, not UTF-16 code units.
     await audit('ok', { rows: countRows(result), bytes: new TextEncoder().encode(text).length });

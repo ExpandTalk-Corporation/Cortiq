@@ -21,6 +21,7 @@ import GtmAudit from './pages/GtmAudit';
 import Markets from './pages/Markets';
 import CookieConsentChecker from './pages/CookieConsentChecker';
 import WebsiteMigrationCheck from './pages/WebsiteMigrationCheck';
+import NotFound from './pages/NotFound';
 import ContentPage from './components/ContentPage';
 import { CONTENT_PAGES } from './content/pages';
 
@@ -63,6 +64,8 @@ export function render(url: string): string {
             {Object.entries(PAGES).map(([path, Page]) => (
               <Route key={path} path={path} element={<Page />} />
             ))}
+            {/* dist/404.html, which Apache serves with status 404 for unknown URLs. */}
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </StaticRouter>
       </ThemeProvider>

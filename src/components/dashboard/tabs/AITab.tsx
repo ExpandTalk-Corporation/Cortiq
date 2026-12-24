@@ -4,10 +4,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Bot, Brain, Lightbulb, TrendingUp, TrendingDown, BarChart3, Users, MousePointer, DollarSign, Clock, Zap } from 'lucide-react';
+import { Bot, Brain, Lightbulb, BarChart3, Users, MousePointer, DollarSign, Zap } from 'lucide-react';
 import { useAITraffic } from '@/hooks/useAITraffic';
 import { useAISearchTraffic } from '@/hooks/useAISearchTraffic';
 import type { Site } from '@/types/dashboard';
+import { LoadError, RowLimitNote } from '@/components/dashboard/LoadError';
+import { NotMeasured } from '@/components/dashboard/NotMeasured';
+import { rowLimitNote } from '@/lib/readAllRows';
 import { useAcquisitionReadiness } from '@/hooks/useAcquisitionReadiness';
 import { isAggregateOnly } from '../setup/acquisitionSteps';
 import { AggregateOnlyNotice } from '../setup/AggregateOnlyNotice';
@@ -34,15 +37,11 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
   const { data: aggregate } = useAiAggregateReferrals(selectedSite.id, readiness?.aggregateMeasurement === true);
   const showAggregate = readiness?.aggregateMeasurement === true && aggregate?.enabled === true;
   
-  // Use native data if it loaded without error; fall back to GA4 only if native also failed
-  const hasNativeData = nativeResult.data && nativeResult.data.totalSessions > 0;
+  // CortIQ's own data unless reading it failed; then GA4 is shown under the visible error.
   const nativeLoaded = !nativeResult.isLoading && !nativeResult.error;
-  const useNative = hasNativeData || nativeLoaded;
+  const useNative = nativeLoaded;
 
   const loading = nativeResult.isLoading || (!nativeLoaded && ga4Result.loading);
-  const ga4NotConfigured = !useNative && ga4Result.error &&
-    (ga4Result.error.includes('non-2xx') || ga4Result.error.includes('not found') || ga4Result.error.includes('GA4'));
-  const error = useNative ? (nativeResult.error?.message || null) : (ga4NotConfigured ? null : ga4Result.error);
   
   // Normalize data structure
   const data = useNative && nativeResult.data ? {
@@ -50,7 +49,6 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
     totalPageviews: nativeResult.data.totalPageviews,
     bounceRate: nativeResult.data.bounceRate,
     avgSessionDuration: nativeResult.data.avgSessionDuration,
-    conversionRate: nativeResult.data.conversionRate,
     platforms: nativeResult.data.platforms,
     topLandingPages: nativeResult.data.topLandingPages,
     dailyTrend: nativeResult.data.dailyTrend
@@ -62,8 +60,10 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
     sessions: data.platforms[0].sessions
   } : null;
   
-  const growthTrend = 0; // Could calculate from dailyTrend if needed
-  const conversionRate = (data as any)?.conversionRate || 0;
+  // The tracker does not link conversions to AI-referred visits, so only GA4 has a rate here.
+  const conversionRate = useNative ? null : ga4Result.conversionRate;
+  // No visit of any kind was recorded after consent: a zero would be missing data.
+  const notMeasured = useNative && data?.totalSessions === 0 && readiness?.recent.sessions === false;
 
   if (loading) {
     return (
@@ -83,28 +83,20 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
     );
   }
 
-  if (error) {
+  // Neither source could be read.
+  if (nativeResult.error && !data) {
     return (
       <div className="space-y-6">
         <div className="flex items-center space-x-2">
           <Bot className="h-6 w-6 text-destructive" />
           <h2 className="text-2xl font-bold">AI Traffic Analysis</h2>
         </div>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center py-8">
-              <p className="text-destructive mb-4">{error}</p>
-              <p className="text-muted-foreground text-sm">
-                An unexpected error occurred. Try refreshing or check the browser console.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <LoadError error={nativeResult.error} onRetry={() => { nativeResult.refetch(); ga4Result.refetch(); }} what="AI-referred visits" />
       </div>
     );
   }
 
-  if (!(data?.totalSessions && data.totalSessions > 0) && isAggregateOnly(readiness)) {
+  if (nativeLoaded && !(data?.totalSessions && data.totalSessions > 0) && isAggregateOnly(readiness)) {
     return (
       <div className="space-y-6">
         <div className="flex items-center space-x-2">
@@ -120,9 +112,6 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
       </div>
     );
   }
-
-  // GA4 not configured — show setup prompt inline instead of error state
-  const showGA4Prompt = ga4NotConfigured && !useNative;
 
   return (
     <div className="space-y-6">
@@ -144,6 +133,9 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
         </div>
       </div>
 
+      {nativeResult.error && <LoadError error={nativeResult.error} onRetry={nativeResult.refetch} what="CortIQ AI-referred visits; GA4 is shown below" />}
+      <RowLimitNote show={nativeResult.data?.truncated} note={rowLimitNote()} />
+
       {showAggregate && aggregate && <AggregateAIReferrals data={aggregate} alongsideConsented={useNative} />}
 
       {/* Overview Cards */}
@@ -154,21 +146,11 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{data?.totalSessions || 0}</div>
+            {notMeasured
+              ? <NotMeasured hint="No visits recorded after consent in the last 30 days. Install the tracking script and a consent banner." tab="setup" action="Open setup" />
+              : <div className="text-2xl font-bold">{data?.totalSessions || 0}</div>}
             <div className="flex items-center text-xs text-muted-foreground">
-              {useNative ? (
-                <span>Visitors who accepted analytics — not all AI-referred traffic</span>
-              ) : growthTrend >= 0 ? (
-                <>
-                  <TrendingUp className="h-3 w-3 mr-1 text-green-500" />
-                  {Math.abs(growthTrend).toFixed(1)}% from previous period
-                </>
-              ) : (
-                <>
-                  <TrendingDown className="h-3 w-3 mr-1 text-red-500" />
-                  {Math.abs(growthTrend).toFixed(1)}% from previous period
-                </>
-              )}
+              {useNative && !notMeasured && <span>Visitors who accepted analytics — not all AI-referred traffic</span>}
             </div>
           </CardContent>
         </Card>
@@ -180,7 +162,9 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
             <MousePointer className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{(useNative ? (data as any)?.totalPageviews : (data as any)?.totalUsers) || 0}</div>
+            {notMeasured
+              ? <NotMeasured hint="Counted with the AI-referred visits." />
+              : <div className="text-2xl font-bold">{(useNative ? (data as any)?.totalPageviews : (data as any)?.totalUsers) || 0}</div>}
             <p className="text-xs text-muted-foreground">
               From AI platforms
             </p>
@@ -193,10 +177,14 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{conversionRate.toFixed(2)}%</div>
-            <p className="text-xs text-muted-foreground">
-              From AI traffic
-            </p>
+            {conversionRate === null ? (
+              <NotMeasured hint="Conversions are not linked to these visits. AI influence on conversions is under" tab="attribution" action="Attribution gap" />
+            ) : (
+              <>
+                <div className="text-2xl font-bold">{conversionRate.toFixed(2)}%</div>
+                <p className="text-xs text-muted-foreground">From AI traffic</p>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -233,7 +221,7 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
                   <TableHead>Platform</TableHead>
                   <TableHead className="text-right">Sessions</TableHead>
                   {!useNative && <TableHead className="text-right">Users</TableHead>}
-                  <TableHead className="text-right">Conversions</TableHead>
+                  {!useNative && <TableHead className="text-right">Conversions</TableHead>}
                   <TableHead className="text-right">Engagement</TableHead>
                   <TableHead className="text-right">Avg. duration</TableHead>
                 </TableRow>
@@ -253,9 +241,9 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
                     </TableCell>
                     <TableCell className="text-right">{platform.sessions}</TableCell>
                     {!useNative && <TableCell className="text-right">{(platform as any).users}</TableCell>}
-                    <TableCell className="text-right">{useNative ? 'N/A' : (platform as any).conversions || 0}</TableCell>
+                    {!useNative && <TableCell className="text-right">{(platform as any).conversions || 0}</TableCell>}
                     <TableCell className="text-right">
-                      <Badge 
+                      {useNative && (platform as any).bounceRate === null ? <span className="text-xs text-muted-foreground">Not measured</span> : <Badge
                         variant={
                           useNative 
                             ? ((platform as any).bounceRate < 40 ? "default" : (platform as any).bounceRate < 60 ? "secondary" : "outline")
@@ -264,10 +252,10 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
                         className="text-xs"
                       >
                         {useNative ? `${((platform as any).bounceRate).toFixed(1)}% bounce` : `${((platform as any).engagementRate * 100).toFixed(1)}%`}
-                      </Badge>
+                      </Badge>}
                     </TableCell>
                     <TableCell className="text-right">
-                      {Math.round(platform.avgDuration)}s
+                      {platform.avgDuration === null ? 'Not measured' : `${Math.round(platform.avgDuration)}s`}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -280,15 +268,6 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
               <p className="text-muted-foreground text-sm mb-4">
                 No traffic from known AI platforms found for the selected period.
               </p>
-              {showGA4Prompt && (
-                <div className="mb-4 p-4 bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-lg text-left max-w-md mx-auto">
-                  <p className="text-sm font-medium text-blue-800 dark:text-blue-200 mb-1">Add Google Analytics for a second measurement source</p>
-                  <p className="text-xs text-blue-700 dark:text-blue-300">
-                    Google Analytics tracks AI referral traffic via UTM parameters. Connect it under{' '}
-                    <strong>Settings → External Integrations</strong> to combine GA4 data with CortIQ's native cookie-free tracking.
-                  </p>
-                </div>
-              )}
               <div className="text-xs text-muted-foreground">
                 <p>Tracked platforms: ChatGPT, Perplexity, Claude, Gemini, Copilot, Meta AI</p>
               </div>
@@ -353,7 +332,7 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
                 <p className="text-sm text-muted-foreground">
                   {useNative ?
                     `${topPlatform?.platform || 'ChatGPT'} is your top AI source with ${((topPlatform?.sessions || 0) / data.totalSessions * 100).toFixed(1)}% of all AI traffic. Measured after analytics consent.` :
-                    `${topPlatform?.platform || 'ChatGPT'} is your top AI source with ${((topPlatform?.sessions || 0) / data.totalSessions * 100).toFixed(1)}% of all AI traffic.${growthTrend > 0 ? ` AI traffic is growing by ${growthTrend.toFixed(1)}% compared to the previous period.` : ''}`
+                    `${topPlatform?.platform || 'ChatGPT'} is your top AI source with ${((topPlatform?.sessions || 0) / data.totalSessions * 100).toFixed(1)}% of all AI traffic.`
                   }
                 </p>
               ) : (
@@ -368,7 +347,8 @@ export function AITab({ selectedSite, onNavigate }: AITabProps) {
               {data?.totalSessions && data.totalSessions > 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {useNative ?
-                    `AI users have a ${((data as any).bounceRate || 0).toFixed(1)}% bounce rate and spend an average of ${Math.round((data as any).avgSessionDuration || 0)} seconds on the site.${(data as any).bounceRate < 50 ? ' That is good engagement!' : ''}` :
+                    (data as any).avgSessionDuration === null ? 'Time and bounce are not measured for these visits: no page reported its time when it was left.' :
+                    `AI users have a ${((data as any).bounceRate ?? 0).toFixed(1)}% bounce rate and spend an average of ${Math.round((data as any).avgSessionDuration)} seconds on the landing page.` :
                     (data as any).summary && (data as any).summary.averageEngagementRate > 0 ?
                       `AI users have ${((data as any).summary.averageEngagementRate * 100).toFixed(1)}% engagement and spend an average of ${Math.round((data as any).summary.averageSessionDuration)} seconds on the site.${(data as any).summary.averageEngagementRate > 0.5 ? ' That is high engagement!' : ''}` :
                       'AI users are typically highly goal-oriented and seek specific information.'

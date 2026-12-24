@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/dashboard/LoadError';
+import { meanMeasured } from '@/lib/metrics';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -347,7 +349,7 @@ const tracker = new CortIQAgentTracker({
   endpoint:  '${endpoint}',
   apiKey:    '${apiKey}',
   agentName: 'ingegard',
-  defaultModel: 'claude-sonnet-4-6',
+  defaultModel: 'claude-sonnet-5-6',
 });
 
 const task = tracker.startTask('process-request', {
@@ -369,7 +371,18 @@ export function AgentOpsTab({ companyId }: AgentOpsTabProps) {
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   // The global range as UTC instants: local midnights in the selected site's zone.
   const { bounds } = useDashboardFilters();
-  const { data: agents, isLoading } = useAgentOverview(companyId, bounds.start, bounds.end);
+  const { data: agents, isLoading, error, refetch } = useAgentOverview(companyId, bounds.start, bounds.end);
+  // Calls with tokens but a model without a known price: left out of the cost, so say so.
+  const unpriced = useQuery({
+    queryKey: ['agent-unpriced-calls', companyId, bounds.start, bounds.end],
+    enabled: !!companyId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_agent_unpriced_calls', { p_company_id: companyId, p_from: bounds.start, p_to: bounds.end });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const unpricedCalls = (unpriced.data ?? []).reduce((s, r) => s + Number(r.calls), 0);
 
   // The account key is stored only as a hash, so the setup guide shows a placeholder.
   const apiKey = 'your_account_key';
@@ -386,17 +399,15 @@ export function AgentOpsTab({ companyId }: AgentOpsTabProps) {
     );
   }
 
+  if (error) return <LoadError error={error} onRetry={refetch} what="agents" />;
+
   const rows = agents ?? [];
 
   // Aggregate totals
   const totalTasks = rows.reduce((s, r) => s + (r.total_tasks ?? 0), 0);
   const totalCost  = rows.reduce((s, r) => s + (r.estimated_cost_usd ?? 0), 0);
-  const avgTCR     = rows.length > 0
-    ? rows.reduce((s, r) => s + (r.task_completion_rate ?? 0), 0) / rows.filter(r => r.task_completion_rate != null).length
-    : null;
-  const avgP95     = rows.length > 0
-    ? rows.reduce((s, r) => s + (r.p95_latency_ms ?? 0), 0) / rows.filter(r => r.p95_latency_ms != null).length
-    : null;
+  const avgTCR     = meanMeasured(rows.map((r) => r.task_completion_rate));
+  const avgP95     = meanMeasured(rows.map((r) => r.p95_latency_ms));
 
   if (totalTasks === 0) {
     return (
@@ -422,8 +433,15 @@ export function AgentOpsTab({ companyId }: AgentOpsTabProps) {
         <KpiCard label="Total Tasks"     value={totalTasks.toLocaleString('sv-SE')} sub={`${rows.length} agents`} icon={Activity} />
         <KpiCard label="Task Completion" value={avgTCR != null ? `${avgTCR.toFixed(1)}%` : '—'} sub="avg across agents" icon={CheckCircle} color={avgTCR != null && avgTCR >= 90 ? '#10b981' : '#f59e0b'} />
         <KpiCard label="P95 Latency"     value={avgP95 != null ? `${(avgP95 / 1000).toFixed(1)}s` : '—'} sub="avg across agents" icon={Clock} />
-        <KpiCard label="Total Cost"      value={`$${totalCost.toFixed(totalCost < 1 ? 4 : 2)}`} sub="estimated USD" icon={DollarSign} />
+        <KpiCard label="Total Cost"      value={`$${totalCost.toFixed(totalCost < 1 ? 4 : 2)}`} sub={unpricedCalls > 0 ? 'estimated USD, incomplete' : 'estimated USD'} icon={DollarSign} />
       </div>
+
+      {unpriced.error && <LoadError error={unpriced.error} onRetry={unpriced.refetch} what="calls without a price" />}
+      {unpricedCalls > 0 && (
+        <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
+          {unpricedCalls.toLocaleString('en-US')} calls are not in the cost because the model has no known price: {unpriced.data!.map((r) => r.model).join(', ')}.
+        </p>
+      )}
 
       <Tabs defaultValue="agents">
         <TabsList>

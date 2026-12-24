@@ -307,7 +307,7 @@ run the generator and commit the result.
 
 ### Engagement & Behavior
 
-- `cortiq_avg_engagement_time` — Per-URL engagement: average time on page (ms) and average scroll depth (0–100%). Sorted by traffic volume. Filter by url_prefix for specific sections. (1 unit, `analytics:read`)
+- `cortiq_avg_engagement_time` — Per-URL engagement: page views and average time on page (ms), measured between two page views in the same visit. null = not measured. Sorted by traffic volume. Filter by url_prefix for specific sections. (1 unit, `analytics:read`)
 - `cortiq_click_counts` — Aggregate click counts grouped by HTML element (tag + CSS classes). Shows which UI elements receive the most interaction. (1 unit, `analytics:read`)
 - `cortiq_heatmap_grid` — Viewport-normalized click heatmap (0–100 scale) for a specific URL. Returns (vx_pct, vy_pct, clicks) rows. Use to identify focal points and click concentration on a page. (1 unit, `analytics:read`)
 - `cortiq_top_rage_clicks` — Pages with rage-click incidents (3+ rapid clicks within 1500ms on the same element). Identifies UX friction by page — pages that look interactive but are not. (1 unit, `analytics:read`)

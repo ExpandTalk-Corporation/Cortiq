@@ -1,6 +1,7 @@
 import { createClient } from '../_shared/supabase.ts';
 import { UPTIME_KINDS, checkSite, hostOf, siteUrl, uptimeSentence, type UptimeAlert, type UptimeKind } from '../_shared/uptime.ts';
 import { escapeHtml as escape, sendAlertEmail } from '../_shared/resend.ts';
+import { sitesWithAlertEmails } from '../_shared/alert-email-opt-in.ts';
 import { dispatchWebhooks } from '../_shared/webhook-dispatch.ts';
 
 // Every 5 minutes from pg_cron (x-cron-secret, checked against a vault secret; verify_jwt is off in config.toml).
@@ -63,8 +64,9 @@ Deno.serve(async (req) => {
   if (!resendKey || !pending.length) return Response.json({ checked, pending: pending.length, emailed: 0, webhooked });
 
   const bySite = Map.groupBy(pending, (a) => a.site_id);
+  const optedIn = await sitesWithAlertEmails(supabase, [...bySite.keys()]);
   let emailed = 0;
-  for (const site of targets.filter((s) => bySite.has(s.id))) {
+  for (const site of targets.filter((s) => optedIn.has(s.id))) {
     const { data: owner } = await supabase.auth.admin.getUserById(site.user_id);
     const to = owner?.user?.email;
     if (!to) continue;

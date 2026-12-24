@@ -336,11 +336,13 @@ function AuthBody() {
                         size="sm"
                         className="absolute right-1 top-1 h-8 w-8 p-0"
                         onClick={() => setShowPassword(!showPassword)}
+                        aria-label="Show password"
+                        aria-pressed={showPassword}
                       >
                         {showPassword ? (
-                          <EyeOff className="h-4 w-4" />
+                          <EyeOff className="h-4 w-4" aria-hidden />
                         ) : (
-                          <Eye className="h-4 w-4" />
+                          <Eye className="h-4 w-4" aria-hidden />
                         )}
                       </Button>
                     </div>
@@ -488,11 +490,13 @@ function AuthBody() {
                         size="sm"
                         className="absolute right-1 top-1 h-8 w-8 p-0"
                         onClick={() => setShowPassword(!showPassword)}
+                        aria-label="Show password"
+                        aria-pressed={showPassword}
                       >
                         {showPassword ? (
-                          <EyeOff className="h-4 w-4" />
+                          <EyeOff className="h-4 w-4" aria-hidden />
                         ) : (
-                          <Eye className="h-4 w-4" />
+                          <Eye className="h-4 w-4" aria-hidden />
                         )}
                       </Button>
                     </div>

@@ -4,6 +4,7 @@ import { resolveSite } from "../_shared/resolve-site.ts";
 import { resolveGeo, geoKey } from "../_shared/geo.ts";
 import { jurisdictionGate, runShadow, signalsFrom, visitorFrom } from "../_shared/jurisdiction-edge.ts";
 import { getSessionConsent } from "../_shared/session-consent.ts";
+import { currencyCode } from "../_shared/currency.ts";
 import { recordSessionEvent } from "../_shared/session-events.ts";
 import { ecommerceSessionEvents } from "../_shared/ecommerce-session-events.ts";
 
@@ -198,8 +199,7 @@ serve(async (req) => {
       brand: sanitizeString(productData.brand),
       variant: sanitizeString(productData.variant),
       quantity: Math.min(Math.max(1, parseInt(productData.quantity) || 1), 10000),
-      price: Math.min(Math.max(0, parseFloat(productData.price) || 0), 1000000),
-      currency: sanitizeString(productData.currency) || 'SEK'
+      price: Math.min(Math.max(0, parseFloat(productData.price) || 0), 1000000)
     } : null;
 
     const sanitizedTransactionData = transactionData ? {
@@ -224,7 +224,7 @@ serve(async (req) => {
         product_variant: sanitizedProductData?.variant,
         quantity: sanitizedProductData?.quantity || 1,
         price: sanitizedProductData?.price,
-        currency: sanitizedProductData?.currency || 'SEK',
+        currency: currencyCode(currency, productData?.currency, requestData.transactionData?.currency),
         transaction_id: sanitizedTransactionData?.id,
         revenue: sanitizedTransactionData?.revenue,
         tax: sanitizedTransactionData?.tax,
@@ -234,6 +234,12 @@ serve(async (req) => {
       .select()
       .single();
 
+    // The same order again (thank-you page reloaded, a retried request): already counted.
+    if (error?.code === '23505') {
+      return new Response(JSON.stringify({ success: true, deduped: true }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
     if (error) {
       console.error('Database error:', error);
       throw new Error('Failed to insert event');

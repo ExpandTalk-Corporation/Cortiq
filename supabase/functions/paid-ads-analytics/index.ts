@@ -73,7 +73,7 @@ serve(async (req) => {
       `)
       .eq('site_id', siteId)
       .not('utm_medium', 'is', null)
-      .in('utm_medium', ['cpc', 'ppc', 'paid-social', 'display', 'paid'])
+      .in('utm_medium', ['cpc', 'ppc', 'paid', 'paid-social', 'paid_social', 'paidsocial', 'paid-search', 'paid_search', 'paidsearch', 'display'])
       .gte('started_at', startDate ? `${startDate}T00:00:00.000Z` : '1970-01-01')
       .lte('started_at', endDate ? `${endDate}T23:59:59.999Z` : '2099-12-31');
 

@@ -4,6 +4,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, TrendingUp, TrendingDown, Minus, Bot, Info, ExternalLink } from "lucide-react";
 import { LineChart, Line, ResponsiveContainer, Tooltip } from "recharts";
+import { LoadError, RowLimitNote } from "@/components/dashboard/LoadError";
+import { rowLimitNote } from "@/lib/readAllRows";
+import { LISTED_PAGES, MIN_CRAWLS_FOR_RISK, MIN_CRAWLS_FOR_TREND } from "@/lib/zeroClickRisk";
 import { useZeroClickRisk, type ZeroClickRiskPage } from "@/hooks/useZeroClickRisk";
 import { useGSCData } from "@/hooks/useGSCData";
 import { useDashboardFilters } from "@/contexts/DashboardFiltersContext";
@@ -17,6 +20,7 @@ const RISK_CONFIG = {
   high:     { label: 'High',     className: 'bg-orange-500/10 text-orange-500 border-orange-500/20' },
   medium:   { label: 'Medium',   className: 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20' },
   low:      { label: 'Low',      className: 'bg-green-500/10 text-green-500 border-green-500/20' },
+  insufficient: { label: 'Too few crawls', className: 'text-muted-foreground' },
 };
 
 function TrendIcon({ trend }: { trend: ZeroClickRiskPage['trend'] }) {
@@ -68,7 +72,7 @@ function ScoreBar({ score }: { score: number }) {
 
 export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
   const { filters, timeZone } = useDashboardFilters();
-  const { data, isLoading, error } = useZeroClickRisk(siteId, { from: filters.from, to: filters.to, tz: timeZone });
+  const { data, isLoading, error, refetch } = useZeroClickRisk(siteId, { from: filters.from, to: filters.to, tz: timeZone });
   const { isConnected: gscConnected } = useGSCData(siteId);
 
   if (isLoading) {
@@ -80,13 +84,8 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
     );
   }
 
-  if (error || !data) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>Could not load risk data. Verify that the tracking script is installed.</AlertDescription>
-      </Alert>
-    );
-  }
+  if (error) return <LoadError error={error} onRetry={refetch} what="crawler visits" />;
+  if (!data) return null;
 
   const { pages, summary } = data;
   const isEmpty = pages.length === 0;
@@ -107,13 +106,16 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
         <AlertDescription>
           <span className="font-medium">How this works: </span>
           Risk score is weighted by crawler intent — training crawlers score 3×, citation crawlers 2×, general crawlers 1×.
-          A rising trend means AI exposure is accelerating.{" "}
+          The score is relative to your most crawled page, so pages with fewer than {MIN_CRAWLS_FOR_RISK} crawls in the period get no level.
+          The trend compares the last two full 7-day periods and needs at least {MIN_CRAWLS_FOR_TREND} crawls.{" "}
           {gscConnected
             ? <span className="text-green-600 font-medium">GSC connected — CTR correlation active.</span>
             : <span className="text-muted-foreground">Connect Google Search Console under Settings → Integrations to enable CTR correlation.</span>
           }
         </AlertDescription>
       </Alert>
+
+      <RowLimitNote show={data.truncated} note={rowLimitNote()} />
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -156,7 +158,7 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
             <TrendIcon trend={summary.overallTrend} />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold capitalize">{summary.overallTrend}</div>
+            <div className="text-2xl font-bold capitalize">{summary.overallTrend === 'unknown' ? 'Not enough data' : summary.overallTrend}</div>
             <p className="text-xs text-muted-foreground mt-1">Top bot: {summary.mostActiveBot}</p>
           </CardContent>
         </Card>
@@ -166,6 +168,9 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
       <Card>
         <CardHeader>
           <CardTitle>Pages at risk</CardTitle>
+          {data.totalPages > LISTED_PAGES && (
+            <p className="text-xs text-muted-foreground">Top {LISTED_PAGES} of {data.totalPages} crawled pages. The summary counts all of them.</p>
+          )}
         </CardHeader>
         <CardContent>
           {isEmpty ? (
@@ -208,7 +213,7 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
                           </Badge>
                         </td>
                         <td className="py-3 pr-4">
-                          <ScoreBar score={page.riskScore} />
+                          {page.riskScore === null ? <span className="text-xs text-muted-foreground">—</span> : <ScoreBar score={page.riskScore} />}
                         </td>
                         <td className="py-3 pr-4 text-right tabular-nums">
                           {page.trainingCrawls > 0 ? (
@@ -230,7 +235,7 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
                         <td className="py-3 pr-4">
                           <div className="flex items-center gap-1.5">
                             <TrendIcon trend={page.trend} />
-                            <span className="text-xs capitalize text-muted-foreground">{page.trend}</span>
+                            <span className="text-xs capitalize text-muted-foreground">{page.trend === 'unknown' ? 'Too little data' : page.trend}</span>
                           </div>
                         </td>
                         <td className="py-3">

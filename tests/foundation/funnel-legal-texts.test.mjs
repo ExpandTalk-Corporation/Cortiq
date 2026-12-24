@@ -27,7 +27,8 @@ test('DPA: funnel sentence in visitor analytics, version bumped past 1.8 with a 
   assert.ok(version, 'version line');
   assert.ok(Number(version[2]) >= 9, 'version after 1.8');
   assert.match(dpa, new RegExp(`\\*Version: ${version[1].replace('.', '\\.')}, dated ${version[3]} \\(replaces version 1\\.\\d+`));
-  assert.match(dpa, new RegExp(`\\*Changes in ${version[1].replace('.', '\\.')}: [^*]*sequence of events within one visit`));
+  assert.match(dpa, new RegExp(`\\*Changes in ${version[1].replace('.', '\\.')}: `));
+  assert.match(dpa, /\*Changes in 1\.9: [^*]*sequence of events within one visit/);
   const row = dpa.split('\n').find((l) => l.startsWith('| **Categories of data — visitor analytics**'));
   assert.match(row, /the sequence of events within one visit \(event name, time, page path without query string and up to 1 kB of flat event properties the Customer sends; values that look like email addresses, identifiers or tokens are masked, product and form identifiers only when they look like an email address; click IDs, email addresses, phone numbers and transaction, order, user or visitor IDs are never stored\), used for funnel reports/);
   assert.match(dpa, /visits a site keeps in memory only are stored but left out of funnel reports/);

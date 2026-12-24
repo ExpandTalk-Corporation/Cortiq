@@ -7,6 +7,7 @@ import { HIDDEN_TABS } from './nav/navSections';
 import { PixelReadinessCard } from './PixelReadinessCard';
 import { PipelineAlerts } from './overview/PipelineAlerts';
 import { HealthSummary, SignalTable } from './health/MeasurementHealth';
+import { WeeklyReportCard } from './health/WeeklyReportCard';
 import type { Site } from '@/types/dashboard';
 import type { SitePatch } from '@/hooks/useSites';
 import { useAnalytics } from '@/hooks/useAnalytics';
@@ -118,13 +119,13 @@ interface DashboardTabsProps {
   onTabChange: (value: string) => void;
 }
 
-function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpdated, activeTab, onTabChange }: DashboardTabsProps) {
+function DashboardTabsInner({ selectedSite, onSiteDeleted, onSiteUpdated, activeTab, onTabChange }: DashboardTabsProps) {
   // Active tab lives in the URL (?tab=); Dashboard.tsx owns it so the sidebar
   // (DashboardSidebar) and this content switch share one value.
   const setActiveTab = onTabChange;
   const filterParams = useFilterParams();
-  const { dateRange: filterRange, filters } = useDashboardFilters();
-  const { analytics } = useAnalytics(selectedSite.id, filterRange, filterParams);
+  const { filters, bounds } = useDashboardFilters();
+  const { analytics, error: analyticsError, refetch: refetchAnalytics } = useAnalytics(selectedSite.id, bounds, filterParams);
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6 w-full">
@@ -151,7 +152,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="heatmap" className="space-y-6">
         <TabErrorBoundary tabName="Heatmap">
-          <HeatmapTab siteId={selectedSite.id} selectedSite={selectedSite} dateRange={dateRange} />
+          <HeatmapTab siteId={selectedSite.id} selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -227,13 +228,14 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
           <HealthSummary siteId={selectedSite.id} onNavigate={setActiveTab} />
           <PipelineAlerts siteId={selectedSite.id} showAllClear />
           <SignalTable siteId={selectedSite.id} />
+          <WeeklyReportCard siteId={selectedSite.id} />
           <BehavioralAlertsTab selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 
       <TabsContent value="analytics" className="space-y-6">
         <TabErrorBoundary tabName="Analytics">
-          <AnalyticsTab analytics={analytics} />
+          <AnalyticsTab selectedSite={selectedSite} analytics={analytics} analyticsError={analyticsError} onRetryAnalytics={refetchAnalytics} />
         </TabErrorBoundary>
       </TabsContent>
 
@@ -337,7 +339,7 @@ function DashboardTabsInner({ selectedSite, dateRange, onSiteDeleted, onSiteUpda
 
       <TabsContent value="ip-segments" className="space-y-6">
         <TabErrorBoundary tabName="Network Segments">
-          <IPSegmentsTab selectedSite={selectedSite} dateRange={dateRange} />
+          <IPSegmentsTab selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 

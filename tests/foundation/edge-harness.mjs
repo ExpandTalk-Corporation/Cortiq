@@ -107,6 +107,7 @@ export function mockDatabase(resolve, rpc) {
         ilike(column, value) { return query._cond('ilike', column, value); },
         is(column, value) { return query._cond('is', column, value); },
         in(column, values) { return query._cond('in', column, values); },
+        contains(column, value) { return query._cond('contains', column, value); },
         range(from, to) { operation.range = [from, to]; return query; },
         order() { return query; }, limit() { return query; }, not() { return query; },
         or() { return query; },

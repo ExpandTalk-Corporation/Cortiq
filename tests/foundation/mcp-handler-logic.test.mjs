@@ -21,9 +21,7 @@ test('cortiq_top_entry_pages only counts a real single-page-view session as a bo
   const { client } = mockDatabase((op) => {
     if (op.table === 'tracking_sessions') return { data: TS_ROWS, error: null };
     if (op.table === 'page_views') {
-      const inCond = op.conditions.find((c) => c.op === 'in' && c.column === 'session_id');
-      const ids = inCond ? inCond.value : [];
-      return { data: PV_ROWS.filter((r) => ids.includes(r.session_id)), error: null };
+      return { data: PV_ROWS, error: null };
     }
     return { data: [], error: null };
   });
@@ -123,4 +121,55 @@ test('date-keyed tables are filtered by local day labels, not by cut UTC instant
     assert.equal(op.conditions.find((c) => c.op === 'gte' && c.column === col).value, '2026-12-04', table);
     assert.equal(op.conditions.find((c) => c.op === 'lt' && c.column === col).value, '2026-12-06', table);
   }
+});
+
+const NOW = new Date('2026-01-02T00:00:00Z');
+const run = async (tool, tables, extra = {}, input = {}) => {
+  const seen = [];
+  const { client } = mockDatabase((op) => { seen.push(op); return { data: tables[op.table] ?? [], error: null }; });
+  const db = scopedDb(client, 's1', Object.keys(tables));
+  return { out: await HANDLERS[tool]({ db, siteId: 's1', now: NOW, ...extra }, input), seen };
+};
+
+test('cortiq_top_exit_pages: the last page view of each session, not the never-written exit_page column', async () => {
+  const { out } = await run('cortiq_top_exit_pages', { page_views: [
+    { url: '/thanks', session_id: 'a', viewed_at: '2026-01-01T00:05:00Z' },
+    { url: '/start', session_id: 'a', viewed_at: '2026-01-01T00:00:00Z' },
+    { url: '/start', session_id: 'b', viewed_at: '2026-01-01T00:00:00Z' },
+  ] });
+  assert.deepEqual(Object.fromEntries(out.exit_pages.map((e) => [e.url, e.exit_sessions])), { '/thanks': 1, '/start': 1 });
+});
+
+test('cortiq_avg_engagement_time: gap to the next view; a page with only last views is null, never 0', async () => {
+  const { out } = await run('cortiq_avg_engagement_time', { page_views: [
+    { url: 'https://x.se/a', session_id: 's', viewed_at: '2026-01-01T00:00:00Z' },
+    { url: 'https://x.se/b', session_id: 's', viewed_at: '2026-01-01T00:00:40Z' },
+    { url: 'https://x.se/a', session_id: 't', viewed_at: '2026-01-01T00:00:00Z' },
+    { url: 'https://x.se/b', session_id: 't', viewed_at: '2026-01-01T09:00:00Z' },
+  ] });
+  const by = Object.fromEntries(out.engagement.map((e) => [e.url, e]));
+  assert.equal(by['/a'].avg_time_on_page_ms, 40_000, 'a nine-hour gap is not time on page');
+  assert.equal(by['/b'].avg_time_on_page_ms, null);
+});
+
+test('cortiq_click_counts asks for the types the tracker writes', async () => {
+  const { seen } = await run('cortiq_click_counts', { user_interactions: [], tracking_sessions: [{ id: 'a' }], page_views: [] }).catch((e) => { throw e; });
+  const op = seen.find((o) => o.table === 'user_interactions');
+  if (op) assert.ok(op.conditions.some((c) => c.op === 'in' && c.column === 'interaction_type' && c.value.includes('button_click')));
+  else assert.fail('user_interactions was not read');
+});
+
+test('cortiq_heatmap_grid counts clicks only, on the asked page only', async () => {
+  const { out, seen } = await run('cortiq_heatmap_grid', { heatmap_data: [
+    { url: 'https://x.se/pris', grid_x: 1, grid_y: 1 }, { url: 'https://x.se/priser', grid_x: 1, grid_y: 1 },
+  ] }, {}, { url: '/pris' });
+  assert.ok(seen[0].conditions.some((c) => c.column === 'interaction_type' && c.value === 'click'));
+  assert.match(JSON.stringify(out), /"clicks":1\b|"count":1\b|"total_clicks":1\b/);
+});
+
+test('a read that reaches the row cap reports it', async () => {
+  let cap = null;
+  await run('cortiq_top_exit_pages', { page_views: Array.from({ length: 5 }, (_, i) => ({ url: '/', session_id: String(i), viewed_at: '2026-01-01T00:00:00Z' })) },
+    { maxRows: 5, partial: (n) => { cap = n; } });
+  assert.equal(cap, 5);
 });

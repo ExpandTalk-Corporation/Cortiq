@@ -5,6 +5,8 @@ import { safeFetch } from '../_shared/safe-fetch.ts';
 import { analyzeCitability as scorePageCitability } from '../_shared/geo/citability.ts';
 import { buildGeoFacts, finalizeGeoNote, geoLiterals, geoNoteErrors, geoPrompt, type GeoPageInput } from '../_shared/geo/citability-review.ts';
 import { checkAiBudget, recordAiUsage } from '../_shared/ai-budget.ts';
+import { FAST_CLAUDE_MODEL } from '../_shared/ai-model.ts';
+import { callClaude, newUsage, replyText, type ClaudeUsage } from '../_shared/claude.ts';
 import {
   AI_CRAWLERS, CITATION_CRAWLERS, parseRobots, checkLlmsTxt, checkRendering, checkSecurityHeaders,
   type CrawlerAccess, type LlmsTxtCheck, type RenderingCheck, type SecurityHeaders, checkHeadingOrder, checkControlNames, type HeadingSkip, type ControlNames,
@@ -436,7 +438,7 @@ async function analyzeCitability(
   page: GeoPageInput,
   anthropicKey: string,
   model: string,
-  usage: { input: number; output: number },
+  usage: ClaudeUsage,
 ): Promise<{ text: string; factIds: string[]; removedUrls: string[] } | { dropped: string[] }> {
   const facts = buildGeoFacts(page, new Date().toISOString().slice(0, 10));
   const literals = geoLiterals(page);
@@ -444,21 +446,10 @@ async function analyzeCitability(
 
   type Message = { role: 'user' | 'assistant'; content: string };
   const ask = async (messages: Message[]): Promise<string> => {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': anthropicKey,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ model, max_tokens: 400, messages }),
-    });
-    if (!res.ok) throw new Error(`AI provider returned ${res.status}`);
-    const json = await res.json();
-    usage.input += json.usage?.input_tokens ?? 0;
-    usage.output += json.usage?.output_tokens ?? 0;
-    if (json.stop_reason === 'refusal') throw new Error('AI provider declined the request');
-    return String((json.content ?? []).find((b: { type: string }) => b.type === 'text')?.text ?? '').trim();
+    // Room for thinking plus the short note; Claude Haiku 5.5 thinks by default and it counts toward the cap.
+    const reply = await callClaude({ apiKey: anthropicKey, model, messages, maxTokens: 4000, effort: 'low', usage });
+    if (reply.stop_reason === 'max_tokens') throw new Error('The AI note was cut off');
+    return replyText(reply).trim();
   };
 
   let text = await ask([{ role: 'user', content: prompt }]);
@@ -654,7 +645,7 @@ serve(async (req) => {
     // with ai-assistant). A site without a company key still gets the full non-AI audit;
     // citabilityAnalysis just stays null. The rest of the pipeline never depends on it.
     let anthropicKey: string | null = null;
-    let aiModel = 'claude-haiku-4-5-20251001';
+    let aiModel = FAST_CLAUDE_MODEL;
     // sites has no company_id column: the owner's user id is the company id (companies.id).
     const { data: siteRow } = await supabase.from('sites').select('company_id:user_id').eq('id', siteId).maybeSingle();
     const companyId = siteRow?.company_id ?? null;
@@ -674,7 +665,7 @@ serve(async (req) => {
       if (!budget.ok) {
         ai = { status: budget.reason, error: budget.message };
       } else {
-        const usage = { input: 0, output: 0 };
+        const usage = newUsage();
         try {
           const out = await analyzeCitability({
             url: targetUrl, title, h1s, h2s, metaDescription, wordCount, schemaTypes, citability,
@@ -692,7 +683,7 @@ serve(async (req) => {
           console.error('geo-analyze AI error', e);
         }
         await recordAiUsage(supabase, {
-          companyId, siteId, fn: 'geo-analyze', model: aiModel, inputTokens: usage.input, outputTokens: usage.output,
+          companyId, siteId, fn: 'geo-analyze', model: aiModel, tokens: usage,
         });
       }
     }

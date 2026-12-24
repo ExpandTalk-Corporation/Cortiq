@@ -33,7 +33,7 @@ function database(matches) {
           const data = table === 'sites'
             ? { id: site, hubspot_quality_property: 'lead_quality' }
             : table === 'site_secrets' ? { hubspot_webhook_secret_sealed: sealedSecret }
-            : op.type === 'select' ? matches : null;
+            : op.type === 'select' ? matches : op.type === 'update' ? [{ id: 'ce-1' }] : null;
           return Promise.resolve({ data, error: null }).then(yes, no);
         },
       };

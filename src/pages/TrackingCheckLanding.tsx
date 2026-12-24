@@ -33,44 +33,47 @@ function ReportPreview() {
   const vendors = SAMPLE.summary.vendors ?? [];
   const stored = new Set(vendors.flatMap((v) => Object.values(v.states).flatMap((c) => [...(c?.stored ?? []), ...(c?.kept ?? [])])));
   return (
-    <a href="#sample" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Open the sample report">
-      <Card className="border-primary/20 bg-background/90 shadow-2xl backdrop-blur transition-transform hover:-translate-y-1 motion-reduce:transition-none">
-        <CardContent className="p-0">
-          <div className="flex items-center justify-between border-b px-5 py-3">
-            <div className="flex items-center gap-1.5" aria-hidden>
-              <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-              <span className="h-2.5 w-2.5 rounded-full bg-green-400" />
+    // The link below covers the whole card, so the card is clickable but the link name stays short.
+    <Card className="relative border-primary/20 bg-background/90 shadow-2xl backdrop-blur transition-transform hover:-translate-y-1 motion-reduce:transition-none">
+      <CardContent className="p-0">
+        <div className="flex items-center justify-between border-b px-5 py-3">
+          <div className="flex items-center gap-1.5" aria-hidden>
+            <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+            <span className="h-2.5 w-2.5 rounded-full bg-green-400" />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            www.example.com · {vendors.length} {vendors.length === 1 ? "tool" : "tools"} · {stored.size} {stored.size === 1 ? "cookie or key" : "cookies and keys"} · sample data
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2 border-b px-5 py-4 text-center">
+          {(["fail", "manual", "pass"] as const).map((s) => (
+            <div key={s} className={`rounded-lg py-2.5 ${STATUS[s].className}`}>
+              <div className="text-2xl font-bold">{SAMPLE.summary.counts[s]}</div>
+              <div className="text-xs">{STATUS[s].label}</div>
             </div>
-            <span className="text-xs text-muted-foreground">
-              www.example.com · {vendors.length} {vendors.length === 1 ? "tool" : "tools"} · {stored.size} {stored.size === 1 ? "cookie or key" : "cookies and keys"} · sample data
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 border-b px-5 py-4 text-center">
-            {(["fail", "manual", "pass"] as const).map((s) => (
-              <div key={s} className={`rounded-lg py-2.5 ${STATUS[s].className}`}>
-                <div className="text-2xl font-bold">{SAMPLE.summary.counts[s]}</div>
-                <div className="text-xs">{STATUS[s].label}</div>
+          ))}
+        </div>
+        <ul className="divide-y">
+          {top.map((f) => (
+            <li key={f.checkKey} className="flex items-start gap-3 px-5 py-3">
+              <span className={`mt-0.5 shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold uppercase ${STATUS[f.status as Shown].className}`}>
+                {f.status === "manual" ? "verify" : f.status}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-medium leading-snug">{f.title}</p>
+                {f.typicalOwner && <p className="text-xs text-muted-foreground">Usually owned by: {OWNER[f.typicalOwner]}</p>}
               </div>
-            ))}
-          </div>
-          <ul className="divide-y">
-            {top.map((f) => (
-              <li key={f.checkKey} className="flex items-start gap-3 px-5 py-3">
-                <span className={`mt-0.5 shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold uppercase ${STATUS[f.status as Shown].className}`}>
-                  {f.status === "manual" ? "verify" : f.status}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium leading-snug">{f.title}</p>
-                  {f.typicalOwner && <p className="text-xs text-muted-foreground">Usually owned by: {OWNER[f.typicalOwner]}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p className="border-t px-5 py-3 text-sm font-medium text-primary">See the evidence and the fix for each finding ↓</p>
-        </CardContent>
-      </Card>
-    </a>
+            </li>
+          ))}
+        </ul>
+        <p className="border-t px-5 py-3 text-sm font-medium text-primary">
+          <a href="#sample" className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
+            See the evidence and the fix for each finding <span aria-hidden>↓</span>
+          </a>
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 

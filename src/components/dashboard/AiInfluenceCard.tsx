@@ -4,6 +4,8 @@ import { Sparkles } from 'lucide-react';
 import { useAiInfluence } from '@/hooks/useAiInfluence';
 import { aiInfluenceTotals, aiReadShare, brandClickShare } from '@/lib/aiInfluence';
 import { BOT_VENDORS } from '@/lib/aiBotRegistry';
+import { LoadError } from './LoadError';
+import { NotMeasured } from './NotMeasured';
 import type { Site } from '@/types/dashboard';
 
 function Stat({ value, label }: { value: number; label: string }) {
@@ -17,7 +19,7 @@ function Stat({ value, label }: { value: number; label: string }) {
 
 /** Attribution layer 2: what AI assistants did with the site, next to conversions and brand search. Signals, not credit. */
 export function AiInfluenceCard({ selectedSite, onNavigate }: { selectedSite: Site; onNavigate?: (tab: string) => void }) {
-  const { data, isLoading, error } = useAiInfluence(selectedSite.id);
+  const { data, isLoading, error, refetch } = useAiInfluence(selectedSite.id);
 
   return (
     <Card>
@@ -34,7 +36,7 @@ export function AiInfluenceCard({ selectedSite, onNavigate }: { selectedSite: Si
       </CardHeader>
       <CardContent className="space-y-5 text-sm">
         {isLoading && <p className="text-muted-foreground">Loading AI influence...</p>}
-        {error && <p className="text-muted-foreground">AI influence could not be loaded.</p>}
+        {error && <LoadError error={error} what="AI influence" onRetry={refetch} />}
         {data && (() => {
           const totals = aiInfluenceTotals(data);
           const share = aiReadShare(data.conversions);
@@ -48,11 +50,13 @@ export function AiInfluenceCard({ selectedSite, onNavigate }: { selectedSite: Si
 
               <div>
                 <div className="font-medium mb-1">Conversions on pages AI assistants read</div>
-                {share === null ? (
-                  <p className="text-xs text-muted-foreground">No conversions in this period, so there is nothing to compare yet.</p>
+                {data.conversions.total === 0 ? (
+                  <NotMeasured hint="No conversions were recorded in this period, so there is nothing to compare. Conversions are counted for the goals you set up." tab="conversion-goals" action="Set up goals" />
+                ) : share === null ? (
+                  <NotMeasured hint={`The page is unknown for the ${data.conversions.total} conversions in this period. New conversions store it when they come from a visit with analytics consent.`} />
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    {data.conversions.onAiReadPages} of {data.conversions.total} conversions ({share} %) happened on a page an AI assistant
+                    {data.conversions.onAiReadPages} of {data.conversions.withPage} conversions with a known page ({share} %) happened on a page an AI assistant
                     or AI search crawler read in the {data.windowDays} days before. This is a correlation, not a cause: the visitor may
                     never have seen the AI answer.
                   </p>

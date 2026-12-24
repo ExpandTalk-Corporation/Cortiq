@@ -14,7 +14,7 @@ const FILES = {
   'src/components/dashboard/tabs/AgentOpsTab.tsx': /bounds\.start, bounds\.end/,
   // Customer value: the global filter days (site days) go to get_customer_value, which reads them in the site zone.
   'src/hooks/useCustomerValue.ts': /const p_from = filters\.from;/,
-  'src/components/dashboard/ContentTrackingAdvanced.tsx': /\.lt\('viewed_at', bounds\.end\)/,
+  'src/components/dashboard/ContentTrackingAdvanced.tsx': /\.lt\('page_views\.viewed_at', bounds\.end\)/,
   'src/components/dashboard/ExportButton.tsx': /todayInZone\(reportTimeZone\)/,
   'src/components/dashboard/TopPagesData.tsx': /'top-pages', siteId, from, to, timeZone/,
   'src/components/dashboard/TrafficSourcesAnalysis.tsx': /\[siteId, fromDay, toDay, timeZone, filterKey\]/,

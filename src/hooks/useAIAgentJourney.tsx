@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { rangeBounds } from "@/lib/dashboard/filters";
+import { readAllRows } from "@/lib/readAllRows";
 
 interface AgentSession {
   id: string;
@@ -38,6 +39,8 @@ interface FunnelStep {
 
 interface AgentJourneyData {
   sessions: AgentSession[];
+  /** More sessions exist than were read: totals are lower bounds. */
+  truncated: boolean;
   totalSessions: number;
   visualBrowserSessions: number;
   headlessSessions: number;
@@ -63,27 +66,25 @@ export const useAIAgentJourney = (siteId: string | null, range: { from: string; 
       const { start, end } = rangeBounds(range.from, range.to, range.tz);
 
       // Fetch agent sessions
-      const { data: sessions, error: sessionsError } = await supabase
+      const { rows, truncated } = await readAllRows<AgentSession>((from, to) => supabase
         .from('ai_agent_sessions')
         .select('*')
         .eq('site_id', siteId)
         .gte('started_at', start)
         .lt('started_at', end)
-        .order('started_at', { ascending: false });
-
-      if (sessionsError) throw sessionsError;
+        .order('started_at').order('id')
+        .range(from, to));
+      const sessions = rows.reverse(); // newest first
 
       // Fetch funnel data using RPC (its end bound is inclusive)
       const { data: funnel, error: funnelError } = await supabase
         .rpc('get_ai_agent_funnel', {
           p_site_id: siteId,
           p_start_date: start,
-          p_end_date: `${range.to}T23:59:59.999Z`
+          p_end_date: new Date(Date.parse(end) - 1).toISOString()
         });
 
-      if (funnelError) {
-        console.error('Funnel error:', funnelError);
-      }
+      if (funnelError) throw funnelError;
 
       const totalSessions = sessions?.length || 0;
       const visualBrowserSessions = sessions?.filter(s => s.browser_type === 'visual').length || 0;
@@ -123,7 +124,8 @@ export const useAIAgentJourney = (siteId: string | null, range: { from: string; 
       }));
 
       return {
-        sessions: sessions || [],
+        sessions,
+        truncated,
         totalSessions,
         visualBrowserSessions,
         headlessSessions,

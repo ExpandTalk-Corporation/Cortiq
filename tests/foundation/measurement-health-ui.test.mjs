@@ -29,9 +29,9 @@ test('PipelineAlerts reads open conversion alerts for the site', () => {
   assert.match(src, /conversionAlertSentence/);
 });
 
-test('the all-clear only renders when the pipeline, uptime and conversion alert queries all succeeded', () => {
+test('the all-clear only renders when the pipeline, uptime, conversion and lost page view queries all succeeded', () => {
   const src = read('src/components/dashboard/overview/PipelineAlerts.tsx');
-  assert.match(src, /if \(!showAllClear \|\| !isSuccess \|\| !uptimeSuccess \|\| !conversionsSuccess\) return null;/);
+  assert.match(src, /if \(!showAllClear \|\| !isSuccess \|\| !uptimeSuccess \|\| !conversionsSuccess \|\| !lostSuccess\) return null;/);
 });
 
 test('the Fix button does not crash on a check key missing from CHECKS', () => {

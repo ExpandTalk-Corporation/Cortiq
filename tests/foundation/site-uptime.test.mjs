@@ -172,7 +172,7 @@ test('function: rejects a wrong cron secret; checks active sites and emails the 
   const db = mockDatabase(
     (op) => op.table === 'sites' && op.type === 'select'
       ? { data: [{ id: S1, domain: 'https://ekonom.biz', user_id: 'u1', is_active: true }, { id: S2, domain: 'off.test', user_id: 'u2', is_active: false }], error: null }
-      : { data: null, error: null },
+      : { data: op.table === 'weekly_report_settings' ? [{ site_id: S1 }] : null, error: null },
     async (name, args) => {
       rpcCalls.push([name, args]);
       if (name === 'site_uptime_cron_secret_matches') return { data: secretOk, error: null };

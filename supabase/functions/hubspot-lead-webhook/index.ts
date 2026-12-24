@@ -286,7 +286,7 @@ Deno.serve(async (req) => {
       const numericValue = QUALITY_VALUES[qualityValue];
 
       // Match only consented conversions for this site that are not yet classified.
-      const { data: convEvents } = await supabase
+      const { data: convEvents, error: matchError } = await supabase
         .from('conversion_events')
         .select('id, gclid, upload_status, form_data')
         .eq('site_id', effectiveSiteId)
@@ -294,6 +294,8 @@ Deno.serve(async (req) => {
         .eq('click_id_consent_given', true)
         .is('quality_classified_at', null) // Don't re-classify already classified leads
         .limit(5);
+
+      if (matchError) throw matchError; // 500: HubSpot sends the lead again
 
       // No consented match: drop the contact. Never insert a row for it.
       if (!convEvents || convEvents.length === 0) continue;
@@ -310,7 +312,7 @@ Deno.serve(async (req) => {
 
         // Atomic claim: only update if still unclassified, so two concurrent webhook
         // deliveries can't both classify (and later double-upload) the same lead.
-        await supabase
+        const { data: claimed, error: updateError } = await supabase
           .from('conversion_events')
           .update({
             lead_quality: qualityValue,
@@ -321,12 +323,14 @@ Deno.serve(async (req) => {
           .eq('id', ce.id)
           .eq('site_id', effectiveSiteId)
           .eq('click_id_consent_given', true)
-          .is('quality_classified_at', null);
-        matchedCount++;
+          .is('quality_classified_at', null)
+          .select('id');
+        if (updateError) throw updateError;
+        matchedCount += claimed?.length ?? 0;
       }
     }
 
-    // Always 200 for a valid signed delivery so HubSpot does not retry unmatched contacts.
+    // 200 for a handled delivery, matched or not, so HubSpot does not retry unmatched contacts. A database error is a 500.
     return new Response(JSON.stringify({ ok: true, processed: events.length, matched: matchedCount > 0, matched_count: matchedCount, reported_count: reportedCount }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

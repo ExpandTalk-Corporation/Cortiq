@@ -112,7 +112,7 @@
     --accent-glow: 142 70% 45%;
 
     /* Status Colors */
-    --destructive: 0 84% 50%;
+    --destructive: 0 84% 48%; /* 4.5:1 against --destructive-foreground */
     --destructive-foreground: 0 0% 98%;
     --success: 142 70% 35%;
     --warning: 38 92% 40%;

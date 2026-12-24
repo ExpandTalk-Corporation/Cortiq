@@ -10,17 +10,21 @@ import { ga4ErrorCode } from '@/lib/ga4Errors';
 import { useToast } from '@/hooks/use-toast';
 import { useFilterParams } from '@/hooks/useFilterParams';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { LoadError } from '@/components/dashboard/LoadError';
+import { NotMeasured } from '@/components/dashboard/NotMeasured';
+import { percent, sumOrNull } from '@/lib/metrics';
 import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 interface TrafficSource {
   source: string;
   medium: string;
   sessions: number;
-  users: number;
+  /** null = the source does not report it (CortIQ keeps no visitor ID; ga4-traffic-sources returns no conversions). */
+  users: number | null;
   pageviews: number;
-  bounceRate: number;
-  avgSessionDuration: number;
-  conversions: number;
+  bounceRate: number | null;
+  avgSessionDuration: number | null;
+  conversions: number | null;
   percentage: number;
 }
 
@@ -206,31 +210,6 @@ const getChannelColor = (channel: string): string => {
   }
 };
 
-const getDateRangeText = (startDate?: string, endDate?: string): string => {
-  if (!startDate || !endDate) {
-    return 'Last 30 days';
-  }
-
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const diffTime = Math.abs(end.getTime() - start.getTime());
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-  if (diffDays <= 1) {
-    return 'Last 24 hours';
-  } else if (diffDays <= 7) {
-    return 'Last 7 days';
-  } else if (diffDays <= 30) {
-    return 'Last 30 days';
-  } else if (diffDays <= 90) {
-    return 'Last 90 days';
-  } else if (diffDays <= 365) {
-    return `${diffDays} days`;
-  } else {
-    return 'Last year';
-  }
-};
-
 export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSite }: TrafficSourcesAnalysisProps) {
   const [trafficSources, setTrafficSources] = useState<TrafficSource[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -238,6 +217,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
   const [hasGAIntegration, setHasGAIntegration] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [usingFallback, setUsingFallback] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const { toast } = useToast();
   // Global URL and segment filters. GA4 cannot apply CortIQ segments or the URL rule
   // (visit viewed a page under the path), so a filtered view always uses first-party data.
@@ -258,14 +238,16 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
     const id = ++loadId.current;
     const stale = () => id !== loadId.current;
     setIsLoading(true);
+    setLoadError(null);
     try {
       // Check if site has GA Property ID configured
-      const { data: site } = await supabase
+      const { data: site, error: siteError } = await supabase
         .from('sites')
         .select('ga_property_id, site_name')
         .eq('id', siteId)
         .single();
       if (stale()) return;
+      if (siteError) throw siteError;
 
       // Without GA4 the first-party tracking data is the source, not an empty card.
       if (!site?.ga_property_id || filtered) {
@@ -317,9 +299,9 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
           sessions: source.sessions,
           users: source.users,
           pageviews: source.pageViews,
-          bounceRate: 0, // Not available from GA4 API
-          avgSessionDuration: 0, // Not available from GA4 API
-          conversions: 0, // Would need separate conversion API call
+          bounceRate: null, // Not returned by ga4-traffic-sources
+          avgSessionDuration: null,
+          conversions: null,
           percentage: 0 // Will be calculated below
         }));
 
@@ -335,6 +317,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
       } else {
         console.log('GA4 returned no traffic sources, falling back to tracking data. GA data:', gaData);
         // Fallback to tracking data if no sources returned
+        setUsingFallback(true);
         await loadTrackingData(stale);
         return;
       }
@@ -345,6 +328,8 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
     } catch (error) {
       console.error('Error loading traffic sources:', error);
       // Fallback to tracking data
+      if (stale()) return;
+      setUsingFallback(true);
       await loadTrackingData(stale);
     } finally {
       if (!stale()) setIsLoading(false);
@@ -378,7 +363,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
           source: s.source,
           medium: s.medium,
           sessions,
-          users: sessions, // No visitor ID on sessions; one user per session.
+          users: null,
           pageviews: Number(s.page_views),
           bounceRate: sessions > 0 ? (Number(s.bounces) / sessions) * 100 : 0,
           avgSessionDuration: sessions > 0 ? Number(s.duration_seconds) / sessions : 0,
@@ -391,10 +376,8 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
       setLastUpdated(new Date());
     } catch (error) {
       if (stale()) return;
-      toast({
-        title: "Error",
-        description: "Could not load traffic data. Check your GA integration."
-      });
+      setTrafficSources([]);
+      setLoadError(error);
     } finally {
       if (!stale()) setIsLoading(false);
     }
@@ -407,21 +390,9 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
   }, [siteId, fromDay, toDay, timeZone, filterKey]);
 
   const totalSessions = trafficSources.reduce((sum, source) => sum + source.sessions, 0);
-  const totalUsers = trafficSources.reduce((sum, source) => sum + source.users, 0);
-  const totalConversions = trafficSources.reduce((sum, source) => sum + source.conversions, 0);
-  const conversionRate = totalSessions > 0 ? (totalConversions / totalSessions) * 100 : 0;
-
-  const channelData = trafficSources.reduce((acc, source) => {
-    const channel = getChannel(source.source, source.medium);
-    if (!acc[channel]) {
-      acc[channel] = { sessions: 0, users: 0, conversions: 0, sources: [] };
-    }
-    acc[channel].sessions += source.sessions;
-    acc[channel].users += source.users;
-    acc[channel].conversions += source.conversions;
-    acc[channel].sources.push(source);
-    return acc;
-  }, {} as Record<string, { sessions: number; users: number; conversions: number; sources: TrafficSource[] }>);
+  const totalUsers = sumOrNull(trafficSources.map((s) => s.users));
+  const totalConversions = sumOrNull(trafficSources.map((s) => s.conversions));
+  const conversionRate = percent(totalConversions, totalSessions);
 
   // Pagination logic
   const totalPages = Math.ceil(trafficSources.length / SOURCES_PER_PAGE);
@@ -438,7 +409,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
         </CardTitle>
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
-            Period: {getDateRangeText(fromDay, toDay)} • Real data from your website
+            Period: {fromDay} – {toDay}
           </p>
           {lastUpdated && (
             <Badge variant="secondary" className="text-xs">
@@ -456,7 +427,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
               {filtered && hasGAIntegration
                 ? 'Showing CortIQ tracking data: GA4 cannot apply the URL or segment filter. Clear the filter to see GA4 sources.'
                 : hasGAIntegration
-                ? 'Showing CortIQ tracking data because GA4 data could not be fetched. Check that the service account has access to the GA4 property.'
+                ? 'Showing CortIQ tracking data because GA4 returned no data. Check that the service account has access to the GA4 property.'
                 : 'Sources from CortIQ tracking (visitors who accepted analytics). Connect GA4 under Settings → Integrations to compare with Google Analytics.'}
             </AlertDescription>
           </Alert>
@@ -467,6 +438,8 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
             <div className="h-16 bg-muted rounded animate-pulse" />
             <div className="h-16 bg-muted rounded animate-pulse" />
           </div>
+        ) : loadError ? (
+          <LoadError error={loadError} onRetry={loadTrafficSources} what="traffic sources" />
         ) : (
           <>
             {/* Performance Metrics - Moved to top */}
@@ -476,15 +449,21 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
                 <div className="text-sm text-blue-600/70">Total sessions</div>
               </div>
               <div className="text-center p-4 rounded-lg bg-green-50 border border-green-200">
-              <div className="text-2xl font-bold text-green-600">{totalUsers.toLocaleString()}</div>
+              {totalUsers === null
+                ? <NotMeasured hint="CortIQ keeps no visitor ID. Connect GA4 to see active users." tab="integrations" action="Open integrations" />
+                : <div className="text-2xl font-bold text-green-600">{totalUsers.toLocaleString()}</div>}
               <div className="text-sm text-green-600/70">Active users</div>
               </div>
               <div className="text-center p-4 rounded-lg bg-purple-50 border border-purple-200">
-                <div className="text-2xl font-bold text-purple-600">{totalConversions.toLocaleString()}</div>
+                {totalConversions === null
+                  ? <NotMeasured hint="Not part of the GA4 source report. Conversions per channel are in the" tab="kpi" action="KPI dashboard" />
+                  : <div className="text-2xl font-bold text-purple-600">{totalConversions.toLocaleString()}</div>}
                 <div className="text-sm text-purple-600/70">Conversions</div>
               </div>
               <div className="text-center p-4 rounded-lg bg-orange-50 border border-orange-200">
-                <div className="text-2xl font-bold text-orange-600">{conversionRate.toFixed(1)}%</div>
+                {conversionRate === null
+                  ? <NotMeasured label={totalSessions === 0 ? 'No sessions' : undefined} hint={totalSessions === 0 ? 'Nothing to divide by in this period.' : 'Needs conversions per source.'} />
+                  : <div className="text-2xl font-bold text-orange-600">{conversionRate.toFixed(1)}%</div>}
                 <div className="text-sm text-orange-600/70">Conversion rate</div>
               </div>
             </div>
@@ -520,7 +499,7 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
               <div className="space-y-3">
                 {paginatedSources.map((source, index) => {
                   const channel = getChannel(source.source, source.medium);
-                  const sourceConversionRate = source.sessions > 0 ? (source.conversions / source.sessions) * 100 : 0;
+                  const sourceConversionRate = percent(source.conversions, source.sessions);
                   return (
                     <div key={`${source.source}-${source.medium}`} className="p-4 rounded-lg border bg-card">
                       <div className="flex items-center justify-between mb-3">
@@ -546,10 +525,10 @@ export function TrafficSourcesAnalysis({ siteId, startDate, endDate, selectedSit
                             style={{ width: `${source.percentage}%` }}
                           />
                         </div>
-                        <div className="text-xs text-muted-foreground min-w-0 flex gap-2">
+                        {source.conversions !== null && <div className="text-xs text-muted-foreground min-w-0 flex gap-2">
                           <span>{source.conversions} conv.</span>
-                          <span>({sourceConversionRate.toFixed(1)}%)</span>
-                        </div>
+                          {sourceConversionRate !== null && <span>({sourceConversionRate.toFixed(1)}%)</span>}
+                        </div>}
                       </div>
                     </div>
                   );

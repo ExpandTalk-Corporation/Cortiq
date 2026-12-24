@@ -15,7 +15,8 @@ export interface AiInfluence {
   daily: AiInfluenceDay[];
   assistants: AiInfluenceAssistant[];
   pages: AiInfluencePage[];
-  conversions: { total: number; onAiReadPages: number };
+  /** withPage = conversions whose page is known; only those can be compared with what AI assistants read. */
+  conversions: { total: number; withPage: number; onAiReadPages: number };
   /** null when the site has no brand keywords set. */
   brand: AiInfluenceBrandPeriod[] | null;
 }
@@ -32,7 +33,7 @@ export function parseAiInfluence(raw: unknown): AiInfluence {
     daily: arr(r.daily).map((d) => ({ day: String(d.day), agentic: num(d.agentic), citation: num(d.citation), referrals: num(d.referrals) })),
     assistants: arr(r.assistants).map((a) => ({ botType: String(a.botType ?? 'other'), agentic: num(a.agentic), citation: num(a.citation) })),
     pages: arr(r.pages).map((p) => ({ path: String(p.path ?? '/'), agentic: num(p.agentic), citation: num(p.citation), conversions: num(p.conversions) })),
-    conversions: { total: num(r.conversions?.total), onAiReadPages: num(r.conversions?.onAiReadPages) },
+    conversions: { total: num(r.conversions?.total), withPage: num(r.conversions?.withPage), onAiReadPages: num(r.conversions?.onAiReadPages) },
     brand: r.brand == null ? null : arr(r.brand).map((b) => ({
       periodStart: String(b.periodStart), periodEnd: String(b.periodEnd),
       brandClicks: num(b.brandClicks), brandImpressions: num(b.brandImpressions),
@@ -48,10 +49,10 @@ export function aiInfluenceTotals(data: AiInfluence) {
   );
 }
 
-/** Share of conversions on pages AI assistants read; null when there is nothing to compare. */
+/** Share of the conversions with a known page that were on pages AI assistants read; null when there are none. */
 export function aiReadShare(conversions: AiInfluence['conversions']): number | null {
-  if (conversions.total <= 0) return null;
-  return Math.round((Math.min(conversions.onAiReadPages, conversions.total) / conversions.total) * 100);
+  if (conversions.withPage <= 0) return null;
+  return Math.round((Math.min(conversions.onAiReadPages, conversions.withPage) / conversions.withPage) * 100);
 }
 
 /** Brand share of Search Console clicks per snapshot, for the trend next to AI activity. */

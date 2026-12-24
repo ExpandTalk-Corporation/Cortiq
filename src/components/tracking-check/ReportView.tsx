@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, Copy } from 'lucide-react';
+import { ScrollRegion } from '@/components/ScrollRegion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -205,7 +206,7 @@ function VendorTable({ rows, onShow }: { rows: VendorRow[]; onShow: (checkKey: s
         <p className="text-sm text-muted-foreground">{MATRIX_NOTE}</p>
         <p className="text-sm text-muted-foreground">{MATRIX_MANUAL_NOTE}</p>
       </CardHeader>
-      <CardContent className="overflow-x-auto">
+      <ScrollRegion label="By tool" className="p-6 pt-0">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr className="border-b text-left text-muted-foreground">
@@ -239,7 +240,7 @@ function VendorTable({ rows, onShow }: { rows: VendorRow[]; onShow: (checkKey: s
             })}
           </tbody>
         </table>
-      </CardContent>
+      </ScrollRegion>
     </Card>
   );
 }
@@ -264,7 +265,7 @@ function ScriptTable({ rows, findingKeys, onShow }: { rows: ScriptRow[]; finding
           {rows.length} external {rows.length === 1 ? 'script' : 'scripts'}, {third} from other domains. {SCRIPTS_NOTE}
         </p>
       </CardHeader>
-      <CardContent className="overflow-x-auto">
+      <ScrollRegion label="Scripts" className="p-6 pt-0">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="border-b text-left text-muted-foreground">
@@ -304,7 +305,7 @@ function ScriptTable({ rows, findingKeys, onShow }: { rows: ScriptRow[]; finding
             {all ? 'Show fewer' : `Show all ${rows.length} scripts`}
           </Button>
         )}
-      </CardContent>
+      </ScrollRegion>
     </Card>
   );
 }

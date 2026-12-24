@@ -20,7 +20,7 @@ test('PostgreSQL: forms, KPI and paid ads RPCs filter by path and segment, owner
 });
 
 test('the paid medium list in get_paid_ads_summary matches PAID_MEDIUMS', () => {
-  const migration = read('../../supabase/migrations/20261123000001_filters_remaining_tabs.sql');
+  const migration = read('../../supabase/migrations/20261231200043_counting_fixes.sql');
   const list = migration.match(/lower\(ts\.utm_medium\) IN \(([^)]+)\)/)[1].split(',').map((m) => m.trim().replace(/'/g, ''));
   const lib = read('../../src/lib/paidMediums.ts').match(/PAID_MEDIUMS = \[([^\]]+)\]/)[1]
     .split(',').map((m) => m.trim().replace(/'/g, ''));

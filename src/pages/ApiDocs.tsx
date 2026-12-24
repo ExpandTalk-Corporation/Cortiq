@@ -6,6 +6,7 @@
 import { Link } from 'react-router-dom';
 import PublicNavigation from '@/components/PublicNavigation';
 import PublicFooter from "@/components/PublicFooter";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { useSEO } from '@/hooks/useSEO';
 import { seoFor } from "@/marketing-routes";
 import { Button } from '@/components/ui/button';
@@ -134,10 +135,10 @@ export default function ApiDocs() {
               </CardHeader>
               <CardContent className="space-y-3 text-sm text-muted-foreground">
                 <p>Read sessions, page views, referrers, AI agent sessions, conversions and heatmap points. JSON or CSV.</p>
-                <code className="block p-3 bg-muted rounded font-mono text-xs overflow-x-auto">
+                <ScrollRegion as="code" label="REST API request" className="block p-3 bg-muted rounded font-mono text-xs">
                   GET /functions/v1/public-api/sites/&#123;site_id&#125;/pages?date_from=…
                   <br />Authorization: Bearer ck_live_…
-                </code>
+                </ScrollRegion>
                 <p className="text-xs">Auth: CortIQ API key · scoped to one site · default 1,000 requests/hour.</p>
               </CardContent>
             </Card>
@@ -153,10 +154,10 @@ export default function ApiDocs() {
               <CardContent className="space-y-3 text-sm text-muted-foreground">
                 <p>A Model Context Protocol server exposing 22 read-only tools, so Claude, ChatGPT or
                 your own agent can answer questions grounded in your real data.</p>
-                <code className="block p-3 bg-muted rounded font-mono text-xs overflow-x-auto">
+                <ScrollRegion as="code" label="MCP server request" className="block p-3 bg-muted rounded font-mono text-xs">
                   POST /functions/v1/mcp-server
                   <br />Authorization: Bearer ck_live_…
-                </code>
+                </ScrollRegion>
                 <p className="text-xs">Auth: same API-key model · read-only tools · per-key rate limit · queries scoped to the key's site.</p>
               </CardContent>
             </Card>
@@ -230,7 +231,7 @@ export default function ApiDocs() {
                   <CheckCircle className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
                   <p className="text-sm text-muted-foreground">
                     Each key is scoped to one site. Create keys in the dashboard under{' '}
-                    <Link to="/dashboard?tab=cortiq-api" className="text-primary hover:underline">Settings → CortIQ API &amp; MCP</Link>.
+                    <Link to="/dashboard?tab=cortiq-api" className="text-primary underline underline-offset-4">Settings → CortIQ API &amp; MCP</Link>.
                     The full key is shown once; only its SHA-256 hash is stored.
                   </p>
                 </div>
@@ -258,15 +259,15 @@ export default function ApiDocs() {
               <CardContent className="space-y-4">
                 <div>
                   <p className="text-sm text-muted-foreground mb-2">Base URL:</p>
-                  <code className="block p-3 bg-muted rounded text-xs font-mono overflow-x-auto">
+                  <ScrollRegion as="code" label="Base URL" className="block p-3 bg-muted rounded text-xs font-mono">
                     {API_BASE}
-                  </code>
+                  </ScrollRegion>
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground mb-2">Example cURL:</p>
-                  <pre className="p-3 bg-muted rounded text-xs font-mono overflow-x-auto">
+                  <ScrollRegion as="pre" label="Example cURL request" className="p-3 bg-muted rounded text-xs font-mono">
                     {codeExample}
-                  </pre>
+                  </ScrollRegion>
                 </div>
               </CardContent>
             </Card>
@@ -416,7 +417,7 @@ export default function ApiDocs() {
                   </Button>
                 </a>
                 <p className="text-center text-sm text-muted-foreground mt-4">
-                  Need help? <Link to="/#contact" className="text-primary hover:underline">Contact our team</Link>
+                  Need help? <Link to="/contact/" className="text-primary underline underline-offset-4">Contact our team</Link>
                 </p>
               </div>
             </Card>

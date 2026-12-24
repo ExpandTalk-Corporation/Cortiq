@@ -1,10 +1,11 @@
-import { Fragment, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Info, AlertTriangle, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import PublicNavigation from "@/components/PublicNavigation";
 import PublicFooter from "@/components/PublicFooter";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { useSEO } from "@/hooks/useSEO";
 import { seoFor, SITE_ORIGIN } from "@/marketing-routes";
 import type { Block, ContentPageData, Term } from "@/content/types";
@@ -32,16 +33,19 @@ function inline(text: string): ReactNode[] {
   return out;
 }
 
+/** Text without the inline link, code and bold markers. */
+const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[`*]/g, "");
+
 const CHROME = {
-  en: { home: "Home", related: "Related", onThisPage: "On this page" },
-  sv: { home: "Start", related: "Relaterat", onThisPage: "På sidan" },
+  en: { home: "Home", related: "Related", onThisPage: "On this page", table: "Table", code: "Code example" },
+  sv: { home: "Start", related: "Relaterat", onThisPage: "På sidan", table: "Tabell", code: "Kodexempel" },
 };
 
-function renderBlock(block: Block, i: number) {
+function renderBlock(block: Block, i: number, chrome: (typeof CHROME)["en"]) {
   switch (block.type) {
     case "table":
       return (
-        <div key={i} className="overflow-x-auto rounded-lg border">
+        <ScrollRegion key={i} label={`${chrome.table}: ${block.head.map(plain).filter(Boolean).join(", ")}`} className="rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-muted/50">
               <tr>
@@ -56,7 +60,7 @@ function renderBlock(block: Block, i: number) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       );
     case "p":
       return <p key={i} className="text-muted-foreground leading-relaxed">{inline(block.text)}</p>;
@@ -74,9 +78,9 @@ function renderBlock(block: Block, i: number) {
       );
     case "code":
       return (
-        <pre key={i} className="rounded-lg bg-muted p-4 overflow-x-auto text-sm font-mono">
+        <ScrollRegion as="pre" key={i} label={chrome.code} className="rounded-lg bg-muted p-4 text-sm font-mono">
           <code>{block.code}</code>
-        </pre>
+        </ScrollRegion>
       );
     case "terms":
       return (
@@ -142,8 +146,7 @@ export default function ContentPage({ page }: { page: ContentPageData }) {
       "@type": "DefinedTerm",
       "@id": `${SITE_ORIGIN}${page.path}#${t.id}`,
       name: t.term,
-      // Strip the inline link/code/bold markers so the description is plain text.
-      description: t.definition.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[`*]/g, ""),
+      description: plain(t.definition),
       inDefinedTermSet: SITE_ORIGIN + page.path,
     })),
   };
@@ -158,16 +161,14 @@ export default function ContentPage({ page }: { page: ContentPageData }) {
         <nav aria-label="Breadcrumb" className="mb-8 text-sm text-muted-foreground">
           <ol className="flex flex-wrap items-center gap-1">
             {crumbs.map((c, i) => (
-              <Fragment key={c.path}>
-                {i > 0 && <ChevronRight className="h-3.5 w-3.5" />}
-                <li>
-                  {i === crumbs.length - 1 ? (
-                    <span aria-current="page" className="text-foreground">{c.label}</span>
-                  ) : (
-                    <Link to={c.path} className="hover:text-primary">{c.label}</Link>
-                  )}
-                </li>
-              </Fragment>
+              <li key={c.path} className="flex items-center gap-1">
+                {i > 0 && <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+                {i === crumbs.length - 1 ? (
+                  <span aria-current="page" className="text-foreground">{c.label}</span>
+                ) : (
+                  <Link to={c.path} className="hover:text-primary">{c.label}</Link>
+                )}
+              </li>
             ))}
           </ol>
         </nav>
@@ -186,7 +187,7 @@ export default function ContentPage({ page }: { page: ContentPageData }) {
             {page.sections.map((s) => (
               <section key={s.id} id={s.id} className="space-y-4 scroll-mt-24">
                 <h2 className="text-2xl font-bold">{s.heading}</h2>
-                {s.blocks.map(renderBlock)}
+                {s.blocks.map((b, i) => renderBlock(b, i, chrome))}
               </section>
             ))}
 

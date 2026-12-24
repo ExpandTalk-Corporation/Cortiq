@@ -1,8 +1,7 @@
 import React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import { Smartphone, Hand, Zap, Timer, Target, TrendingUp } from 'lucide-react';
+import { Smartphone, Hand, Target } from 'lucide-react';
+import { NotMeasured } from '@/components/dashboard/NotMeasured';
 import type { HeatmapPoint } from '@/types/dashboard';
 
 interface MobileHeatmapInsightsProps {
@@ -56,54 +55,24 @@ export function MobileHeatmapInsights({ heatmapData, loading }: MobileHeatmapIns
   // Calculate mobile-specific metrics
   const totalMobileInteractions = mobileData.reduce((sum, point) => sum + point.intensity, 0);
   
-  // Device brand analysis
-  const brandCounts = mobileData.reduce((acc, point) => {
-    const brand = point.mobile_device_brand || 'Unknown';
-    acc[brand] = (acc[brand] || 0) + point.intensity;
-    return acc;
-  }, {} as Record<string, number>);
-
-  // OS analysis
-  const osCounts = mobileData.reduce((acc, point) => {
-    const os = point.operating_system || 'Unknown';
-    acc[os] = (acc[os] || 0) + point.intensity;
-    return acc;
-  }, {} as Record<string, number>);
-
   // Touch vs click analysis
   const touchInteractions = mobileData.filter(p => p.is_touch_device).reduce((sum, p) => sum + p.intensity, 0);
   const touchPercentage = totalMobileInteractions > 0 ? Math.round((touchInteractions / totalMobileInteractions) * 100) : 0;
-
-  // Touch force analysis (for devices that support it)
-  const touchForceData = mobileData.filter(p => p.touch_force && p.touch_force > 0);
-  const avgTouchForce = touchForceData.length > 0 
-    ? touchForceData.reduce((sum, p) => sum + (p.touch_force || 0), 0) / touchForceData.length 
-    : 0;
-
-  // Top brands sorted by interactions
-  const topBrands = Object.entries(brandCounts)
-    .sort(([,a], [,b]) => b - a)
-    .slice(0, 5);
-
-  // Top OS sorted by interactions  
-  const topOS = Object.entries(osCounts)
-    .sort(([,a], [,b]) => b - a)
-    .slice(0, 3);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Smartphone className="h-5 w-5 text-blue-600" />
-          Mobilanalys
+          Mobile Analysis
         </CardTitle>
         <CardDescription>
-          Detailed analysis of mobile usage and touch interactions
+          Clicks drawn in the heatmap above, from mobile and touch devices
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Touch vs Click Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
             <Hand className="h-4 w-4 text-blue-600" />
             <div>
@@ -118,87 +87,15 @@ export function MobileHeatmapInsights({ heatmapData, loading }: MobileHeatmapIns
               <div className="text-xs text-green-600">Touch interactions</div>
             </div>
           </div>
-          {avgTouchForce > 0 && (
-            <div className="flex items-center gap-2 p-3 bg-purple-50 border border-purple-200 rounded-lg">
-              <Zap className="h-4 w-4 text-purple-600" />
-              <div>
-                <div className="text-sm font-medium text-purple-800">{avgTouchForce.toFixed(1)}</div>
-                <div className="text-xs text-purple-600">Average touch force</div>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Device Brands */}
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium flex items-center gap-2">
-            <TrendingUp className="h-4 w-4" />
-            Top mobile brands
-          </h4>
-          <div className="space-y-2">
-            {topBrands.map(([brand, count], index) => {
-              const percentage = Math.round((count / totalMobileInteractions) * 100);
-              return (
-                <div key={brand} className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm font-medium">
-                      #{index + 1} {brand}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">{count} interactions</span>
-                      <Badge variant="secondary">{percentage}%</Badge>
-                    </div>
-                  </div>
-                  <Progress value={percentage} className="h-2" />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Operating Systems */}
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium flex items-center gap-2">
-            <Smartphone className="h-4 w-4" />
-            Operating systems
-          </h4>
-          <div className="grid grid-cols-1 gap-2">
-            {topOS.map(([os, count]) => {
-              const percentage = Math.round((count / totalMobileInteractions) * 100);
-              return (
-                <div key={os} className="flex justify-between items-center p-2 bg-muted/30 rounded">
-                  <span className="text-sm font-medium">{os}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted-foreground">{count}</span>
-                    <Badge variant="outline">{percentage}%</Badge>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Mobile-specific insights */}
-        <div className="bg-muted/20 p-4 rounded-lg space-y-2">
-          <h4 className="text-sm font-medium flex items-center gap-2">
-            <Target className="h-4 w-4 text-orange-500" />
-            Mobile insights
-          </h4>
-          <div className="text-sm text-muted-foreground space-y-1">
-            {touchPercentage > 80 && (
-              <p>✅ High touch usage ({touchPercentage}%) indicates good mobile optimization</p>
-            )}
-            {touchPercentage < 50 && (
-              <p>⚠️ Low touch usage ({touchPercentage}%) may indicate mobile UX issues</p>
-            )}
-            {topBrands[0] && topBrands[0][1] / totalMobileInteractions > 0.6 && (
-              <p>📱 Strong dominance of {topBrands[0][0]} ({Math.round((topBrands[0][1] / totalMobileInteractions) * 100)}%)</p>
-            )}
-            {avgTouchForce > 0 && (
-              <p>💪 Force Touch data available (average: {avgTouchForce.toFixed(1)})</p>
-            )}
-          </div>
-        </div>
+        {/* The heatmap collector stores no device brand, operating system or touch pressure. */}
+        <NotMeasured
+          label="Brand and operating system: Not measured"
+          hint="Heatmap clicks are stored without device brand and operating system. For device types per visit, see"
+          tab="analytics"
+          action="Analytics"
+        />
       </CardContent>
     </Card>
   );

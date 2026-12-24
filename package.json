@@ -12,6 +12,8 @@
     "test:foundation": "node --test tests/foundation/*.test.mjs",
     "test:mcp-e2e": "node --test tests/mcp-e2e/*.test.mjs",
     "test:unit": "vitest run --dir src",
+    "test:a11y": "node scripts/a11y-check.mjs",
+    "test:links": "node scripts/link-check.mjs",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "preview": "vite preview",
     "supabase:deploy": "supabase functions deploy",
@@ -74,6 +76,7 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react-swc": "^4.3.1",
     "autoprefixer": "^10.4.20",
+    "axe-core": "4.14.1",
     "d3-geo": "3.1.2",
     "eslint": "^9.9.0",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
@@ -81,6 +84,7 @@
     "eslint-plugin-security": "^3.0.1",
     "globals": "^15.9.0",
     "i18n-iso-countries": "7.14.0",
+    "playwright-core": "1.66.1",
     "postcss": "^8.4.47",
     "sane-topojson": "4.0.0",
     "tailwindcss": "^3.4.11",
@@ -95,6 +99,7 @@
   "overrides": {
     "esbuild": "^0.25.0",
     "js-yaml": "^4.3.0",
+    "unzipper": "0.12.5",
     "uuid": "^11.1.1"
   }
 }

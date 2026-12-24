@@ -13,6 +13,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { Site } from '@/types/dashboard';
 import type { SitePatch } from '@/hooks/useSites';
+import { useQuery } from '@tanstack/react-query';
+import { fetchConsentStats } from '@/lib/consentAcceptance';
+import { percent } from '@/lib/metrics';
+import { LoadError } from '@/components/dashboard/LoadError';
 import { ConsentImpact } from '@/components/dashboard/ConsentImpact';
 import { useSearchParams } from 'react-router-dom';
 import { CoverageByCountryCard } from '@/components/dashboard/jurisdiction/CoverageByCountryCard';
@@ -40,52 +44,27 @@ export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps)
   const [sessionTimeout, setSessionTimeout] = useState<number>(savedTimeout);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(savedTimeout));
   const [savingTimeout, setSavingTimeout] = useState(false);
-  const [consentStats, setConsentStats] = useState<any>(null);
-  const [recentValidations, setRecentValidations] = useState<any[]>([]);
-
-  React.useEffect(() => {
-    loadConsentStats();
-    loadRecentValidations();
-  }, [selectedSite]);
-
-  const loadConsentStats = async () => {
-    try {
-      const { data } = await supabase
-        .from('cookie_consents')
-        .select('consent_types, created_at')
-        .eq('site_id', selectedSite.id)
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (data) {
-        const stats = {
-          total: data.length,
-          analytics_granted: data.filter(c => (c.consent_types as any)?.analytics).length,
-          marketing_granted: data.filter(c => (c.consent_types as any)?.marketing).length,
-          all_rejected: data.filter(c => !(c.consent_types as any)?.analytics && !(c.consent_types as any)?.marketing).length,
-          recent_24h: data.filter(c => new Date(c.created_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length
-        };
-        setConsentStats(stats);
-      }
-    } catch (error) {
-      console.error('Error loading consent stats:', error);
-    }
-  };
-
-  const loadRecentValidations = async () => {
-    try {
-      const { data } = await supabase
+  // Exact counts of every stored answer (a row query stops at its limit).
+  const consent = useQuery({
+    queryKey: ['consent-stats', selectedSite.id],
+    queryFn: () => fetchConsentStats(supabase, selectedSite.id),
+  });
+  const consentStats = consent.data;
+  const answerShare = (n: number) => { const p = percent(n, consentStats?.total); return p === null ? '—' : `${Math.round(p)}%`; };
+  const validations = useQuery({
+    queryKey: ['consent-validations', selectedSite.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
         .from('consent_validations')
         .select('*')
         .eq('site_id', selectedSite.id)
         .order('created_at', { ascending: false })
         .limit(20);
-
-      setRecentValidations(data || []);
-    } catch (error) {
-      console.error('Error loading recent validations:', error);
-    }
-  };
+      if (error) throw error;
+      return (data ?? []) as any[];
+    },
+  });
+  const recentValidations = validations.data ?? [];
 
   const updateServerSideConfig = async (newConfig: any) => {
     try {
@@ -165,7 +144,7 @@ export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps)
         toast.error('Test failed: ' + result.error.message);
       } else {
         toast.success('Consent flow is working correctly');
-        loadRecentValidations();
+        validations.refetch();
       }
     } catch (error) {
       toast.error('Test failed');
@@ -194,6 +173,10 @@ export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps)
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
+          {(consent.error || validations.error) && (
+            <LoadError error={consent.error ?? validations.error} onRetry={() => { consent.refetch(); validations.refetch(); }} what="consents" />
+          )}
+
           {/* Status Overview */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <Card>
@@ -227,9 +210,9 @@ export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps)
                 <BarChart className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{consentStats?.recent_24h || 0}</div>
+                <div className="text-2xl font-bold">{consentStats ? consentStats.last24h.toLocaleString('en-US') : '—'}</div>
                 <p className="text-xs text-muted-foreground">
-                  {consentStats?.total || 0} total
+                  {consentStats ? `${consentStats.total.toLocaleString('en-US')} stored in total` : consent.isLoading ? 'Loading…' : 'Could not load data'}
                 </p>
               </CardContent>
             </Card>
@@ -241,7 +224,7 @@ export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps)
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {recentValidations.filter(v => v.blocked_calls?.length > 0).length}
+                  {validations.data ? recentValidations.filter(v => v.blocked_calls?.length > 0).length : '—'}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Last 20 validations
@@ -255,30 +238,30 @@ export function CMPDashboard({ selectedSite, onSiteUpdated }: CMPDashboardProps)
             <Card>
               <CardHeader>
                 <CardTitle>Consent statistics</CardTitle>
-                <CardDescription>Overview of user consents</CardDescription>
+                <CardDescription>All stored banner answers for this site</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <div className="text-center">
                     <div className="text-2xl font-bold text-green-600">
-                      {Math.round((consentStats.analytics_granted / consentStats.total) * 100) || 0}%
+                      {answerShare(consentStats.analytics)}
                     </div>
                     <p className="text-sm text-muted-foreground">Analytics consent</p>
                   </div>
                   <div className="text-center">
                     <div className="text-2xl font-bold text-blue-600">
-                      {Math.round((consentStats.marketing_granted / consentStats.total) * 100) || 0}%
+                      {answerShare(consentStats.marketing)}
                     </div>
                     <p className="text-sm text-muted-foreground">Marketing consent</p>
                   </div>
                   <div className="text-center">
                     <div className="text-2xl font-bold text-red-600">
-                      {Math.round((consentStats.all_rejected / consentStats.total) * 100) || 0}%
+                      {answerShare(consentStats.rejected)}
                     </div>
                     <p className="text-sm text-muted-foreground">All rejected</p>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold">{consentStats.total}</div>
+                    <div className="text-2xl font-bold">{consentStats.total.toLocaleString('en-US')}</div>
                     <p className="text-sm text-muted-foreground">Total consents</p>
                   </div>
                 </div>

@@ -9,12 +9,13 @@ const source = readFileSync(new URL('../../supabase/functions/generate-dashboard
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const siteId = '11111111-1111-4111-8111-111111111111';
 
-const factsCompiled = ts.transpileModule(readFileSync(new URL('../../supabase/functions/_shared/insight-facts.ts', import.meta.url), 'utf8'),
-  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-function insightFacts() { const exports = {}; runInNewContext(factsCompiled, { exports }); return exports; }
+const sharedCompiled = Object.fromEntries(['insight-facts', 'claude', 'read-all'].map((name) => [name,
+  ts.transpileModule(readFileSync(new URL(`../../supabase/functions/_shared/${name}.ts`, import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]));
+function shared(name, globals = {}) { const exports = {}; runInNewContext(sharedCompiled[name], { exports, console: { error() {} }, ...globals }); return exports; }
 
 function endpoint({ validUser = true, allowedSite = true, siteError = null, summaryError = null, sourceError = null,
-  providerStatus = 200, providerStatuses = null, aiInsights = [], aiReplies = [aiInsights], insertError = null } = {}) {
+  providerStatus = 200, providerStatuses = null, aiInsights = [], aiReplies = [aiInsights], insertError = null, sourceRows = {} } = {}) {
   let handler;
   const calls = { service: [], ai: 0, siteFilters: [], prompt: '', inserts: [], summaryArgs: null, updates: [], prompts: [], summaryCalls: [] };
   const service = {
@@ -27,6 +28,7 @@ function endpoint({ validUser = true, allowedSite = true, siteError = null, summ
       const query = {
         select() { return query; }, eq() { return query; }, gte() { return query; }, lte() { return query; }, order() { return query; },
         limit() { return Promise.resolve(result); },
+        range(from, to) { return Promise.resolve({ ...result, data: (sourceRows[table] ?? result.data).slice(from, to + 1) }); },
         insert(payload) { insert = true; calls.inserts.push({ table, payload }); return query; },
         update(payload) { calls.updates.push({ table, payload }); return query; },
         single() { return Promise.resolve({ data: { id: 'run-1' }, error: null }); },
@@ -55,6 +57,15 @@ function endpoint({ validUser = true, allowedSite = true, siteError = null, summ
       return query;
     },
   };
+  const providerFetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    calls.prompt ||= body.messages[0].content;
+    calls.prompts.push(body.messages);
+    const reply = aiReplies[Math.min(calls.ai, aiReplies.length - 1)];
+    const status = providerStatuses ? providerStatuses[Math.min(calls.ai, providerStatuses.length - 1)] : providerStatus;
+    calls.ai++;
+    return Response.json({ content: [{ type: 'text', text: JSON.stringify({ insights: reply }) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } }, { status });
+  };
   runInNewContext(compiled, {
     exports: {}, Request, Response, console: { log() {}, error() {} },
     Deno: { env: { get: key => ({ SUPABASE_URL: 'https://example.invalid', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', ANTHROPIC_API_KEY: 'test' })[key] } },
@@ -65,18 +76,11 @@ function endpoint({ validUser = true, allowedSite = true, siteError = null, summ
         assert.equal(options.global.headers.Authorization, 'Bearer session');
         return userClient;
       } };
-      if (name.endsWith('/_shared/insight-facts.ts')) return insightFacts();
-      if (name.endsWith('/_shared/ai-model.ts')) return { DEFAULT_CLAUDE_MODEL: 'claude-opus-5' };
+      if (name.endsWith('/_shared/insight-facts.ts')) return shared('insight-facts');
+      if (name.endsWith('/_shared/claude.ts')) return shared('claude', { fetch: providerFetch });
+      if (name.endsWith('/_shared/read-all.ts')) return shared('read-all');
+      if (name.endsWith('/_shared/ai-model.ts')) return { DEFAULT_CLAUDE_MODEL: 'claude-opus-5-6' };
       return {};
-    },
-    fetch: async (_url, options) => {
-      const body = JSON.parse(options.body);
-      calls.prompt ||= body.messages[0].content;
-      calls.prompts.push(body.messages);
-      const reply = aiReplies[Math.min(calls.ai, aiReplies.length - 1)];
-      const status = providerStatuses ? providerStatuses[Math.min(calls.ai, providerStatuses.length - 1)] : providerStatus;
-      calls.ai++;
-      return Response.json({ content: [{ type: 'text', text: JSON.stringify({ insights: reply }) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } }, { status });
     },
   });
   return { handler, calls };
@@ -268,4 +272,12 @@ test('a failed or non-OK retry keeps the valid first-pass insights and does not 
   assert.deepEqual(body.insights.map((i) => i.title).sort(), ['Session volume', 'Traffic up']);
   const stored = calls.inserts.find((c) => c.table === 'dashboard_insights').payload;
   assert.equal(stored.length, 2, 'only the two valid first-pass insights are stored');
+});
+
+test('conversions and form sessions above 1000 rows are all counted', async () => {
+  const { handler, calls } = endpoint({ sourceRows: {
+    conversion_events: Array.from({ length: 2345 }, () => ({ event_name: 'signup' })),
+  } });
+  assert.equal((await handler(request())).status, 200);
+  assert.match(calls.prompt, /\b2345\b|\b2,345\b/);
 });

@@ -3,6 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Link as LinkIcon, MousePointer } from 'lucide-react';
+import { LoadError, RowLimitNote } from '@/components/dashboard/LoadError';
+import { rowLimitNote } from '@/lib/readAllRows';
 import { useLinkClickCounts } from '@/hooks/useLinkClickCounts';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 
@@ -12,7 +14,7 @@ interface LinkClickCountsProps {
 
 export function LinkClickCounts({ siteId }: LinkClickCountsProps) {
   const { filters } = useDashboardFilters();
-  const { rows, loading, error } = useLinkClickCounts(siteId, filters.from, filters.to);
+  const { rows, loading, error, truncated, reload } = useLinkClickCounts(siteId, filters.from, filters.to);
 
   return (
     <Card>
@@ -30,7 +32,7 @@ export function LinkClickCounts({ siteId }: LinkClickCountsProps) {
         {loading ? (
           <div className="space-y-2">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
         ) : error ? (
-          <p className="text-sm text-destructive">Error: {error}</p>
+          <LoadError error={error} onRetry={reload} />
         ) : rows.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
             <MousePointer className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -38,6 +40,7 @@ export function LinkClickCounts({ siteId }: LinkClickCountsProps) {
           </div>
         ) : (
           <div className="grid gap-2">
+            <RowLimitNote show={truncated} note={rowLimitNote()} />
             {rows.slice(0, 20).map((r, i) => (
               <div key={i} className="flex items-center justify-between p-3 border rounded-lg">
                 <div className="min-w-0">

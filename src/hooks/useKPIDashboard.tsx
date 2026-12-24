@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { ga4ErrorText } from '@/lib/ga4Errors';
+import { loadErrorText } from '@/lib/loadError';
 import { monthColumns, percentChange, sameRangeLastYear } from '@/lib/dashboard/filters';
 import type { FilterParams } from '@/hooks/useFilterParams';
 
@@ -71,14 +72,22 @@ export function useKPIDashboard(siteId: string, range: { from: string; to: strin
   const [fallbackMonthly, setFallbackMonthly] = useState<MonthlyKPI[]>([]);
   const [fallbackTotals, setFallbackTotals] = useState<{ current: PeriodTotals; previous: PeriodTotals } | null>(null);
 
+  // Requests can overlap (site or range switched mid-flight); only the latest may write state.
+  const requestSeq = useRef(0);
+
   const comparison = sameRangeLastYear(range.from, range.to);
   const { months, foldedMonths } = monthColumns(range.from, range.to);
 
   const fetchKPIData = async () => {
+    const seq = ++requestSeq.current;
+    // Nothing from the previous site or range stays on screen, also when this request fails.
+    setData(null);
+    setFallbackMonthly([]);
+    setFallbackTotals(null);
+    setError(null);
     if (!siteId) return;
 
     setLoading(true);
-    setError(null);
 
     try {
       const { data: kpiData, error: functionError } = await supabase.functions.invoke('ga4-kpi-dashboard', {
@@ -94,40 +103,39 @@ export function useKPIDashboard(siteId: string, range: { from: string; to: strin
       if (functionError) {
         throw new Error(await ga4ErrorText(functionError, kpiData, 'Failed to fetch KPI data'));
       }
+      if (seq !== requestSeq.current) return;
 
       // GA4 returned usable monthly data — use it and drop any stale fallback.
       if (kpiData?.overgripande?.data?.length > 0) {
         setData(kpiData);
         fallbackActive.current = false;
-        setFallbackMonthly([]);
-        setFallbackTotals(null);
         return;
       }
 
       // GA4 responded but has nothing (typically: no ga_measurement_id on the site).
       // Fall back to CortIQ's own first-party tables so the KPI tab still shows numbers.
       console.warn('KPI: no GA4 data returned, computing fallback from internal tables');
-      setData(null);
-      await computeFallbackMonthly();
+      await computeFallbackMonthly(seq);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       // GA4 call failed entirely — try the first-party fallback before giving up.
       console.error('Error fetching KPI data, using internal fallback:', err);
-      setData(null);
       setError(err instanceof Error ? err.message : 'Failed to fetch GA4 KPI data');
-      await computeFallbackMonthly();
+      await computeFallbackMonthly(seq);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   };
 
   // Fallback from first-party sessions (get_kpi_monthly date-range overload), current
   // period and the same period last year.
-  const computeFallbackMonthly = async () => {
+  const computeFallbackMonthly = async (seq: number) => {
     fallbackActive.current = true;
     try {
       const rpc = (from: string, to: string) =>
         supabase.rpc('get_kpi_monthly', { p_site_id: siteId, p_from: from, p_to: to, p_path, p_segment });
       const [cur, prev] = await Promise.all([rpc(range.from, range.to), rpc(comparison.from, comparison.to)]);
+      if (seq !== requestSeq.current) return;
       if (cur.error) throw cur.error;
       if (prev.error) throw prev.error;
 
@@ -175,6 +183,8 @@ export function useKPIDashboard(siteId: string, range: { from: string; to: strin
       });
     } catch (e) {
       console.error('computeFallbackMonthly error:', e);
+      if (seq !== requestSeq.current) return;
+      setError(`Database error: ${loadErrorText(e)}`);
       setFallbackMonthly([]);
       setFallbackTotals(null);
     }
@@ -189,8 +199,10 @@ export function useKPIDashboard(siteId: string, range: { from: string; to: strin
   useEffect(() => {
     if (firstFilterRun.current) { firstFilterRun.current = false; return; }
     if (!fallbackActive.current) return;
+    const seq = ++requestSeq.current;
     setLoading(true);
-    computeFallbackMonthly().finally(() => setLoading(false));
+    setError(null);
+    computeFallbackMonthly(seq).finally(() => { if (seq === requestSeq.current) setLoading(false); });
   }, [filterKey]);
 
   // Monthly overview: one column per month of the range, devices folded together.

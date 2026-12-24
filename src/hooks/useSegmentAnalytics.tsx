@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { percent, ratio } from '@/lib/metrics';
+import { conversionRateMetric, mobileVsDesktop, relativeToOverall, spread } from '@/lib/segmentStats';
 
 export interface Segment {
   id: string;
@@ -30,170 +32,82 @@ export interface SegmentInsight {
   metric: string;
 }
 
+type Row = { key: string; sessions: number; converting_sessions: number; conversion_value: number };
+const DEVICE_NAMES: Record<string, string> = { mobile: 'Mobile', desktop: 'Desktop', tablet: 'Tablet' };
+
+function buildSegmentAnalytics(stats: { total_sessions?: number; devices?: Row[]; arrivals?: Row[] } | null) {
+  const totalSessions = Number(stats?.total_sessions ?? 0);
+  if (totalSessions === 0) return { metrics: [] as SegmentMetric[], revenue: null as SegmentMetric | null, insights: [] as SegmentInsight[] };
+
+  const conversionMetric = conversionRateMetric('Conversion rate', (stats?.devices ?? []).map((d) => ({
+    id: d.key, name: DEVICE_NAMES[d.key] ?? d.key, sessions: Number(d.sessions), conversions: Number(d.converting_sessions),
+    percentage: percent(Number(d.sessions), totalSessions) ?? 0,
+  })));
+
+  // Direct vs referred arrival (no referrer vs a referrer).
+  const arrivals = stats?.arrivals ?? [];
+  const overallRevenue = arrivals.reduce((s, a) => s + Number(a.conversion_value), 0) / totalSessions;
+  const revenueSegments: Segment[] = arrivals.map((a) => {
+    const value = ratio(Number(a.conversion_value), Number(a.sessions)) ?? 0;
+    const volumeImpact = percent(Number(a.sessions), totalSessions) ?? 0;
+    return {
+      id: a.key, name: a.key === 'direct' ? 'Direct' : 'Referred', value,
+      variance: relativeToOverall(value, overallRevenue),
+      impact: volumeImpact > 40 ? 'high' : 'medium', trend: 'stable', volumeImpact,
+    };
+  });
+  const revenue: SegmentMetric | null = overallRevenue > 0 ? {
+    name: 'Conversion value per session',
+    overallValue: overallRevenue,
+    unit: '', // conversion values carry no currency
+    varianceScore: spread(revenueSegments),
+    segments: revenueSegments,
+    maxVariance: Math.max(...revenueSegments.map((s) => Math.abs(s.variance))),
+  } : null;
+
+  const insights: SegmentInsight[] = [];
+  const mobile = conversionMetric.segments.find((s) => s.id === 'mobile');
+  const desktop = conversionMetric.segments.find((s) => s.id === 'desktop');
+  const gap = mobile && desktop ? mobileVsDesktop(mobile.value, desktop.value) : null;
+  if (mobile && gap) {
+    insights.push({
+      id: 1,
+      type: 'high_variance',
+      title: gap.worse ? 'Mobile underperforming' : 'Mobile overperforming',
+      description: `Mobile's conversion rate is ${gap.pct}% ${gap.worse ? 'lower' : 'higher'} than desktop's`,
+      impact: mobile.volumeImpact > 50 ? 'high' : 'medium',
+      action: gap.worse ? 'Optimize mobile user experience' : 'Focus more on mobile traffic',
+      metric: 'Conversion rate',
+    });
+  }
+
+  return { metrics: revenue ? [conversionMetric, revenue] : [conversionMetric] as SegmentMetric[], revenue, insights };
+}
+
 /** `range` is the global dashboard date filter (inclusive YYYY-MM-DD). */
 export function useSegmentAnalytics(siteId: string | null, range: { from: string; to: string }) {
-  const [segmentMetrics, setSegmentMetrics] = useState<SegmentMetric[]>([]);
-  const [insights, setInsights] = useState<SegmentInsight[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const calculateVariance = (segments: { value: number; volumeImpact: number }[]): number => {
-    if (segments.length < 2) return 0;
-    
-    const weightedMean = segments.reduce((sum, seg) => sum + (seg.value * seg.volumeImpact), 0) / 
-                        segments.reduce((sum, seg) => sum + seg.volumeImpact, 0);
-    
-    const variance = segments.reduce((sum, seg) => {
-      const diff = seg.value - weightedMean;
-      return sum + (diff * diff * seg.volumeImpact);
-    }, 0) / segments.reduce((sum, seg) => sum + seg.volumeImpact, 0);
-    
-    return Math.sqrt(variance) / weightedMean * 100;
-  };
-
-  const loadSegmentAnalytics = async (siteId: string) => {
-    setIsLoading(true);
-    try {
+  // Keyed by site and range, so an answer for the site you just left never shows under the new one.
+  const query = useQuery({
+    queryKey: ['segment-analytics', siteId, range.from, range.to],
+    enabled: !!siteId,
+    queryFn: async () => {
       // Counted in the database (get_segment_stats): every session in the range, and
       // conversions matched to sessions by ID.
       const { data, error } = await supabase.rpc('get_segment_stats', {
         p_site_id: siteId, p_from: range.from, p_to: range.to,
       });
-
       if (error) throw error;
-
-      type Row = { key: string; sessions: number; converting_sessions: number; conversion_value: number };
       // jsonb RPC: the shape is defined by get_segment_stats.
-      const stats = data as unknown as { total_sessions?: number; devices?: Row[]; arrivals?: Row[] } | null;
-      const totalSessions = Number(stats?.total_sessions ?? 0);
-      if (totalSessions === 0) {
-        setSegmentMetrics([]);
-        setInsights([]);
-        setIsLoading(false);
-        return;
-      }
+      return buildSegmentAnalytics(data as unknown as Parameters<typeof buildSegmentAnalytics>[0]);
+    },
+  });
 
-      const toStats = (rows: Row[] = []) => Object.fromEntries(rows.map((r) => [r.key, {
-        sessions: Number(r.sessions),
-        conversions: Number(r.converting_sessions),
-        totalValue: Number(r.conversion_value),
-      }]));
-      const deviceStats = toStats(stats.devices);
-      const arrivalStats = toStats(stats.arrivals);
-
-      // Beräkna konverteringsgrad per enhet
-      const deviceSegments: Segment[] = Object.entries(deviceStats).map(([device, stats]) => {
-        const conversionRate = stats.sessions > 0 ? (stats.conversions / stats.sessions) * 100 : 0;
-        const volumeImpact = stats.sessions / totalSessions * 100;
-        
-        return {
-          id: device,
-          name: device === 'mobile' ? 'Mobile' : device === 'desktop' ? 'Desktop' : device === 'tablet' ? 'Tablet' : device,
-          value: conversionRate,
-          variance: 0, // Beräknas senare
-          impact: volumeImpact > 50 ? 'high' : volumeImpact > 20 ? 'medium' : 'low',
-          trend: 'stable',
-          volumeImpact: volumeImpact
-        };
-      });
-
-      // Beräkna genomsnittlig konverteringsgrad
-      const totalConversions = Object.values(deviceStats).reduce((sum, stats) => sum + stats.conversions, 0);
-      const overallConversionRate = totalSessions > 0 ? (totalConversions / totalSessions) * 100 : 0;
-
-      // Beräkna variance för varje segment
-      deviceSegments.forEach(segment => {
-        segment.variance = overallConversionRate > 0 ? 
-          ((segment.value - overallConversionRate) / overallConversionRate) * 100 : 0;
-      });
-
-      const conversionMetric: SegmentMetric = {
-        name: 'Conversion rate',
-        overallValue: overallConversionRate,
-        unit: '%',
-        varianceScore: calculateVariance(deviceSegments),
-        segments: deviceSegments,
-        maxVariance: Math.max(...deviceSegments.map(s => Math.abs(s.variance)))
-      };
-
-      // Direct vs referred arrival (no referrer vs a referrer).
-      const userTypeStats = arrivalStats;
-
-      const userTypeSegments: Segment[] = Object.entries(userTypeStats).map(([type, stats]) => {
-        const revenuePerSession = stats.sessions > 0 ? stats.totalValue / stats.sessions : 0;
-        const volumeImpact = stats.sessions / totalSessions * 100;
-        
-        return {
-          id: type,
-          name: type === 'direct' ? 'Direct' : 'Referred',
-          value: revenuePerSession,
-          variance: 0,
-          impact: volumeImpact > 40 ? 'high' : 'medium',
-          trend: 'stable',
-          volumeImpact: volumeImpact
-        };
-      });
-
-      const totalRevenue = Object.values(userTypeStats).reduce((sum, stats) => sum + stats.totalValue, 0);
-      const overallRevenuePerSession = totalSessions > 0 ? totalRevenue / totalSessions : 0;
-
-      userTypeSegments.forEach(segment => {
-        segment.variance = overallRevenuePerSession > 0 ? 
-          ((segment.value - overallRevenuePerSession) / overallRevenuePerSession) * 100 : 0;
-      });
-
-      const revenueMetric: SegmentMetric = {
-        name: 'Revenue per session',
-        overallValue: overallRevenuePerSession,
-        unit: 'kr',
-        varianceScore: calculateVariance(userTypeSegments),
-        segments: userTypeSegments,
-        maxVariance: Math.max(...userTypeSegments.map(s => Math.abs(s.variance)))
-      };
-
-      const metrics = [conversionMetric];
-      if (revenueMetric.overallValue > 0) {
-        metrics.push(revenueMetric);
-      }
-
-      setSegmentMetrics(metrics);
-
-      // Generera insikter baserat på data
-      const generatedInsights: SegmentInsight[] = [];
-      
-      const mobileSegment = deviceSegments.find(s => s.id === 'mobile');
-      const desktopSegment = deviceSegments.find(s => s.id === 'desktop');
-      
-      if (mobileSegment && desktopSegment && Math.abs(mobileSegment.variance) > 30) {
-        generatedInsights.push({
-          id: 1,
-          type: 'high_variance',
-          title: mobileSegment.variance < 0 ? 'Mobile underperforming' : 'Mobile overperforming',
-          description: `Mobile converts ${Math.abs(mobileSegment.variance).toFixed(0)}% ${mobileSegment.variance < 0 ? 'worse' : 'better'} than desktop`,
-          impact: mobileSegment.volumeImpact > 50 ? 'high' : 'medium',
-          action: mobileSegment.variance < 0 ? 'Optimize mobile user experience' : 'Focus more on mobile traffic',
-          metric: 'Conversion rate'
-        });
-      }
-
-      setInsights(generatedInsights);
-
-    } catch (error) {
-      console.error('Error loading segment analytics:', error);
-      setSegmentMetrics([]);
-      setInsights([]);
-    } finally {
-      setIsLoading(false);
-    }
+  return {
+    segmentMetrics: query.data?.metrics ?? [],
+    revenueMetric: query.data?.revenue ?? null,
+    insights: query.data?.insights ?? [],
+    isLoading: query.isLoading,
+    error: query.error,
+    refetch: query.refetch,
   };
-
-  useEffect(() => {
-    if (siteId) {
-      loadSegmentAnalytics(siteId);
-    } else {
-      setSegmentMetrics([]);
-      setInsights([]);
-    }
-  }, [siteId, range.from, range.to]);
-
-  return { segmentMetrics, insights, isLoading };
 }

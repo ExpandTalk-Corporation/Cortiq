@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { DISCLAIMER, PACK_VERSION } from "@/lib/jurisdiction";
 import { MARKET_LABEL, marketStatuses, type MarketStatus } from "@/lib/marketStatus";
 import { ROUTING_LAW_SHORT, ROUTING_LAWS, ROUTING_RULES_NOTE, ROUTING_WORKS_TODAY } from "./copy";
@@ -85,7 +86,7 @@ export function MarketTable() {
           </li>
         ))}
       </ul>
-      <div className="hidden overflow-x-auto rounded-lg border bg-background sm:block">
+      <ScrollRegion label="Rule status per market" className="hidden rounded-lg border bg-background sm:block">
         <table className="w-full min-w-[40rem] table-fixed text-sm">
           <caption className="sr-only">Markets, main laws, rules on file and status, from rule pack {PACK_VERSION}</caption>
           <colgroup>
@@ -110,7 +111,7 @@ export function MarketTable() {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       <StatusNote />
     </>
   );

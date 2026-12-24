@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Link } from "react-router-dom";
 import PublicNavigation from "@/components/PublicNavigation";
 import PublicFooter from "@/components/PublicFooter";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { useSEO } from "@/hooks/useSEO";
 import { seoFor } from "@/marketing-routes";
 import {
@@ -193,7 +194,7 @@ export default function FeaturesCyber() {
           </div>
           <Card>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              <ScrollRegion label="Bot classification table">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b bg-muted/40">
@@ -214,7 +215,7 @@ export default function FeaturesCyber() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             </CardContent>
           </Card>
         </section>

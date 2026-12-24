@@ -17,7 +17,8 @@ test('every UI segment has a SQL rule and vice versa', () => {
 });
 
 test('paid uses the same mediums as Ads', () => {
-  const list = fn.match(/v\.med IN \(([^)]+)\)/)[1].split(',').map((m) => m.trim().replace(/'/g, ''));
+  const latest = readFileSync('supabase/migrations/20261231200044_paid_segment_mediums.sql', 'utf8');
+  const list = latest.match(/v\.med IN \(([^)]+)\)/)[1].split(',').map((m) => m.trim().replace(/'/g, ''));
   assert.deepEqual(list, [...PAID_MEDIUMS]);
 });
 

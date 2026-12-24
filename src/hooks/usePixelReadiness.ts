@@ -8,6 +8,7 @@ import {
   assessPixelReadiness, effectiveGoalStatus, readinessSource,
   type PrimaryGoalStatus, type ReadinessResult, type ReadinessSource,
 } from '@/lib/pixelReadiness';
+import { readAllRows } from '@/lib/readAllRows';
 import type { Site } from '@/types/dashboard';
 import { addDays, normalizeTimeZone, todayInZone } from '@/lib/siteTime';
 
@@ -41,7 +42,7 @@ export function usePixelReadiness(selectedSite: Site) {
 
   const query = useQuery({
     queryKey: ['pixel-readiness', site.id, site.timezone ?? null, primary?.id ?? null, source, primaryStatus],
-    enabled: !!site.id && !health.isLoading,
+    enabled: !!site.id && health.isSuccess,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<PixelReadiness> => {
       const now = Date.now();
@@ -62,14 +63,15 @@ export function usePixelReadiness(selectedSite: Site) {
         conversions = summary.conversionsByGoal.find((g) => g.goalId === primary.id)?.conversions ?? 0;
         daysOfData = summary.daysWithData;
       } else if (primary) {
-        const { data, error } = await supabase
+        const { rows } = await readAllRows((from, to) => supabase
           .from('conversion_events')
           .select('event_name, element_selector')
           .eq('site_id', site.id)
-          .gte('created_at', sinceIso);
-        if (error) throw new Error(error.message);
+          .gte('created_at', sinceIso)
+          .order('created_at').order('id')
+          .range(from, to));
         const primaryGoal = { name: primary.name as string, selector: primary.selector };
-        conversions = (data ?? []).filter((e) => matchesGoal(e, primaryGoal)).length;
+        conversions = rows.filter((e) => matchesGoal(e, primaryGoal)).length;
       }
 
       const result = assessPixelReadiness({
@@ -88,5 +90,10 @@ export function usePixelReadiness(selectedSite: Site) {
     },
   });
 
-  return { data: query.data, isLoading: query.isLoading || health.isLoading, error: query.error };
+  return {
+    data: query.data,
+    isLoading: query.isLoading || health.isLoading,
+    error: health.error ?? query.error,
+    refetch: () => (health.error ? health.refetch() : query.refetch()),
+  };
 }

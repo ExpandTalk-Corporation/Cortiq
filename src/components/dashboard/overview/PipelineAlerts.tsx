@@ -1,6 +1,8 @@
 // src/components/dashboard/overview/PipelineAlerts.tsx
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, MailX } from 'lucide-react';
+import { LoadError } from '@/components/dashboard/LoadError';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 import { supabase } from '@/integrations/supabase/client';
 import { PIPELINES, alertSentence, type Pipeline, type PipelineAlert } from '../../../../supabase/functions/_shared/pipeline-alerts.ts';
 import { EMAIL_SETUP_STEPS, UPTIME_KINDS, hostOf, uptimeSentence, type UptimeAlert, type UptimeKind } from '../../../../supabase/functions/_shared/uptime.ts';
@@ -9,11 +11,13 @@ import { CONVERSION_ALERT_KINDS, conversionAlertSentence, type ConversionAlert, 
 /**
  * Open alerts from the 5-minute uptime check (site down, snippet gone), the hourly pipeline-freshness
  * check (pipelines that went silent), and the hourly conversion alert check (goals and forms).
+ * Also page views that could not be stored in the chosen period (ingest_failures_daily).
  * showAllClear renders a one-line "all clear" instead of nothing (used on the Alerts tab).
  * While RESEND_API_KEY is not set, the Alerts tab and any open alert say that emails are off and how to set them up.
  */
 export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: string; showAllClear?: boolean }) {
-  const { data, isSuccess } = useQuery({
+  const { filters } = useDashboardFilters();
+  const { data, isSuccess, error: pipelineError, refetch: refetchPipeline } = useQuery({
     queryKey: ['pipeline-alerts', siteId],
     queryFn: async (): Promise<PipelineAlert[]> => {
       const { data, error } = await supabase
@@ -27,7 +31,7 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
     },
     staleTime: 5 * 60_000,
   });
-  const { data: uptime, isSuccess: uptimeSuccess } = useQuery({
+  const { data: uptime, isSuccess: uptimeSuccess, error: uptimeError, refetch: refetchUptime } = useQuery({
     queryKey: ['uptime-alerts', siteId],
     queryFn: async (): Promise<(UptimeAlert & { sites: { domain: string } | null })[]> => {
       const { data, error } = await supabase
@@ -42,7 +46,7 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });
-  const { data: conversions, isSuccess: conversionsSuccess } = useQuery({
+  const { data: conversions, isSuccess: conversionsSuccess, error: conversionsError, refetch: refetchConversions } = useQuery({
     queryKey: ['conversion-alerts', siteId],
     queryFn: async (): Promise<ConversionAlert[]> => {
       const { data, error } = await supabase
@@ -58,6 +62,36 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
   });
+  const { data: lostViews, isSuccess: lostSuccess, error: lostError, refetch: refetchLost } = useQuery({
+    queryKey: ['ingest-failures', siteId, filters.from, filters.to],
+    queryFn: async (): Promise<{ total: number; days: number }> => {
+      const { data, error } = await supabase
+        .from('ingest_failures_daily')
+        .select('failures')
+        .eq('site_id', siteId).eq('kind', 'page_view')
+        .gte('day', filters.from).lte('day', filters.to);
+      if (error) throw error;
+      return { total: (data ?? []).reduce((s, r) => s + r.failures, 0), days: data?.length ?? 0 };
+    },
+    staleTime: 60_000,
+  });
+  const readError = uptimeError ?? pipelineError ?? conversionsError ?? lostError;
+  const errorBox = readError
+    ? <LoadError error={readError} what="alerts" onRetry={() => { refetchUptime(); refetchPipeline(); refetchConversions(); refetchLost(); }} />
+    : null;
+  const lostBox = lostViews && lostViews.total > 0 ? (
+    <div role="alert" className="flex gap-2 rounded-lg border border-red-500/50 bg-red-500/10 p-4 text-sm">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+      <div>
+        <p className="font-medium">
+          {lostViews.total.toLocaleString('en-US')} page {lostViews.total === 1 ? 'view' : 'views'} could not be stored in this period because of a database error.
+        </p>
+        <p className="text-muted-foreground">
+          The page views are missing from the reports on {lostViews.days} {lostViews.days === 1 ? 'day' : 'days'}. The real number is higher than the number shown.
+        </p>
+      </div>
+    </div>
+  ) : null;
   const { data: email } = useQuery({
     queryKey: ['alert-email-status'],
     queryFn: async (): Promise<{ configured: boolean } | null> => {
@@ -118,8 +152,8 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
       ))}
     </div>
   ) : null;
-  if (!uptimeBox && !pipelineBox && !conversionBox) {
-    if (!showAllClear || !isSuccess || !uptimeSuccess || !conversionsSuccess) return null;
+  if (!uptimeBox && !pipelineBox && !conversionBox && !lostBox && !errorBox) {
+    if (!showAllClear || !isSuccess || !uptimeSuccess || !conversionsSuccess || !lostSuccess) return null;
     return (
       <>
         <div className="flex gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
@@ -130,5 +164,5 @@ export function PipelineAlerts({ siteId, showAllClear = false }: { siteId: strin
       </>
     );
   }
-  return <>{uptimeBox}{pipelineBox}{conversionBox}{emailNote}</>;
+  return <>{errorBox}{uptimeBox}{lostBox}{pipelineBox}{conversionBox}{emailNote}</>;
 }

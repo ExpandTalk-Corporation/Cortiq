@@ -35,7 +35,7 @@ test('tracker source: trackEcommercePurchase sends no consentGranted, in the sha
   const fn = tracker.slice(tracker.indexOf('function trackEcommercePurchase'), tracker.indexOf('function setupClickConversions'));
   assert.ok(fn.includes("apiFetch('/ecommerce-tracking'"));
   assert.doesNotMatch(fn, /consentGranted/);
-  for (const key of ['siteId: SITE_ID', 'sessionId: touchSession()', "eventType: 'purchase'", 'orderId:', 'currency:', 'total: value', 'items: [{ id: id, name: id, price: value, quantity: 1 }]']) {
+  for (const key of ['siteId: SITE_ID', 'const session = touchSession()', 'sessionId: session', "eventType: 'purchase'", 'orderId:', 'currency:', 'total: value', 'items: [{ id: id, name: id, price: value, quantity: 1 }]']) {
     assert.ok(fn.includes(key), key);
   }
 });

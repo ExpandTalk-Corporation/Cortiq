@@ -24,6 +24,7 @@ function db({ site, policy = null, ledger = LEDGER_OK, extra = () => null, hold 
   const m = mockDatabase(async (op) => {
     if (op.table === 'sites') return { data: site, error: null };
     if (op.table === 'cookie_consents' && op.type === 'select') { if (hold && holdLedger) await hold; return { data: ledger, error: null }; }
+    if (op.table === 'server_log_imports' && op.type === 'select') return { data: null, error: null };   // not imported before
     return extra(op) ?? { data: { id: 'row-1' }, error: null };
   }, async (name, args) => {
     rpcCalls.push({ name, args });
@@ -31,6 +32,7 @@ function db({ site, policy = null, ledger = LEDGER_OK, extra = () => null, hold 
     if (name === 'log_jurisdiction_decision') { if (hold) await hold; return { data: null, error: null }; }
     if (name === 'aggregate_site_salt') return { data: { salt: 'f'.repeat(64), day: '2026-12-11', at: '2026-12-11T10:00:00.000Z' }, error: null };
     if (name === 'upsert_unified_visitor') return { data: 'visitor-1', error: null };
+    if (name === 'apply_server_log_import') return { data: null, error: null };
     if (name === 'resolve_site_by_domain') return { data: SITE, error: null };
     return { data: true, error: null };
   });
@@ -555,7 +557,7 @@ const LOG_LINES = [
 ].join('\n');
 const importLogs = (opts) => run('import-server-logs', async () => post('import-server-logs',
   { site_id: SITE, log_content: LOG_LINES, log_format: 'json' }, { Authorization: 'Bearer user-jwt' }), { site: { id: SITE }, ...opts });
-const aggregated = (d) => named(d.rpcCalls, 'increment_server_log_analytics');
+const aggregated = (d) => named(d.rpcCalls, 'apply_server_log_import').flatMap((c) => c.args.p_rows);
 
 test('import-server-logs: customer Off for statistics drops the whole import without the flag; opt_in does not', async () => {
   const off = await importLogs({ policy: tighten({ statistics: 'off' }) });
@@ -570,8 +572,8 @@ test('import-server-logs: customer Off for statistics drops the whole import wit
 
 test('import-server-logs: lines with Sec-GPC are not aggregated; their decision is logged with GPC', async () => {
   const { body, d } = await importLogs({});
-  assert.deepEqual(body.stats, { total_lines: 3, processed_lines: 3, failed_lines: 0, objected_lines: 2 });
-  assert.deepEqual(aggregated(d).map((c) => c.args.p_url), ['/a']);
+  assert.deepEqual(body.stats, { total_lines: 3, processed_lines: 3, failed_lines: 0, objected_lines: 2, bot_lines: 0, asset_lines: 0 });
+  assert.deepEqual(aggregated(d).map((r) => r.url), ['/a']);
   const ls = logs(d.rpcCalls).map((l) => [l.p_fn, l.p_purpose, l.p_count]).sort();
   assert.deepEqual(ls, [['import-server-logs', 'statistics', 2], ['import-server-logs', 'statistics', 3]]);
 });

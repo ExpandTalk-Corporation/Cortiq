@@ -1,4 +1,5 @@
 import { createClient } from '../_shared/supabase.ts';
+import { readAll } from '../_shared/read-all.ts';
 import { accessDeniedResponse, requireSiteAccessForRequest } from '../_shared/site-access.ts';
 
 const corsHeaders = {
@@ -80,7 +81,8 @@ Deno.serve(async (req) => {
       analysisDate: new Date().toISOString()
     };
 
-    // Analyze each alert rule
+    // Analyze each alert rule. A rule that could not be read is an error, never "nothing found".
+    const failed: string[] = [];
     for (const rule of alertRules) {
       console.log(`Analyzing rule: ${rule.alert_type} - ${rule.alert_name}`);
       
@@ -93,10 +95,12 @@ Deno.serve(async (req) => {
         }
       } catch (error) {
         console.error(`Error analyzing rule ${rule.alert_name}:`, error);
+        failed.push(rule.alert_name);
       }
     }
 
     console.log(`Analysis complete. Results:`, analysisResults);
+    if (failed.length) throw new Error(`Database error: these rules could not be checked: ${failed.join(', ')}`);
 
     return new Response(
       JSON.stringify({
@@ -143,18 +147,15 @@ async function analyzeRageClicks(rule: AlertRule, siteId: string, since: Date): 
   const timeWindowSeconds = config.time_window_seconds || 3;
 
   // Query heatmap data for rapid clicks on same coordinates
-  const { data: clickData, error } = await supabase
+  const { data: clickData, error } = await readAll(() => supabase
     .from('heatmap_data')
     .select('x_coordinate, y_coordinate, url, created_at, element_selector')
     .eq('site_id', siteId)
     .eq('interaction_type', 'click')
-    .gte('created_at', since.toISOString())
-    .order('created_at', { ascending: false });
+    .gte('created_at', since.toISOString()));
 
-  if (error || !clickData) {
-    console.error('Error fetching click data:', error);
-    return false;
-  }
+  if (error) throw error;
+  if (!clickData) return false;
 
   // Group clicks by location and check for rage clicking patterns
   const clickGroups = new Map();
@@ -180,15 +181,14 @@ async function analyzeRageClicks(rule: AlertRule, siteId: string, since: Date): 
         const timeDiff = (lastClick.getTime() - firstClick.getTime()) / 1000;
         
         if (timeDiff <= timeWindowSeconds) {
-          await createIncident(rule, siteId, {
+          if (await createIncident(rule, siteId, {
             type: 'rage_clicks',
             location: location,
             clicks_count: clicksThreshold,
             time_window: timeDiff,
             url: clicks[0].url,
             element_selector: clicks[0].element_selector
-          });
-          rageClicksDetected = true;
+          })) rageClicksDetected = true;
           break;
         }
       }
@@ -204,13 +204,14 @@ async function analyzeHighBounceRate(rule: AlertRule, siteId: string, since: Dat
   const minPageViews = config.page_views_minimum || 10;
 
   // Calculate bounce rate from tracking sessions
-  const { data: sessionData, error } = await supabase
+  const { data: sessionData, error } = await readAll(() => supabase
     .from('tracking_sessions')
     .select('page_views, duration_seconds')
     .eq('site_id', siteId)
-    .gte('started_at', since.toISOString());
+    .gte('started_at', since.toISOString()));
 
-  if (error || !sessionData || sessionData.length < minPageViews) {
+  if (error) throw error;
+  if (!sessionData || sessionData.length < minPageViews) {
     return false;
   }
 
@@ -221,14 +222,13 @@ async function analyzeHighBounceRate(rule: AlertRule, siteId: string, since: Dat
   const bounceRate = (bouncedSessions / sessionData.length) * 100;
 
   if (bounceRate > bounceRateThreshold) {
-    await createIncident(rule, siteId, {
+    return (await createIncident(rule, siteId, {
       type: 'high_bounce_rate',
       bounce_rate: bounceRate,
       total_sessions: sessionData.length,
       bounced_sessions: bouncedSessions,
       threshold: bounceRateThreshold
-    });
-    return true;
+    }));
   }
 
   return false;
@@ -240,13 +240,14 @@ async function analyzeFormAbandonment(rule: AlertRule, siteId: string, since: Da
   const minFormStarts = config.minimum_form_starts || 5;
 
   // Get form analytics data
-  const { data: formData, error } = await supabase
+  const { data: formData, error } = await readAll(() => supabase
     .from('form_sessions')
     .select('form_id, form_type, completed_at, abandoned_at')
     .eq('site_id', siteId)
-    .gte('started_at', since.toISOString());
+    .gte('started_at', since.toISOString()));
 
-  if (error || !formData || formData.length < minFormStarts) {
+  if (error) throw error;
+  if (!formData || formData.length < minFormStarts) {
     return false;
   }
 
@@ -274,7 +275,7 @@ async function analyzeFormAbandonment(rule: AlertRule, siteId: string, since: Da
       const abandonmentRate = (stats.abandoned / stats.total) * 100;
       
       if (abandonmentRate > abandonmentThreshold) {
-        await createIncident(rule, siteId, {
+        if (await createIncident(rule, siteId, {
           type: 'form_abandonment',
           form_id: formId,
           form_type: stats.form_type,
@@ -282,8 +283,7 @@ async function analyzeFormAbandonment(rule: AlertRule, siteId: string, since: Da
           total_sessions: stats.total,
           abandoned_sessions: stats.abandoned,
           threshold: abandonmentThreshold
-        });
-        highAbandonmentDetected = true;
+        })) highAbandonmentDetected = true;
       }
     }
   }
@@ -296,14 +296,15 @@ async function analyzeSessionTimeout(rule: AlertRule, siteId: string, since: Dat
   const minDuration = config.min_duration_seconds || 5;
   const maxDuration = config.max_duration_seconds || 3600;
 
-  const { data: sessionData, error } = await supabase
+  const { data: sessionData, error } = await readAll(() => supabase
     .from('tracking_sessions')
     .select('session_id, duration_seconds, started_at')
     .eq('site_id', siteId)
     .gte('started_at', since.toISOString())
-    .or(`duration_seconds.lt.${minDuration},duration_seconds.gt.${maxDuration}`);
+    .or(`duration_seconds.lt.${minDuration},duration_seconds.gt.${maxDuration}`));
 
-  if (error || !sessionData || sessionData.length === 0) {
+  if (error) throw error;
+  if (!sessionData || sessionData.length === 0) {
     return false;
   }
 
@@ -312,15 +313,14 @@ async function analyzeSessionTimeout(rule: AlertRule, siteId: string, since: Dat
   const veryLong = sessionData.filter(s => s.duration_seconds > maxDuration).length;
 
   if (abnormalSessions > 0) {
-    await createIncident(rule, siteId, {
+    return (await createIncident(rule, siteId, {
       type: 'session_timeout',
       abnormal_sessions: abnormalSessions,
       very_short_sessions: veryShort,
       very_long_sessions: veryLong,
       min_threshold: minDuration,
       max_threshold: maxDuration
-    });
-    return true;
+    }));
   }
 
   return false;
@@ -332,14 +332,15 @@ async function analyzeMobileConversionDrop(rule: AlertRule, siteId: string, sinc
   const ratioThreshold = config.desktop_mobile_ratio_threshold || 2.0;
 
   // Get conversion data by device type
-  const { data: conversionData, error } = await supabase
+  const { data: conversionData, error } = await readAll(() => supabase
     .from('form_sessions')
     .select('device_type, completed_at, abandoned_at')
     .eq('site_id', siteId)
     .gte('started_at', since.toISOString())
-    .in('device_type', ['mobile', 'desktop']);
+    .in('device_type', ['mobile', 'desktop']));
 
-  if (error || !conversionData || conversionData.length < 10) {
+  if (error) throw error;
+  if (!conversionData || conversionData.length < 10) {
     return false;
   }
 
@@ -362,7 +363,7 @@ async function analyzeMobileConversionDrop(rule: AlertRule, siteId: string, sinc
   const dropPercentage = desktopRate > 0 ? ((desktopRate - mobileRate) / desktopRate) * 100 : 0;
 
   if (dropPercentage > dropThreshold || conversionRatio > ratioThreshold) {
-    await createIncident(rule, siteId, {
+    return (await createIncident(rule, siteId, {
       type: 'mobile_conversion_drop',
       mobile_conversion_rate: mobileRate,
       desktop_conversion_rate: desktopRate,
@@ -370,14 +371,26 @@ async function analyzeMobileConversionDrop(rule: AlertRule, siteId: string, sinc
       drop_percentage: dropPercentage,
       mobile_sessions: stats.mobile.total,
       desktop_sessions: stats.desktop.total
-    });
-    return true;
+    }));
   }
 
   return false;
 }
 
-async function createIncident(rule: AlertRule, siteId: string, incidentData: any): Promise<void> {
+/** Opens an incident, unless the same rule already has an open one for the same place or form. True when one was created. */
+async function createIncident(rule: AlertRule, siteId: string, incidentData: any): Promise<boolean> {
+  const subject = Object.fromEntries(['type', 'location', 'form_id'].filter((k) => incidentData[k] != null).map((k) => [k, incidentData[k]]));
+  const { data: open, error: openError } = await supabase
+    .from('behavioral_incidents')
+    .select('id')
+    .eq('site_id', siteId)
+    .eq('alert_id', rule.id)
+    .eq('status', 'open')
+    .contains('incident_data', subject)
+    .limit(1);
+  if (openError) throw openError;
+  if (open?.length) return false;
+
   const { error } = await supabase
     .from('behavioral_incidents')
     .insert({
@@ -393,4 +406,5 @@ async function createIncident(rule: AlertRule, siteId: string, incidentData: any
     console.error('Error creating incident:', error);
     throw error;
   }
+  return true;
 }

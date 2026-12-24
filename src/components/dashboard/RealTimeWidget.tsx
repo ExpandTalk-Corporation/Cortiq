@@ -1,6 +1,7 @@
 import React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { LoadError } from '@/components/dashboard/LoadError';
 import { useRealTimeAnalytics } from '@/hooks/useRealTimeAnalytics';
 import { Activity, Eye, Smartphone, Monitor, Tablet, RefreshCw } from 'lucide-react';
 
@@ -39,7 +40,7 @@ export function RealTimeWidget({ siteId }: RealTimeWidgetProps) {
           </div>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">Could not load real-time data</p>
+          <LoadError error={error} onRetry={refresh} />
         </CardContent>
       </Card>
     );

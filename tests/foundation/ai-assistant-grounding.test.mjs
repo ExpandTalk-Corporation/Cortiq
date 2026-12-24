@@ -61,14 +61,14 @@ test('groundAnswer strips URLs that are neither in tool results nor on the site'
 
 const siteId = '11111111-1111-4111-8111-111111111111';
 
-function endpoint({ budget = { data: true, error: null }, replies } = {}) {
+function endpoint({ budget = { data: true, error: null }, replies, sessions, readError } = {}) {
   const calls = { anthropic: [], rpc: [] };
   const queue = [...(replies ?? [
     { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'cortiq_sessions_summary', input: {} }] },
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'You had 3 sessions. Competitors average 4,200 sessions, see https://benchmarks.example.org.' }] },
   ])];
   const rows = (table) => (table === 'tracking_sessions'
-    ? [{ session_id: 'a', duration_seconds: 30, page_views: 2 }, { session_id: 'b', duration_seconds: 10, page_views: 1 }, { session_id: 'c', duration_seconds: 20, page_views: 3 }]
+    ? sessions ?? [{ session_id: 'a', duration_seconds: 30, page_views: 2 }, { session_id: 'b', duration_seconds: 10, page_views: 1 }, { session_id: 'c', duration_seconds: 20, page_views: 3 }]
     : []);
   const query = (table) => {
     const q = {
@@ -78,6 +78,9 @@ function endpoint({ budget = { data: true, error: null }, replies } = {}) {
         if (table === 'company_secrets') return { data: { anthropic_api_key_sealed: sealedKey, anthropic_api_key_last4: null, ai_model: null }, error: null };
         return { data: null, error: null };
       },
+      range: async (from, to) => (readError && table === 'tracking_sessions'
+        ? { data: null, error: { message: 'canceling statement due to statement timeout' } }
+        : { data: rows(table).slice(from, to + 1), error: null }),
       then: (resolve) => resolve({ data: rows(table), count: table === 'page_views' ? 6 : null, error: null }),
     };
     return q;
@@ -96,8 +99,9 @@ function endpoint({ budget = { data: true, error: null }, replies } = {}) {
     env: { SUPABASE_URL: 'https://x.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon', SECRETS_SEAL_KEY: sealKey },
     fetch: async (_url, init) => {
       calls.anthropic.push(JSON.parse(init.body));
-      const next = queue.shift() ?? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }] };
-      return new Response(JSON.stringify({ ...next, usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 });
+      const next = queue.shift() ??  { stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }] };
+      if (next.status) return new Response('{}', { status: next.status });
+      return new Response(JSON.stringify({ ...next, usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100 } }), { status: 200 });
     },
     mocks: { '_shared/supabase.ts': { createClient: (_u, key) => (key === 'service' ? service : userClient) } },
   });
@@ -131,7 +135,7 @@ test('ai-assistant marks numbers not in this turn\'s tool results and removes in
     ],
   }))).json();
   assert.equal(calls.anthropic.length, 2);
-  assert.equal(calls.anthropic[0].model, 'claude-opus-5');
+  assert.equal(calls.anthropic[0].model, 'claude-opus-5-6');
   assert.match(calls.anthropic[0].system[0].text, /Grounding rules/);
   assert.doesNotMatch(calls.anthropic[0].system[0].text, /1,247/);
   assert.ok(calls.anthropic[0].messages[1].content.startsWith('[Earlier assistant reply'));
@@ -153,4 +157,44 @@ test('ai-assistant drops client-sent tool blocks from history', async () => {
   }));
   assert.ok(!JSON.stringify(calls.anthropic[0].messages).includes('4200'));
   assert.equal(calls.anthropic[0].messages[0].role, 'user');
+});
+
+const toolReply = (calls) => JSON.parse(calls.anthropic[1].messages.at(-1).content[0].content);
+
+test('ai-assistant counts every session, not the first 1000', async () => {
+  const sessions = Array.from({ length: 2500 }, (_, i) => ({ id: String(i), session_id: `s${i}`, duration_seconds: 10, page_views: 2 }));
+  const { handler, calls } = endpoint({ sessions });
+  await handler(request());
+  assert.equal(toolReply(calls).total_sessions, 2500);
+});
+
+test('a failed database read reaches the model as an error, never as 0', async () => {
+  const { handler, calls } = endpoint({ readError: true });
+  await handler(request());
+  const result = calls.anthropic[1].messages.at(-1).content[0];
+  assert.equal(result.is_error, true);
+  assert.match(result.content, /read failed/);
+  assert.doesNotMatch(result.content, /total_sessions/);
+});
+
+test('usage is recorded with cached tokens, also when a later step fails', async () => {
+  const { handler, calls } = endpoint({ replies: [
+    { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'cortiq_sessions_summary', input: {} }] },
+    { status: 529 },
+  ] });
+  const res = await handler(request());
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error, /overloaded/);
+  const usage = calls.rpc.find((c) => c.name === 'record_ai_usage').args;
+  assert.equal(usage.p_input_tokens, 10);
+  assert.equal(usage.p_cache_read_tokens, 100);
+});
+
+test('ai-assistant sends effort and the refusal fallback, and reports a refusal', async () => {
+  const { handler, calls } = endpoint({ replies: [{ stop_reason: 'refusal', content: [] }] });
+  const res = await handler(request());
+  assert.equal(res.status, 502);
+  assert.equal(calls.anthropic[0].output_config.effort, 'medium');
+  assert.equal(calls.anthropic[0].fallbacks, 'default');
+  assert.equal(calls.anthropic[0].thinking, undefined);
 });

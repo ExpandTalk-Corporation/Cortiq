@@ -240,8 +240,8 @@ Spec: `docs/superpowers/specs/2026-11-12-cookieless-session-stitching.md`.
 - Alerts in `uptime_alerts` after the same problem in two checks in a row: `down` (no answer, timeout, HTTP error —
   e.g. a host suspension) or `snippet_missing` (page loads but the snippet seen there before is gone; sites that
   load CortIQ from their own JS bundle never get it). Bot challenges, 401 and 429 are inconclusive and change nothing.
-- Shown in Overview/Alerts (red, above pipeline alerts); emailed to the owner on open and recovery when
-  `RESEND_API_KEY` (+ optional `ALERT_EMAIL_FROM`) is set — same secrets as pipeline-freshness.
+- Shown in Overview/Alerts (red, above pipeline alerts); emailed to the owner on open and recovery when the owner
+  turned it on (`weekly_report_settings.alert_emails`, default false, Measurement health → Emails) and `RESEND_API_KEY` (+ optional `ALERT_EMAIL_FROM`) is set — same secrets as pipeline-freshness.
 - **Emails are OFF until Resend is set up** (as of 2026-11-17). Each run writes `alert_email_status.configured`; while
   false, the Alerts tab and every open alert show the setup steps (`EMAIL_SETUP_STEPS` in `_shared/uptime.ts`):
   1. Resend (the SentriSK account is fine): API key with Sending access, restricted to cortiq.se.
@@ -566,6 +566,26 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
   revoke) and `canary_hits.token_hash`. `agent-telemetry` replaces credential-like span attributes with `sha256:` + hex
   (`_shared/redact-attributes.ts`; token counts stay). The plaintext token columns were
   dropped by `20261231200011` (`tests/foundation/hashed-tokens.test.mjs`).
+
+---
+
+## Honest numbers, AI calls, weekly report (added 2026-12-24)
+
+- **Never 0 for an error or missing data.** A failed read renders `LoadError`; no data renders `NotMeasured` with how to
+  measure it. Hooks throw database errors. `src/lib/dashboardNumbers.test.ts` has one test per number that was wrong.
+- **1,000-row cap:** PostgREST returns at most 1,000 rows whatever `.limit()` says. Count in SQL, or page with
+  `_shared/read-all.ts` (server) / `src/lib/readAllRows.ts` (frontend, says so when it stops at 50,000).
+- **Claude calls** go through `_shared/claude.ts` only (parameters per model, refusal fallback, cached tokens). Models in
+  `_shared/ai-model.ts`, prices in `agent_model_pricing`; an unknown price is "unpriced", never 0. Opus 5.6 requires 30-day
+  retention at Anthropic (DPA 1.10); `claude-opus-5-5` does not.
+- **Lost page views** are counted in `ingest_failures_daily` and shown under Measurement health.
+- **E-commerce:** an order id counts once per site (`data-wfa-order-id`, tracker 5.5.29+); currencies are never summed.
+- **Server log import** is sent in parts (`src/lib/logParts.ts`); a part already imported is skipped.
+- **Weekly report:** `weekly-report` function, hourly cron, `weekly_report_settings` (opt-in, owner only), days from
+  `get_measurement_series`; nothing is sent without `RESEND_API_KEY`.
+- **Own site quality:** `npm run test:a11y` and `npm run test:links` on `dist/`, also in CI (`site-quality.yml`). Unknown
+  URLs answer a real 404: a new client-only route must be added to the allow-list in `public/.htaccess`.
+- Customer-site checks: spec `docs/superpowers/specs/2026-12-24-site-quality-checks-design.md`, not built.
 
 ---
 

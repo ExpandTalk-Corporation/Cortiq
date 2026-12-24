@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { ga4ErrorText } from '@/lib/ga4Errors';
 import { addDays, browserTimeZone, todayInZone } from '@/lib/siteTime';
@@ -47,10 +47,6 @@ interface AITrafficData {
  * for widgets outside the date-aware tabs, a number of days back from today.
  */
 export function useAITraffic(siteId: string, period: number | { from: string; to: string } = 30) {
-  const [data, setData] = useState<AITrafficData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   // GA4 reads these day labels in the property's own zone; the numeric form counts back
   // from the viewer's today (not a UTC day).
   const today = todayInZone(browserTimeZone());
@@ -58,55 +54,27 @@ export function useAITraffic(siteId: string, period: number | { from: string; to
     ? { startDate: addDays(today, -period), endDate: today }
     : { startDate: period.from, endDate: period.to };
 
-  const fetchAITraffic = async () => {
-    if (!siteId) return;
-
-    console.log('🤖 Fetching AI traffic data for site:', siteId);
-    setLoading(true);
-    setError(null);
-
-    try {
+  // Keyed by site and range, so an answer for the site you just left never shows under the new one.
+  const query = useQuery({
+    queryKey: ['ga4-ai-traffic', siteId, startDate, endDate],
+    enabled: !!siteId,
+    queryFn: async (): Promise<AITrafficData | null> => {
       const { data: aiData, error: functionError } = await supabase.functions.invoke('ga4-ai-traffic', {
-        body: {
-          siteId,
-          startDate,
-          endDate
-        }
+        body: { siteId, startDate, endDate },
       });
-
       if (functionError) {
         throw new Error(await ga4ErrorText(functionError, aiData, 'Failed to fetch AI traffic data'));
       }
-
-      console.log('AI traffic data received:', aiData);
-      setData(aiData);
-
-    } catch (err) {
-      console.error('Error fetching AI traffic data:', err);
-      setError(err instanceof Error ? err.message : 'Unknown error occurred');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchAITraffic();
-  }, [siteId, startDate, endDate]);
+      return aiData ?? null;
+    },
+  });
+  // A failed request shows the error, never the previous numbers.
+  const data = query.error ? null : query.data ?? null;
 
   // Helper functions for data analysis
   const getTopAIPlatform = () => {
     if (!data?.platforms || data.platforms.length === 0) return null;
     return data.platforms[0];
-  };
-
-  const getGrowthTrend = () => {
-    if (!data?.dailyTrend || data.dailyTrend.length < 2) return 0;
-    
-    const recent = data.dailyTrend.slice(-7).reduce((sum, day) => sum + day.sessions, 0);
-    const previous = data.dailyTrend.slice(-14, -7).reduce((sum, day) => sum + day.sessions, 0);
-    
-    if (previous === 0) return recent > 0 ? 100 : 0;
-    return ((recent - previous) / previous) * 100;
   };
 
   const getConversionRate = () => {
@@ -128,11 +96,10 @@ export function useAITraffic(siteId: string, period: number | { from: string; to
 
   return {
     data,
-    loading,
-    error,
-    refetch: fetchAITraffic,
+    loading: query.isLoading,
+    error: query.error ? query.error.message : null,
+    refetch: query.refetch,
     topPlatform: getTopAIPlatform(),
-    growthTrend: getGrowthTrend(),
     conversionRate: getConversionRate(),
     engagementInsights: getEngagementInsights()
   };

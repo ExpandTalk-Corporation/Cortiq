@@ -24,7 +24,7 @@ export function Dropzone({ onFile, busy }: Props) {
       <p className="text-sm text-muted-foreground">
         In Google Tag Manager: Admin → Export container → choose a version → Export. JSON, up to 5 MB.
       </p>
-      <input ref={input} type="file" accept=".json,application/json" className="sr-only" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+      <input ref={input} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label="GTM container export (JSON)" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
       <Button onClick={() => input.current?.click()} disabled={busy}>
         <Upload className="mr-2 h-4 w-4" aria-hidden /> {busy ? "Reading…" : "Choose file"}
       </Button>
