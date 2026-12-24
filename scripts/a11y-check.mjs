@@ -40,7 +40,8 @@ async function scan({ viewport, page: url }) {
   try {
     const page = await context.newPage();
     // An uncaught error, such as a failed hydration, fails the run like a violation does.
-    page.on('pageerror', (e) => errors.push(`${url} [${viewport.width}] page error: ${e.message.slice(0, 160)}`));
+    // /api-docs/ loads Swagger UI from a CDN, which this test blocks, so its error is expected here.
+    if (url !== '/api-docs/') page.on('pageerror', (e) => errors.push(`${url} [${viewport.width}] page error: ${e.message.slice(0, 160)}`));
     // Only the built site is tested: nothing is sent to Supabase or any other host.
     await page.route('**/*', (r) => (r.request().url().startsWith(site.origin) ? r.continue() : r.abort()));
     await page.goto(site.origin + url, { waitUntil: 'load', timeout: 30_000 });
