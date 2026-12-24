@@ -10,15 +10,18 @@ import { DETECTOR_VERSION, DIAGNOSIS_RULES_VERSION, MI_RUN_CONTRACT, THRESHOLDS 
 import { addDays, dayInZone, rangeBoundsInZone } from '../site-time.ts';
 
 interface DbError { code?: string; message: string }
-// deno-lint-ignore no-explicit-any
+// deno-lint-ignore no-explicit-any -- supabase-js rows are untyped here
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface Result { data: any; error: DbError | null }
 /** The part of the supabase-js client the store uses. */
 export interface Db {
   rpc(name: string, args: Record<string, unknown>): PromiseLike<Result>;
   // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from(table: string): any;
 }
-// deno-lint-ignore no-explicit-any
+// deno-lint-ignore no-explicit-any -- supabase-js rows are untyped here
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 
 const ALERT_KIND: Record<AlertTable, string> = { uptime_alerts: 'kind', pipeline_alerts: 'pipeline', conversion_alerts: 'kind' };

@@ -263,10 +263,11 @@ export const AIBotTab = ({ selectedSite }: AIBotTabProps) => {
                 </Card>
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium">Reaches conversion</CardTitle>
+                    <CardTitle className="text-sm font-medium">Opened a thank-you page</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold text-green-500">{journeyData?.conversionRate.toFixed(1) || 0}%</div>
+                    <div className="text-2xl font-bold">{journeyData?.totalSessions ? `${journeyData.conversionRate.toFixed(1)}%` : '—'}</div>
+                    <p className="text-xs text-muted-foreground">Judged from the page address, not a recorded conversion</p>
                   </CardContent>
                 </Card>
               </div>

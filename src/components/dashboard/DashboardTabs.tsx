@@ -7,6 +7,8 @@ import { HIDDEN_TABS } from './nav/navSections';
 import { PixelReadinessCard } from './PixelReadinessCard';
 import { PipelineAlerts } from './overview/PipelineAlerts';
 import { HealthSummary, SignalTable } from './health/MeasurementHealth';
+import { CoverageDays } from './health/CoverageDays';
+import { ShadowIncidents } from './health/ShadowIncidents';
 import { WeeklyReportCard } from './health/WeeklyReportCard';
 import type { Site } from '@/types/dashboard';
 import type { SitePatch } from '@/hooks/useSites';
@@ -192,7 +194,7 @@ function DashboardTabsInner({ selectedSite, onSiteDeleted, onSiteUpdated, active
       </TabsContent>
 
       <TabsContent value="zero-click-risk" className="space-y-6">
-        <TabErrorBoundary tabName="Zero-Click Risk">
+        <TabErrorBoundary tabName="AI crawl exposure">
           <ZeroClickRiskIndex siteId={selectedSite.id} />
         </TabErrorBoundary>
         <TabErrorBoundary tabName="High Impression Low CTR">
@@ -228,6 +230,8 @@ function DashboardTabsInner({ selectedSite, onSiteDeleted, onSiteUpdated, active
         <TabErrorBoundary tabName="Alerts">
           <HealthSummary siteId={selectedSite.id} onNavigate={setActiveTab} />
           <PipelineAlerts siteId={selectedSite.id} showAllClear />
+          <CoverageDays siteId={selectedSite.id} />
+          <ShadowIncidents siteId={selectedSite.id} />
           <SignalTable siteId={selectedSite.id} />
           <WeeklyReportCard siteId={selectedSite.id} />
           <BehavioralAlertsTab selectedSite={selectedSite} />

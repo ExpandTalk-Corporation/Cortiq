@@ -61,6 +61,7 @@ https://cortiq.se/spa-tracking.js — drop-in JavaScript for any site (heatmaps,
 - [Server-side agent measurement](https://cortiq.se/integrations/server-side/)
 - [MCP server](https://cortiq.se/integrations/mcp/)
 - [Guides](https://cortiq.se/guides/)
+- [How to check agent readiness with Lighthouse](https://cortiq.se/guides/agent-readiness-lighthouse/)
 - [Glossary](https://cortiq.se/glossary/)
 - [Changelog](https://cortiq.se/changelog/)
 

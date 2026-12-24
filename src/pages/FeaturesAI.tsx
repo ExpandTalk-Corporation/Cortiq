@@ -157,12 +157,12 @@ const features = [
   },
   {
     icon: <Activity className="h-7 w-7" />,
-    title: "Agent Journey Funnel",
-    description: "See how far AI agents get through your site — from landing page to conversion.",
+    title: "Pages Agents Open",
+    description: "See which kinds of pages AI agents open on your site, and how many sessions reach each.",
     items: [
-      "Funnel by page type: landing → category → product → checkout → conversion",
-      "Agent sessions per funnel step",
-      "Drop-off between steps",
+      "Page types: home, category, product, checkout, thank-you page",
+      "Agent sessions per page type",
+      "Pages per agent session",
     ],
   },
   {

@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -17,24 +18,33 @@ import FeaturesCyber from "./pages/FeaturesCyber";
 import Pricing from "./pages/Pricing";
 import Contact from "./pages/Contact";
 import ApiDocs from "./pages/ApiDocs";
-import Dashboard from "./pages/Dashboard";
-import Installation from "./pages/Installation";
-import Auth from "./pages/Auth";
-import GSCCallbackPage from "./pages/auth/GSCCallbackPage";
-import GoogleAdsCallbackPage from "./pages/auth/GoogleAdsCallbackPage";
-import Navigation from "./pages/Navigation";
-import TrackingCheck from "./pages/TrackingCheck";
 import TrackingCheckLanding from "./pages/TrackingCheckLanding";
 import GtmAudit from "./pages/GtmAudit";
 import Markets from "./pages/Markets";
 import CookieConsentChecker from "./pages/CookieConsentChecker";
 import WebsiteMigrationCheck from "./pages/WebsiteMigrationCheck";
-import TrackingCheckRun from "./pages/TrackingCheckRun";
-import TrackingCheckShared from "./pages/TrackingCheckShared";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ContentPage from "./components/ContentPage";
 import { CONTENT_PAGES } from "./content/pages";
+
+// Pages that are never prerendered load on demand, so a visitor to a marketing page does not download the dashboard.
+// Prerendered pages must stay static imports: a lazy one would break hydration.
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Installation = lazy(() => import("./pages/Installation"));
+const Auth = lazy(() => import("./pages/Auth"));
+const GSCCallbackPage = lazy(() => import("./pages/auth/GSCCallbackPage"));
+const GoogleAdsCallbackPage = lazy(() => import("./pages/auth/GoogleAdsCallbackPage"));
+const Navigation = lazy(() => import("./pages/Navigation"));
+const TrackingCheck = lazy(() => import("./pages/TrackingCheck"));
+const TrackingCheckRun = lazy(() => import("./pages/TrackingCheckRun"));
+const TrackingCheckShared = lazy(() => import("./pages/TrackingCheckShared"));
+
+const AppPage = ({ children }: { children: ReactNode }) => (
+  <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-muted-foreground" role="status">Loading…</div>}>
+    {children}
+  </Suspense>
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,22 +89,22 @@ const App = () => (
               {CONTENT_PAGES.map((page) => (
                 <Route key={page.path} path={page.path} element={<ContentPage page={page} />} />
               ))}
-              <Route path="/auth" element={<Auth />} />
-              <Route path="/auth/gsc-callback" element={<GSCCallbackPage />} />
-              <Route path="/auth/google-ads-callback" element={<GoogleAdsCallbackPage />} />
+              <Route path="/auth" element={<AppPage><Auth /></AppPage>} />
+              <Route path="/auth/gsc-callback" element={<AppPage><GSCCallbackPage /></AppPage>} />
+              <Route path="/auth/google-ads-callback" element={<AppPage><GoogleAdsCallbackPage /></AppPage>} />
               <Route path="/dashboard" element={
                 <ProtectedRoute>
-                  <Dashboard />
+                  <AppPage><Dashboard /></AppPage>
                 </ProtectedRoute>
               } />
               <Route path="/navigation" element={
                 <ProtectedRoute>
-                  <Navigation />
+                  <AppPage><Navigation /></AppPage>
                 </ProtectedRoute>
               } />
               <Route path="/installation" element={
                 <ProtectedRoute>
-                  <Installation />
+                  <AppPage><Installation /></AppPage>
                 </ProtectedRoute>
               } />
               <Route path="/tracking-check" element={<TrackingCheckLanding />} />
@@ -104,13 +114,13 @@ const App = () => (
               <Route path="/website-migration-check" element={<WebsiteMigrationCheck />} />
               <Route path="/tracking-check/new" element={
                 <ProtectedRoute>
-                  <TrackingCheck />
+                  <AppPage><TrackingCheck /></AppPage>
                 </ProtectedRoute>
               } />
-              <Route path="/tracking-check/r/:token" element={<TrackingCheckShared />} />
+              <Route path="/tracking-check/r/:token" element={<AppPage><TrackingCheckShared /></AppPage>} />
               <Route path="/tracking-check/:runId" element={
                 <ProtectedRoute>
-                  <TrackingCheckRun />
+                  <AppPage><TrackingCheckRun /></AppPage>
                 </ProtectedRoute>
               } />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

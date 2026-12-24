@@ -313,7 +313,7 @@ export function GoogleSearchConsoleSetup({ selectedSite }: { selectedSite: Site 
                   </Button>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Where the data shows up: Acquisition → Google Search (queries, pages, monthly trend), AI agents → Zero-click risk,
+                  Where the data shows up: Acquisition → Google Search (queries, pages, monthly trend), AI agents → AI crawl exposure,
                   and AI agents → GEO / AI search (AI Overviews data, where Google provides it).
                 </p>
               </div>

@@ -102,7 +102,7 @@ npm install && npm run dev  # → http://localhost:8080
 ### 🌐 GEO — visibility in AI search
 - **GEO audit** — a 0–100 score per URL across six areas: AI access (robots.txt groups for 14 AI crawlers), citability (deterministic passage scoring), content, freshness, schema and technical (JavaScript rendering, security headers), plus `llms.txt` validation. The score model version is stored with each audit so results stay comparable
 - **AI referrals** — human visits arriving from ChatGPT, Perplexity, Claude and other assistants, measured after analytics consent with the referrer reduced to its origin
-- **Zero-Click Risk Index** — pages AI crawlers ingest heavily, weighted by crawler intent and set against Search Console CTR, so you see where AI may answer without sending the click
+- **AI crawl exposure** — the pages AI crawlers fetch most, weighted by crawler type, next to the Search Console pages with many impressions and few clicks. A fetch is not proof that an AI answer replaced a visit
 
 ### 🎯 Conversion & Attribution *(closes the GA4 ↔ Google Ads ↔ CRM gap)*
 - First-party click-ID capture (gclid, fbclid, msclkid, ttclid, li_fat_id) — consent-gated
@@ -154,7 +154,7 @@ CortIQ is built by an EU company for EU-grade compliance:
 
 ### 🔎 Search engine data
 - **Google Search Console** — connect with your Google account (read-only, `webmasters.readonly`) and pick a property. Queries, pages, clicks, impressions, CTR and position sync daily per calendar month, with 16 months of history on the first sync
-- Search Console data feeds the **Zero-Click Risk Index** (AI crawler visits per page set against CTR) and the brand vs non-brand split in **AI influence** (brand terms set per site)
+- Search Console data feeds **AI crawl exposure** (pages with many impressions and few clicks, next to AI crawler fetches) and the brand vs non-brand split in **AI influence** (brand terms set per site)
 - **Bing Webmaster Tools** — import of search performance, indexing and crawl data is in development, not yet ready to recommend
 
 ### ⚙️ Integrations & Advanced

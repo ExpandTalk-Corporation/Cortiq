@@ -137,6 +137,12 @@ export const PAGES: SentriskPage[] = [
     "published": "2026-11-13"
   },
   {
+    "path": "/guides/agent-readiness-lighthouse/",
+    "title": "Check Agent Readiness With Lighthouse — CortIQ",
+    "description": "Run the Agentic Browsing checks in Chrome Lighthouse, read the result and fix the usual failures: unnamed buttons, layout shift, llms.txt and manifests.",
+    "published": "2026-12-24"
+  },
+  {
     "path": "/integrations/",
     "title": "Integrations: WordPress, Cloudflare, GA4 & MCP — CortIQ",
     "description": "Connect CortIQ to WordPress, Cloudflare, Google Analytics 4 and MCP clients like Claude Code, or use the REST API. What works today and what is coming.",

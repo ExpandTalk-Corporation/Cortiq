@@ -271,7 +271,7 @@ export function ExternalIntegrationsTab({ selectedSite }: ExternalIntegrationsTa
         </p>
       </div>
 
-      {/* Search Console first: it feeds Acquisition → Google Search, Zero-click risk and GEO. Google Ads feeds Click fraud and Paid ads. */}
+      {/* Search Console first: it feeds Acquisition → Google Search, AI crawl exposure and GEO. Google Ads feeds Click fraud and Paid ads. */}
       <div className="space-y-4">
         <GoogleSearchConsoleSetup selectedSite={selectedSite} />
         <BrandKeywordsSettings selectedSite={selectedSite} />

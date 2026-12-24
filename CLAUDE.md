@@ -52,6 +52,10 @@ public/
 
 ## Key conventions
 
+### Page loading
+In `src/App.tsx`, logged-in and other client-only pages are `lazy()` so marketing visitors never download the dashboard.
+Prerendered pages stay static imports: a lazy one breaks hydration.
+
 ### Dashboard tabs
 Each tab in `src/components/dashboard/tabs/` is a self-contained component receiving `selectedSite` as a prop. Data fetching happens inside the tab via a dedicated hook in `src/hooks/`.
 
@@ -462,6 +466,8 @@ Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Pl
   them; otherwise a lasting traffic drop is headlined as a measurement fault (2026-12-24). No answer is better than that.
 - **Shadow until the gate:** `visible_to_owner` is false; owners see no anomaly, incident, diagnosis or incident quality
   row; admins (`has_role`) see all. No email, AI call or notify column. Bump a version on any rule change.
+- **UI so far:** `CoverageDays` (Measurement health; `get_measurement_series` coverage per day, visible to owners) and
+  `ShadowIncidents` (platform admins only until the gate). Wording in `src/lib/incidentCopy.ts`: no exact count or percentage below 5.
 - **Backtest:** `node scripts/measurement-intel/backtest.mjs --synthetic --inject [--split dev|validation|test]`
   (CI fixture in `tests/measurement-intel/fixtures/`). Splits 60/20/20 by time; the test split once per version.
   Real data: `export-series.mjs <site> <from> <to>` writes to `MI_DATA_DIR`, which must be outside the repo; real

@@ -32,7 +32,7 @@ export const NAV_SECTIONS: NavSection[] = [
     { value: 'ai-bots', label: 'AI agents & crawlers' },
     { value: 'server-logs', label: 'Server-side measurement' },
     { value: 'ai-visibility', label: 'GEO / AI search' },
-    { value: 'zero-click-risk', label: 'Zero-click risk' },
+    { value: 'zero-click-risk', label: 'AI crawl exposure' },
     { value: 'agent-ops', label: 'Agent ops' },
   ] },
   { id: 'conversions', label: 'Conversions', items: [

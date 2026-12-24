@@ -16,7 +16,7 @@ interface ZeroClickRiskIndexProps {
 }
 
 const RISK_CONFIG = {
-  critical: { label: 'Critical', className: 'bg-red-500/10 text-red-500 border-red-500/20' },
+  critical: { label: 'Highest', className: 'bg-red-500/10 text-red-500 border-red-500/20' },
   high:     { label: 'High',     className: 'bg-orange-500/10 text-orange-500 border-orange-500/20' },
   medium:   { label: 'Medium',   className: 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20' },
   low:      { label: 'Low',      className: 'bg-green-500/10 text-green-500 border-green-500/20' },
@@ -94,9 +94,9 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-3xl font-bold">Zero-Click Risk Index</h2>
+        <h2 className="text-3xl font-bold">AI crawl exposure</h2>
         <p className="text-muted-foreground mt-1">
-          Pages where AI crawlers are ingesting your content — and may be answering queries without sending you the click.
+          Which of your pages AI crawlers fetch most. A fetch does not show that an AI answer replaced a visit: CortIQ cannot see that.
         </p>
       </div>
 
@@ -105,13 +105,9 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
         <Info className="h-4 w-4" />
         <AlertDescription>
           <span className="font-medium">How this works: </span>
-          Risk score is weighted by crawler intent — training crawlers score 3×, citation crawlers 2×, general crawlers 1×.
+          Each fetch is weighted by crawler type: training 3×, citation 2×, other 1×. The weights are CortIQ's own choice, not a measured effect.
           The score is relative to your most crawled page, so pages with fewer than {MIN_CRAWLS_FOR_RISK} crawls in the period get no level.
-          The trend compares the last two full 7-day periods and needs at least {MIN_CRAWLS_FOR_TREND} crawls.{" "}
-          {gscConnected
-            ? <span className="text-green-600 font-medium">GSC connected — CTR correlation active.</span>
-            : <span className="text-muted-foreground">Connect Google Search Console under Settings → Integrations to enable CTR correlation.</span>
-          }
+          The trend compares the last two full 7-day periods and needs at least {MIN_CRAWLS_FOR_TREND} crawls.
         </AlertDescription>
       </Alert>
 
@@ -121,23 +117,23 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-2 flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-medium">Critical pages</CardTitle>
+            <CardTitle className="text-sm font-medium">Highest exposure</CardTitle>
             <AlertTriangle className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-red-500">{summary.criticalPages}</div>
-            <p className="text-xs text-muted-foreground mt-1">Risk score ≥ 75</p>
+            <p className="text-xs text-muted-foreground mt-1">Score ≥ 75</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2 flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-medium">High risk pages</CardTitle>
+            <CardTitle className="text-sm font-medium">High or highest</CardTitle>
             <AlertTriangle className="h-4 w-4 text-orange-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary.highRiskPages}</div>
-            <p className="text-xs text-muted-foreground mt-1">Risk score ≥ 50</p>
+            <p className="text-xs text-muted-foreground mt-1">Score ≥ 50</p>
           </CardContent>
         </Card>
 
@@ -167,7 +163,7 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
       {/* Page risk table */}
       <Card>
         <CardHeader>
-          <CardTitle>Pages at risk</CardTitle>
+          <CardTitle>Most crawled pages</CardTitle>
           {data.totalPages > LISTED_PAGES && (
             <p className="text-xs text-muted-foreground">Top {LISTED_PAGES} of {data.totalPages} crawled pages. The summary counts all of them.</p>
           )}
@@ -187,7 +183,7 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
                 <thead>
                   <tr className="border-b text-muted-foreground">
                     <th className="text-left py-2 pr-4 font-medium">Page</th>
-                    <th className="text-left py-2 pr-4 font-medium">Risk</th>
+                    <th className="text-left py-2 pr-4 font-medium">Exposure</th>
                     <th className="text-left py-2 pr-4 font-medium w-28">Score</th>
                     <th className="text-right py-2 pr-4 font-medium">Training</th>
                     <th className="text-right py-2 pr-4 font-medium">Citation</th>
@@ -260,10 +256,10 @@ export function ZeroClickRiskIndex({ siteId }: ZeroClickRiskIndexProps) {
                 <ExternalLink className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <p className="font-semibold">Add CTR correlation via Google Search Console</p>
+                <p className="font-semibold">See the click rate next to it with Google Search Console</p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  When GSC is connected, CortIQ matches AI-crawled pages against falling click rates —
-                  revealing which pages are losing traffic to AI answers, not just being crawled.
+                  With Search Console connected, the list below shows pages with many impressions and few clicks. A page on
+                  both lists is worth a look. It is not proof that AI answers took the clicks.
                 </p>
                 <p className="text-xs text-muted-foreground mt-2">
                   Settings → Integrations → Google Search Console

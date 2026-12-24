@@ -429,6 +429,79 @@ export const BUSINESS_HUB: ContentPageData = {
   ],
 };
 
+const AGENT_READINESS: ContentPageData = {
+  path: '/guides/agent-readiness-lighthouse/',
+  breadcrumb: [BREADCRUMB_ROOT, { label: 'Agent readiness with Lighthouse', path: '/guides/agent-readiness-lighthouse/' }],
+  eyebrow: 'Guide',
+  h1: 'How to check agent readiness with Lighthouse',
+  lead: 'Some AI agents open your pages in a browser, read them and click. Lighthouse, the free audit tool in Chrome, has an Agentic Browsing category that checks whether a page can be used that way.',
+  sections: [
+    {
+      id: 'run',
+      heading: 'How to run the check',
+      blocks: [
+        {
+          type: 'steps',
+          items: [
+            'Open the page in an up-to-date Chrome. The category needs Chrome 150 or later.',
+            'Right-click the page, choose **Inspect** and open the **Lighthouse** tab. It may be hidden under the » arrows.',
+            'Under Categories, tick **Agentic Browsing**.',
+            'Click **Analyze page load**.',
+          ],
+        },
+        { type: 'p', text: 'One run tests one screen width. A button can exist only in the mobile menu or only on desktop, so test both. From a terminal with Node.js installed:' },
+        { type: 'code', code: 'npx lighthouse https://example.com/ --only-categories=accessibility,agentic-browsing --view\nnpx lighthouse https://example.com/ --only-categories=accessibility,agentic-browsing --view --preset=desktop' },
+      ],
+    },
+    {
+      id: 'read',
+      heading: 'How to read the result',
+      blocks: [
+        { type: 'p', text: 'The report shows how many of the checks passed, for example 3 of 4. It is not a 0–100 score like Performance or SEO. Google describes the category as experimental and based on proposed standards, so the checks can change between versions.' },
+        { type: 'p', text: 'A pass means that the page met these technical checks. It does not tell you whether agents visit the site, or whether an AI service mentions it.' },
+      ],
+    },
+    {
+      id: 'fix',
+      heading: 'What is checked, and how to fix it',
+      blocks: [
+        {
+          type: 'table',
+          head: ['Check', 'Why it matters to an agent', 'Usual fix'],
+          rows: [
+            ['Accessibility tree', 'Agents read names and roles, not pixels. A button without a name cannot be chosen.', 'Give icon buttons an `aria-label` and form fields a `<label>`.'],
+            ['Layout shift (CLS)', 'Content that moves while loading can make an agent click the wrong thing.', 'Set width and height on images, and reserve space for banners and ads.'],
+            ['llms.txt', 'A plain-text summary of the site at `/llms.txt`.', 'Start with a heading and a short summary, then add sections with Markdown links to key pages.'],
+            ['Resource manifest (ARD)', 'Lists the APIs and MCP servers that agents can use.', 'Only relevant when the site has such a service.'],
+            ['WebMCP', 'Lets a page offer its forms and functions to an agent as tools.', 'Still an experiment in Chrome. No need to rush.'],
+          ],
+        },
+        { type: 'p', text: 'Start with the accessibility tree and layout shift. Both fixes also help people, including those who use a screen reader.' },
+      ],
+    },
+    {
+      id: 'not-covered',
+      heading: 'What Lighthouse does not tell you',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Whether AI crawlers are let in:** that depends on `robots.txt`, your firewall and your CDN.',
+            '**Whether the text is there without JavaScript:** Lighthouse runs a full browser. Many crawlers read only the HTML response.',
+            '**Which agents actually come:** that takes measurement on the site or the server. See [how to detect bot traffic](/guides/detect-bot-traffic/).',
+          ],
+        },
+        { type: 'p', text: 'CortIQ covers these three. The AI visibility audit reads `robots.txt`, `llms.txt` and the HTML response, and [AI agent analytics](/features/ai/) shows which declared bots fetched which pages.' },
+      ],
+    },
+  ],
+  related: [
+    { label: 'AI agent analytics', path: '/features/ai/' },
+    { label: 'How to detect bot traffic', path: '/guides/detect-bot-traffic/' },
+    { label: 'Analytics glossary', path: '/glossary/' },
+  ],
+};
+
 export const GUIDES_INDEX: ContentPageData = {
   path: '/guides/',
   breadcrumb: [BREADCRUMB_ROOT],
@@ -448,6 +521,7 @@ export const GUIDES_INDEX: ContentPageData = {
             '[Cookieless analytics alternatives to Google Analytics](/guides/cookieless-analytics-alternatives/): what cookieless means, why it is not consent-free, and the main options.',
             '[How to find cookies loaded before consent](/guides/find-cookies-before-consent/): a step-by-step check in Chrome DevTools, and the usual causes.',
             '[ChatGPT Business Hub: what the clicks mean for your analytics](/guides/chatgpt-business-hub/): what Business Hub reports, why its clicks differ from your visits, and how to compare them.',
+            '[How to check agent readiness with Lighthouse](/guides/agent-readiness-lighthouse/): run the Agentic Browsing checks, read the result and fix the usual failures.',
           ],
         },
       ],
@@ -459,4 +533,4 @@ export const GUIDES_INDEX: ContentPageData = {
   ],
 };
 
-export const GUIDE_PAGES: ContentPageData[] = [GUIDES_INDEX, WITHOUT_GA, DETECT_BOTS, ALTERNATIVES, COOKIES_BEFORE_CONSENT, BUSINESS_HUB];
+export const GUIDE_PAGES: ContentPageData[] = [GUIDES_INDEX, WITHOUT_GA, DETECT_BOTS, ALTERNATIVES, COOKIES_BEFORE_CONSENT, BUSINESS_HUB, AGENT_READINESS];
