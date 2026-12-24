@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
 export interface DashboardInsight {
@@ -17,49 +17,44 @@ export interface DashboardInsight {
 /**
  * Saved, non-expired AI suggestions for a site (dashboard_insights). New ones are generated from
  * the AI panel (useAIAssistant.generateInsights); this hook lists and dismisses them.
+ * React Query keys the list by site, so a slow answer for the previous site never shows under the new one.
  */
 export function useDashboardInsights(siteId: string | null) {
-  const [insights, setInsights] = useState<DashboardInsight[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchInsights = useCallback(async () => {
-    if (!siteId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const { data, error: fetchError } = await supabase
+  const queryClient = useQueryClient();
+  const queryKey = ['dashboard-insights', siteId];
+  const query = useQuery({
+    queryKey,
+    enabled: !!siteId,
+    staleTime: 0, // the panel generates new ones; reopening it must show them
+    queryFn: async (): Promise<DashboardInsight[]> => {
+      const { data, error } = await supabase
         .from('dashboard_insights')
         .select('*')
-        .eq('site_id', siteId)
+        .eq('site_id', siteId!)
         .gt('expires_at', new Date().toISOString())
         .order('created_at', { ascending: false });
-      if (fetchError) throw fetchError;
-      setInsights(data || []);
-    } catch (err) {
-      console.error('Error fetching insights:', err);
-      setError(err instanceof Error ? err.message : 'Failed to fetch insights');
-    } finally {
-      setLoading(false);
-    }
-  }, [siteId]);
-
-  const dismissInsight = useCallback(async (insightId: string) => {
-    try {
-      const { error } = await supabase
-        .from('dashboard_insights')
-        .update({ expires_at: new Date().toISOString() })
-        .eq('id', insightId);
       if (error) throw error;
-      setInsights(prev => prev.filter(insight => insight.id !== insightId));
-    } catch (err) {
-      console.error('Error dismissing insight:', err);
+      return data ?? [];
+    },
+  });
+
+  const dismissInsight = async (insightId: string) => {
+    const { error } = await supabase
+      .from('dashboard_insights')
+      .update({ expires_at: new Date().toISOString() })
+      .eq('id', insightId);
+    if (error) {
+      console.error('Error dismissing insight:', error);
+      return;
     }
-  }, []);
+    queryClient.setQueryData<DashboardInsight[]>(queryKey, (prev) => prev?.filter((i) => i.id !== insightId));
+  };
 
-  useEffect(() => {
-    fetchInsights();
-  }, [fetchInsights]);
-
-  return { insights, loading, error, fetchInsights, dismissInsight };
+  return {
+    insights: query.data ?? [],
+    loading: query.isFetching,
+    error: query.error,
+    fetchInsights: query.refetch,
+    dismissInsight,
+  };
 }

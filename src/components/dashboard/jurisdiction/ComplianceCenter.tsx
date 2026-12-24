@@ -149,7 +149,9 @@ export function ComplianceCenter() {
 
         <section>
           <h4 className="mb-2 text-sm font-medium">Collectors not wired yet</h4>
-          <p className="mb-2 text-xs text-muted-foreground">These do not call the gate, so a customer's Off does not reach them.</p>
+          <p className="mb-2 text-xs text-muted-foreground">
+            {NOT_YET_WIRED.length === 0 ? 'None. Every collector checks the customer\'s Off.' : "These do not call the gate, so a customer's Off does not reach them."}
+          </p>
           <ul className="space-y-1 text-sm">
             {NOT_YET_WIRED.map((c) => (
               <li key={c.fn}>

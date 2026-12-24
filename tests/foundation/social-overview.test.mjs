@@ -105,6 +105,8 @@ test('get_social_overview: owner check and range limit', async () => {
 
 test('SQL and TS social classification agree', async () => {
   const db = await setup();
+  const latest = read('../../supabase/migrations/20261231200045_social_host_rule.sql');
+  await db.exec(latest.slice(0, latest.indexOf('-- From 20261231200044')));
   const cases = [
     ['https://l.facebook.com/l.php?u=x', null], ['m.facebook.com', null], ['fb.me', null], ['notfacebook.com', null],
     ['https://www.instagram.com/', null], ['lnkd.in', null], ['https://t.co/abc', null], ['x.com', null], ['box.com', null],
@@ -112,6 +114,9 @@ test('SQL and TS social classification agree', async () => {
     ['old.reddit.com', null], ['threads.net', null], ['bsky.app', null], ['mastodon.social', null], ['mas.to', null],
     ['snapchat.com', null], ['google.com', null], ['', null], [null, null],
     [null, 'IG'], [null, ' Facebook '], ['google.com', 'linkedin'], [null, 'tw'], [null, 'newsletter'], ['facebook.com', 'newsletter'],
+    ['android-app://com.linkedin.android/', null], ['android-app://com.facebook.katana', null], ['android-app://com.google.android.youtube/', null],
+    ['android-app://com.google.android.googlequicksearchbox/', null], ['android-app://com.google.android.gm/', null], ['https://www.netflix.com/', null], ['yandex.com', null],
+    ['android-app://com.instagram.barcelona/', null], ['android-app://com.pinterest/', null], ['android-app://com.reddit.frontpage/', null],
     [null, 'bsky'], [null, 'yt'], [null, 'snap'], [null, 'x.com'],
   ];
   try {
@@ -127,6 +132,8 @@ test('SQL and TS social classification agree', async () => {
   } finally {
     await db.close();
   }
+  assert.equal(classifySocial('android-app://com.linkedin.android/', null), 'linkedin');
+  assert.equal(classifySocial('https://www.netflix.com/', null), null);
   assert.equal(classifySocial('notfacebook.com', null), null);
   assert.equal(classifySocial(null, 'IG'), 'instagram');
 });

@@ -11,7 +11,9 @@ export const INGEST_FUNCTIONS = ['aggregate-hit', 'server-hit', 'ai-bot-tracker'
   'record-conversion', 'store-consent', 'google-ads-quality-upload',
   // Wired 2026-11-20; migration 20261208000002 adds them to the decision log's fn CHECK (keep both lists equal).
   'ai-search-tracker', 'link-click-counter', 'ecommerce-tracking', 'canary-tracker', 'track-web-vitals',
-  'pixel-tracking', 'content-tracking', 'media-analytics', 'cloudflare-ingest', 'import-server-logs'] as const;
+  'pixel-tracking', 'content-tracking', 'media-analytics', 'cloudflare-ingest', 'import-server-logs',
+  // Wired 2026-12-24; migration 20261231200047.
+  'hubspot-lead-webhook', 'agent-telemetry'] as const;
 export type IngestFn = typeof INGEST_FUNCTIONS[number];
 
 export interface SitePolicy { customer: CustomerProfile | null; tighten: Partial<Record<Purpose, string>>; exceptions: ApprovedException[]; testSite: boolean }

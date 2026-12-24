@@ -49,14 +49,21 @@ Found while wiring (the first two fixed 2026-11-20):
   `_shared/resolve-site.ts` (unknown or inactive = 403, before the gate). Still no live caller of the POSTs.
 - `track-web-vitals`: no caller in this repo.
 
+### 2026-12-24 third follow-up (the last two functions)
+1. `supabase db push --remote --yes` for `20261231200047_jurisdiction_last_collectors.sql` (the `fn` CHECK).
+2. `supabase functions deploy hubspot-lead-webhook agent-telemetry`, then dist FTP for the dashboard copy.
+
+- `hubspot-lead-webhook` has purpose `conversion`, as `record-conversion`. Off drops the event and answers 200, so HubSpot
+  does not retry. GPC already stopped the upload (`skipped_gpc`).
+- `agent-telemetry` stores spans from the customer's own AI agents and keeps them. Its link to a visit (`web_session_id`)
+  is visitor data: it is stored only for a known visit on the account's own sites, without GPC or a refusal, and with
+  neither `statistics` nor `conversion` Off. A failed lookup stores no link.
+
 ## Not yet wired
-These collectors do not call the gate, so a customer Off does not reach them and the dashboard copy does not claim it
-does. Wire each through `jurisdictionGate` (or `decideAndLog`) and add it to the copy in `RulesByMarketTab.tsx` when done.
+None. A new collector calls `jurisdictionGate` (or `decideAndLog`) from the start; if one cannot, list it here and in
+the constant below, and say so in the copy in `RulesByMarketTab.tsx`.
 The same list is `NOT_YET_WIRED` in `_shared/jurisdiction-collectors.ts` (shown in the admin Compliance Center);
-`tests/foundation/jurisdiction-admin.test.mjs` fails if the two differ.
-- `agent-telemetry`: not wired on purpose. It stores company-scoped OpenTelemetry spans from the customer's own AI agents
-  (no `site_id`, no visitor data), so no site purpose applies. Revisit if it ever records site visitors.
-- Not assessed in the 2026-11-20 pass: `hubspot-lead-webhook` (updates lead quality on existing conversion rows).
+the admin foundation test fails if the two differ.
 
 ## Before turning on enforcement for a function
 1. Run in shadow for at least 14 days after deploy.

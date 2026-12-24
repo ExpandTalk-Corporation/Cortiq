@@ -121,7 +121,9 @@ function DashboardBody({ sitesState }: { sitesState: ReturnType<typeof useSites>
 
         {/* Show tabs only when site is selected */}
         {selectedSite ? (
-          <UTMSegmentProvider siteId={selectedSite.id}>
+          // key: everything below belongs to one site. Remounting on a switch means a slow answer for the previous site
+          // can never be shown, or saved, under the new one. The tab and the filters live in the URL and stay.
+          <UTMSegmentProvider key={selectedSite.id} siteId={selectedSite.id}>
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
               <main className="min-w-0">
                 <DashboardTabs

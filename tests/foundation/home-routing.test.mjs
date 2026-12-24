@@ -101,7 +101,7 @@ test('home copy makes no compliance or consent-free claims', () => {
 });
 
 test('the Off list on the homepage is the dashboard wording', () => {
-  assert.ok(read('src/components/dashboard/jurisdiction/RulesByMarketTab.tsx').includes(ROUTING_OFF_COLLECTORS.replace(' Some other collectors do not check it yet.', '')));
+  assert.ok(read('src/components/dashboard/jurisdiction/RulesByMarketTab.tsx').includes(ROUTING_OFF_COLLECTORS));
   assert.ok(ROUTING_WORKS_TODAY.some((w) => (w.more ?? w.text).includes(ROUTING_OFF_COLLECTORS)));
 });
 

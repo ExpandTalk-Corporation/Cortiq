@@ -88,6 +88,7 @@ export function DashboardHeader({ selectedSite, activeTab, onOpenMenu }: Dashboa
     </div>
     {selectedSite && (
       <AIAssistantPanel
+        key={selectedSite?.id} // a conversation is about one site; it is not carried over to the next
         selectedSite={selectedSite}
         open={aiPanel.open}
         onClose={aiPanel.closePanel}

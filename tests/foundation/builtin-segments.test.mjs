@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
 import { BUILTIN_SEGMENTS, SEGMENT_PRESETS, builtinSegment, builtinSegmentId } from '../../src/lib/dashboard/builtinSegments.ts';
 import { PAID_MEDIUMS } from '../../src/lib/paidMediums.ts';
 import { traffic } from '../../src/ontology/traffic.ts';
@@ -22,13 +23,29 @@ test('paid uses the same mediums as Ads', () => {
   assert.deepEqual(list, [...PAID_MEDIUMS]);
 });
 
-test('social uses the same patterns as the Social media tab', () => {
-  const tab = readFileSync('supabase/migrations/20261016000001_tabs_date_range_rpcs.sql', 'utf8');
-  const social = tab.slice(tab.indexOf('FUNCTION public.get_social_daily'), tab.indexOf('agg AS', tab.indexOf('FUNCTION public.get_social_daily')));
-  const pats = (s, col) => [...s.matchAll(new RegExp(`${col} +ILIKE '([^']+)'`, 'g'))].map((m) => m[1]).sort();
-  assert.equal(pats(fn, 'c\\.ref').length, 15);
-  assert.deepEqual(pats(fn, 'c\\.ref'), pats(social, 'ts\\.referrer'));
-  assert.deepEqual(pats(fn, 'c\\.src'), pats(social, 'ts\\.utm_source'));
+test('social uses the Social media tab\'s rule, matched on the host', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
+    const rules = readFileSync('supabase/migrations/20261117000002_social_overview.sql', 'utf8');
+    await db.exec(rules.slice(rules.indexOf('CREATE OR REPLACE FUNCTION public.is_social_medium'), rules.indexOf('CREATE OR REPLACE FUNCTION public.is_paid_social_medium')));
+    const latest = readFileSync('supabase/migrations/20261231200045_social_host_rule.sql', 'utf8');
+    await db.exec(latest.slice(0, latest.indexOf('-- From 20261231200013')));
+    const social = async (ref, src = null, med = null) =>
+      (await db.query(`SELECT public.builtin_segment_match('social', 'desktop', $1, $2, $3) AS r`, [ref, src, med])).rows[0].r;
+    for (const ref of ['https://www.netflix.com/', 'https://yandex.com/', 'https://box.com/x', 'https://reddit.co/x', 'https://example.test/?u=https://t.co/a', 'https://example.test/x.com', null, '']) {
+      assert.equal(await social(ref), false, String(ref));
+    }
+    for (const ref of ['https://x.com/a', 'https://t.co/abc', 'https://l.facebook.com/l.php', 'android-app://com.linkedin.android/', 'https://bsky.app/']) {
+      assert.equal(await social(ref), true, ref);
+    }
+    assert.equal(await social(null, 'IG'), true);
+    assert.equal(await social(null, 'newsletter', 'paid-social'), true);
+    assert.equal(await social(null, 'netflix'), false);
+  } finally { await db.close(); }
+  const daily = readFileSync('supabase/migrations/20261231200045_social_host_rule.sql', 'utf8');
+  assert.doesNotMatch(daily, /ILIKE/);
+  assert.match(daily, /AND \(public\.social_network\(ts\.referrer, ts\.utm_source\) IS NOT NULL OR public\.is_social_medium\(ts\.utm_medium\)\)/);
 });
 
 test('AI referrals cover every AI search referral in the traffic ontology', () => {

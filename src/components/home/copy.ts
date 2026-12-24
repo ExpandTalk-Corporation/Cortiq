@@ -175,7 +175,7 @@ export const ROUTING_RULES_NOTE =
 
 // The Off list is the dashboard's wording (RulesByMarketTab NOT_YET_APPLIED); a test keeps them equal.
 export const ROUTING_OFF_COLLECTORS =
-  "page views and events, aggregate counts, link clicks, AI-search referrals, e-commerce purchases, Core Web Vitals, content and media interactions, AI-bot detection in the browser and canary links, conversions, click IDs, server-side AI-agent requests, Cloudflare traffic, imported server logs and ad-platform uploads. Some other collectors do not check it yet.";
+  "page views and events, aggregate counts, link clicks, AI-search referrals, e-commerce purchases, Core Web Vitals, content and media interactions, AI-bot detection in the browser and canary links, conversions, click IDs, server-side AI-agent requests, Cloudflare traffic, imported server logs, HubSpot lead quality, links between your AI agents and visits, and ad-platform uploads.";
 
 export const ROUTING_WORKS_TODAY = [
   {

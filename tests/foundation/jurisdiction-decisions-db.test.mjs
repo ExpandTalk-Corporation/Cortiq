@@ -153,14 +153,15 @@ test('followups: purpose security becomes agent_measurement; daily counts merge 
   } finally { await pg.close(); }
 });
 
-test('more collectors (20261208000002): the fn CHECK accepts exactly INGEST_FUNCTIONS', async () => {
+test('more collectors (20261208000002, 20261231200047): the fn CHECK accepts exactly INGEST_FUNCTIONS', async () => {
   const { INGEST_FUNCTIONS } = await import('../../supabase/functions/_shared/jurisdiction-edge.ts');
   const pg = await hardenedDb();
   try {
     await pg.exec(read('../../supabase/migrations/20261208000002_jurisdiction_more_collectors.sql'));
+    await pg.exec(read('../../supabase/migrations/20261231200047_jurisdiction_last_collectors.sql'));
     for (const fn of INGEST_FUNCTIONS) await log(pg, { fn, purpose: 'statistics' });
     assert.equal((await pg.query('SELECT count(DISTINCT fn)::int n FROM jurisdiction_decisions_daily')).rows[0].n, INGEST_FUNCTIONS.length);
-    await assert.rejects(log(pg, { fn: 'agent-telemetry' }), /check/i);
+    await assert.rejects(log(pg, { fn: 'not-a-collector' }), /check/i);
     const def = (await pg.query(`SELECT pg_get_constraintdef(oid) d FROM pg_constraint WHERE conname = 'jurisdiction_decisions_daily_fn_check'`)).rows[0].d;
     assert.equal((def.match(/'[a-z-]+'/g) ?? []).length, INGEST_FUNCTIONS.length, 'CHECK and INGEST_FUNCTIONS list the same names');
   } finally { await pg.close(); }

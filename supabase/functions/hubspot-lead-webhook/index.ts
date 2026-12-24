@@ -8,6 +8,8 @@
 // whose linked sessions ever sent GPC (_shared/gpc-stop.ts: own session, same gclid, same hashed
 // email) is classified for the dashboard but never queued: upload_status = 'skipped_gpc'. An
 // unverified lookup still queues 'pending', because the upload runs the same check and fails closed.
+// Off: every write goes through the jurisdiction gate with purpose `conversion`, as record-conversion does. The
+// customer's Off drops the event (200, so HubSpot does not retry). Ad-platform sharing Off is applied by the upload.
 //
 // Self-reported source (attribution layer 1.5): when the site configures a "how did you hear
 // about us" contact property, its value is mapped IN MEMORY to a fixed category (trim +
@@ -22,6 +24,7 @@
 import { createClient } from '../_shared/supabase.ts';
 import { cleanChannelMap, mapReportedChannel } from '../_shared/reported-channel.ts';
 import { gpcStop } from '../_shared/gpc-stop.ts';
+import { jurisdictionGate, signalsFrom } from '../_shared/jurisdiction-edge.ts';
 import { loadHubSpotSecret, MAX_HUBSPOT_SECRET_LENGTH, storeHubSpotSecret } from '../_shared/hubspot-secret.ts';
 
 const corsHeaders = {
@@ -258,6 +261,18 @@ Deno.serve(async (req) => {
     // Contacts with no matching consented conversion are dropped — nothing is
     // inserted or stored for them.
     let matchedCount = 0;
+    let droppedCount = 0;
+
+    // The visitor's country is not known here, so the site's strictest market decides when rules are enforced.
+    // `sessionId` gives the consent ledger; the self-reported path has none (its RPC checks consent itself).
+    const dropped = (sessionId?: unknown) =>
+      jurisdictionGate(supabase, 'hubspot-lead-webhook', effectiveSiteId, Deno.env.get('JURISDICTION_ENFORCE'), sessionId)
+        .gate((ledger) => ({
+          visitor: { country: null, region: null, geoSource: 'unknown' },
+          purpose: 'conversion',
+          signals: signalsFrom(ledger, { trackerGate: [], gpcHeader: false }),
+          technique: { storage: 'none', identifiers: 'none' },
+        }));
 
     for (const event of events) {
       if (reportedProperty && event.propertyName === reportedProperty && event.propertyName !== qualityProperty) {
@@ -266,6 +281,7 @@ Deno.serve(async (req) => {
         if (!category) continue;
         const contactEmail: unknown = event.email || event.properties?.email;
         if (typeof contactEmail !== 'string' || !contactEmail.trim()) continue;
+        if (await dropped()) { droppedCount++; continue; }
         const { data: updated, error: applyError } = await supabase.rpc('apply_reported_channel_hubspot', {
           p_site_id: effectiveSiteId,
           p_hashed_email: await sha256Hex(contactEmail),
@@ -301,11 +317,13 @@ Deno.serve(async (req) => {
       if (!convEvents || convEvents.length === 0) continue;
 
       for (const ce of convEvents) {
+        const sessionId = (ce.form_data as { tracking_session_id?: unknown } | null)?.tracking_session_id;
+        if (await dropped(sessionId)) { droppedCount++; continue; }
         const hasGclid = !!ce.gclid;
         let uploadStatus = hasGclid ? 'pending' : 'skipped_no_gclid';
         if (hasGclid) {
           const gpc = await gpcStop(supabase, effectiveSiteId, {
-            sessionId: (ce as any).form_data?.tracking_session_id, gclid: ce.gclid, hashedEmail,
+            sessionId, gclid: ce.gclid, hashedEmail,
           });
           if (gpc.reason === 'gpc') uploadStatus = 'skipped_gpc';
         }
@@ -331,7 +349,7 @@ Deno.serve(async (req) => {
     }
 
     // 200 for a handled delivery, matched or not, so HubSpot does not retry unmatched contacts. A database error is a 500.
-    return new Response(JSON.stringify({ ok: true, processed: events.length, matched: matchedCount > 0, matched_count: matchedCount, reported_count: reportedCount }), {
+    return new Response(JSON.stringify({ ok: true, processed: events.length, matched: matchedCount > 0, matched_count: matchedCount, reported_count: reportedCount, ...(droppedCount ? { skipped: 'jurisdiction', skipped_count: droppedCount } : {}) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
 

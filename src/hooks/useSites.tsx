@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { selectedAfterReload } from '@/lib/siteSelection';
 import type { Site } from '@/types/dashboard';
 
 /** Columns changed locally after a successful write (some are not on the Site type yet). */
@@ -21,10 +22,8 @@ export function useSites() {
 
       if (error) throw error;
       setSites(data || []);
-
-      if (data && data.length > 0 && !selectedSite) {
-        setSelectedSite(data[0]);
-      }
+      // Functional update: this call may have started before the user switched or deleted a site.
+      setSelectedSite((current) => selectedAfterReload(data ?? [], current));
     } catch (error) {
       console.error('Error loading sites:', error);
       toast({

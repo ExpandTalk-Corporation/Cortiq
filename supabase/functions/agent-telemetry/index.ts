@@ -25,11 +25,15 @@
  *
  * Credentials in span attributes (authorization headers, API keys, passwords, cookies) are
  * replaced by 'sha256:' + hex before storage (_shared/redact-attributes.ts).
+ *
+ * The link to a website visit (web_session_id) is stored only for a known visit without GPC, a refusal or the
+ * customer's Off (_shared/agent-session-link.ts).
  */
 
 import { createClient } from '../_shared/supabase.ts';
 import { findCompanyByAccountKey } from '../_shared/account-key.ts';
 import { redactAttributes } from '../_shared/redact-attributes.ts';
+import { applySessionLink, sessionLinks } from '../_shared/agent-session-link.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -96,6 +100,7 @@ interface NormalizedSpan {
   escalated: boolean;
   has_hallucination_flag: boolean;
   web_session_id: string | null;
+  web_session_explicit: boolean;
   attributes: Record<string, unknown>;
   resource_attributes: Record<string, unknown>;
 }
@@ -182,6 +187,7 @@ function normalizeOTLPSpan(
     escalated:         Boolean(attrs['cortiq.escalated'] ?? false),
     has_hallucination_flag: Boolean(attrs['cortiq.has_hallucination_flag'] ?? false),
     web_session_id:    webSessionId,
+    web_session_explicit: attrs['cortiq.web_session_id'] != null,
 
     attributes:          overflow,
     resource_attributes: resourceAttrs,
@@ -227,6 +233,7 @@ function normalizeSimpleSpan(span: Record<string, unknown>): NormalizedSpan {
     escalated:         Boolean(span.escalated ?? attrs['cortiq.escalated'] ?? false),
     has_hallucination_flag: Boolean(span.has_hallucination_flag ?? attrs['cortiq.has_hallucination_flag'] ?? false),
     web_session_id:    webSessionId,
+    web_session_explicit: attrs['cortiq.web_session_id'] != null || span.web_session_id != null,
 
     attributes:          attrs,
     resource_attributes: {},
@@ -312,8 +319,10 @@ Deno.serve(async (req) => {
 
     // ── Enrich with cost + insert ─────────────────────────────────────────
     const rows: Record<string, unknown>[] = [];
+    const links = await sessionLinks(supabase, company.id, normalizedSpans.map((s) => s.web_session_id), Deno.env.get('JURISDICTION_ENFORCE'));
 
-    for (const s of normalizedSpans) {
+    for (const span of normalizedSpans) {
+      const s = applySessionLink(span, links);
       if (!s.trace_id || !s.span_id) continue;
 
       const cost = await computeCost(supabase, s.gen_ai_request_model,

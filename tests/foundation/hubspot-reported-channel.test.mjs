@@ -67,7 +67,8 @@ test('a mapped answer sends only the category and the hash', async () => {
   const res = await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([answer('  chatgpt ')]));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).reported_count, 1);
-  const rpc = calls.filter((c) => c.type === 'rpc');
+  // The jurisdiction gate reads the policy and logs its decision; this is the only other RPC.
+  const rpc = calls.filter((c) => c.type === 'rpc' && !/jurisdiction/.test(c.name));
   assert.equal(rpc.length, 1);
   assert.equal(rpc[0].name, 'apply_reported_channel_hubspot');
   assert.deepEqual(rpc[0].args, { p_site_id: site, p_hashed_email: hashed, p_category: 'ai_assistant' });
@@ -80,7 +81,7 @@ test('a mapped answer sends only the category and the hash', async () => {
 test('an unknown answer becomes other; the raw value is not sent', async () => {
   const { client, calls } = database(configured);
   await loadEdge('hubspot-lead-webhook', client, env)(signedRequest([answer('My therapist recommended you')]));
-  const rpc = calls.find((c) => c.type === 'rpc');
+  const rpc = calls.find((c) => c.name === 'apply_reported_channel_hubspot');
   assert.equal(rpc.args.p_category, 'other');
   assert.equal(JSON.stringify(calls).includes('therapist'), false);
 });

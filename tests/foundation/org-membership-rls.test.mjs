@@ -9,6 +9,7 @@ const migration = name => readFileSync(new URL(`../../supabase/migrations/${name
 const ORGS = migration('20251216064711_5bd57a07-fb90-4c17-ad58-9ec1b5d3506d.sql');
 const FIX = migration('20261230000001_org_membership_insert_policy.sql');
 const ROLES = migration('20261231000001_org_role_order_and_owner_guard.sql');
+const LAST_OWNER = migration('20261231200046_last_owner_guard.sql');
 
 const ALICE = '00000000-0000-4000-8000-00000000000a';
 const MALLORY = '00000000-0000-4000-8000-00000000000b';
@@ -31,6 +32,7 @@ async function setup() {
   await db.exec(ORGS);
   await db.exec(FIX);
   await db.exec(ROLES);
+  await db.exec(LAST_OWNER);
   await db.exec(`
     GRANT USAGE ON SCHEMA public TO anon, authenticated;
     GRANT SELECT, INSERT, UPDATE, DELETE ON public.organizations, public.organization_members TO anon, authenticated;
@@ -221,5 +223,46 @@ test('an owner can make another member owner', async () => {
     await as(db, 'authenticated', ALICE,
       `UPDATE public.organization_members SET role = 'owner' WHERE organization_id = $1 AND user_id = $2`, [org, ADA]);
     assert.equal(await roleOf(db, org, ADA), 'owner');
+  } finally { await db.close(); }
+});
+
+test('the last owner cannot leave, be demoted or be moved; the message says what to do', async () => {
+  const db = await setup();
+  try {
+    const org = await team(db);
+    const other = (await db.query(`SELECT organization_id AS id FROM public.organization_members WHERE user_id = $1`, [MALLORY])).rows[0].id;
+    for (const [sql, args] of [
+      ['DELETE FROM public.organization_members WHERE organization_id = $1 AND user_id = $2', [org, ALICE]],
+      [`UPDATE public.organization_members SET role = 'admin' WHERE organization_id = $1 AND user_id = $2`, [org, ALICE]],
+    ]) await assert.rejects(as(db, 'authenticated', ALICE, sql, args), /needs at least one owner\. Make another member owner first/);
+    // The service role gets the same answer: the rule is about the data, not about who asks.
+    await assert.rejects(db.query('UPDATE public.organization_members SET organization_id = $2 WHERE organization_id = $1 AND user_id = $3', [org, other, ALICE]), /at least one owner/);
+    await assert.rejects(db.query('DELETE FROM public.organization_members WHERE organization_id = $1', [org]), /at least one owner/);
+    assert.equal(await roleOf(db, org, ALICE), 'owner');
+  } finally { await db.close(); }
+});
+
+test('an owner can leave once there is another owner, who is then the last one', async () => {
+  const db = await setup();
+  try {
+    const org = await team(db);
+    await as(db, 'authenticated', ALICE,
+      `UPDATE public.organization_members SET role = 'owner' WHERE organization_id = $1 AND user_id = $2`, [org, ADA]);
+    await as(db, 'authenticated', ALICE,
+      `DELETE FROM public.organization_members WHERE organization_id = $1 AND user_id = $2`, [org, ALICE]);
+    assert.equal(await roleOf(db, org, ALICE), null);
+    await assert.rejects(as(db, 'authenticated', ADA,
+      `DELETE FROM public.organization_members WHERE organization_id = $1 AND user_id = $2`, [org, ADA]), /at least one owner/);
+  } finally { await db.close(); }
+});
+
+test('deleting the organization or the user account is never blocked', async () => {
+  const db = await setup();
+  try {
+    const org = await team(db);
+    await db.query('DELETE FROM public.organizations WHERE id = $1', [org]);
+    assert.equal(await roleOf(db, org, ALICE), null);
+    await db.query('DELETE FROM auth.users WHERE id = $1', [MALLORY]);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.organization_members WHERE user_id = $1', [MALLORY])).rows[0].n, 0);
   } finally { await db.close(); }
 });

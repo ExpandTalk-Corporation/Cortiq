@@ -56,9 +56,9 @@ export function useHeatmapData(siteId: string | null) {
       setTopPages(sortedPages);
 
       // Start on the home page when it has data, else the page with most clicks, unless the user
-      // picked one that is still listed.
-      if (sortedPages.length > 0 && !sortedPages.some((p) => p.url === selectedUrl)) {
-        setSelectedUrl(defaultHeatmapUrl(sortedPages));
+      // picked one that is still listed (also while this request was running).
+      if (sortedPages.length > 0) {
+        setSelectedUrl((current) => (sortedPages.some((p) => p.url === current) ? current : defaultHeatmapUrl(sortedPages)));
       }
     } catch (error) {
       console.error('Error loading heatmap pages:', error);
