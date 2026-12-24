@@ -8,6 +8,7 @@ import { PipelineAlerts } from '@/components/dashboard/overview/PipelineAlerts';
 import { DataCoverage } from '@/components/dashboard/overview/DataCoverage';
 import { TrackingCheckAlerts } from '@/components/tracking-check/TrackingCheckAlerts';
 import { useOverviewMetrics } from '@/hooks/useOverviewMetrics';
+import { useDataQuality } from '@/hooks/useDataQuality';
 import { useConversionGoalHealth } from '@/hooks/useConversionGoalHealth';
 import { useKeyPageVisits } from '@/hooks/useKeyPageVisits';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
@@ -20,6 +21,7 @@ export function OverviewTab({ selectedSite, onNavigate }: { selectedSite: Site; 
   const { filters } = useDashboardFilters();
   const aiPanel = useAIAssistantPanel();
   const metrics = useOverviewMetrics(selectedSite.id);
+  const quality = useDataQuality(selectedSite.id, filters.from, filters.to, ['sessions', 'page_views']);
   const health = useConversionGoalHealth(selectedSite.id);
   const keyPages = useKeyPageVisits(selectedSite.id, filters.from, filters.to);
   const goals = health.data ?? [];
@@ -42,7 +44,8 @@ export function OverviewTab({ selectedSite, onNavigate }: { selectedSite: Site; 
       <PipelineAlerts siteId={selectedSite.id} />
       <TrackingCheckAlerts />
       {aggregateOnly && <AggregateOverview siteId={selectedSite.id} from={filters.from} to={filters.to} onNavigate={onNavigate} />}
-      <KpiRow m={m} from={filters.from} to={filters.to} segmented={!!filters.segmentId} aggregateOnly={aggregateOnly} />
+      <KpiRow m={m} from={filters.from} to={filters.to} segmented={!!filters.segmentId} aggregateOnly={aggregateOnly}
+        quality={quality.data} qualityError={!!quality.error} />
       {!aggregateOnly && <DataCoverage siteId={selectedSite.id} from={filters.from} to={filters.to} />}
       {aggregateOn && !aggregateOnly && <AggregateOverview siteId={selectedSite.id} from={filters.from} to={filters.to} onNavigate={onNavigate} />}
       <ModuleCards m={m} goalCount={goals.length} goalIssues={goalIssues} keyPages={keyPages.data ?? []} onNavigate={onNavigate} />

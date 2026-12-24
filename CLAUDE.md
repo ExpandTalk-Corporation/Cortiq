@@ -468,6 +468,10 @@ Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Pl
   row; admins (`has_role`) see all. No email, AI call or notify column. Bump a version on any rule change.
 - **UI so far:** `CoverageDays` (Measurement health; `get_measurement_series` coverage per day, visible to owners) and
   `ShadowIncidents` (platform admins only until the gate). Wording in `src/lib/incidentCopy.ts`: no exact count or percentage below 5.
+  `IncidentCard` shows the chart, evidence for and against, and a next step; a weekly-method count is labelled "in 7 days".
+- **Gaps in ordinary charts:** `get_data_quality(site, from, to, series[])` + `src/lib/dataQuality.ts`. A day without
+  measurement is `null` (a break in the line, empty in the export), and no percentage change is shown when over a tenth
+  of either period was not measured. Used in Overview `KpiRow`; use the same helpers for any new per-day chart.
 - **Backtest:** `node scripts/measurement-intel/backtest.mjs --synthetic --inject [--split dev|validation|test]`
   (CI fixture in `tests/measurement-intel/fixtures/`). Splits 60/20/20 by time; the test split once per version.
   Real data: `export-series.mjs <site> <from> <to>` writes to `MI_DATA_DIR`, which must be outside the repo; real

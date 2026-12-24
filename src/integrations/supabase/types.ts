@@ -12863,6 +12863,23 @@ export type Database = {
         }[]
       }
       start_link_check: { Args: { p_site_id: string }; Returns: string }
+      get_data_quality: {
+        Args: {
+          p_from: string
+          p_series: string[]
+          p_site_id: string
+          p_to: string
+        }
+        Returns: {
+          basis: string
+          coverage: string | null
+          day_from: string
+          day_to: string
+          days: number
+          series: string
+          status: string
+        }[]
+      }
       get_measurement_health: {
         Args: { p_now?: string; p_site_id: string }
         Returns: Json
