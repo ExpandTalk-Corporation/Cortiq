@@ -12,7 +12,7 @@ export const DPA: ContentPageData = {
   "cta": false,
   "eyebrow": "Legal",
   "h1": "Data Processing Agreement",
-  "lead": "Version 1.10, dated 24 December 2026. This agreement governs how CortIQ processes your website visitors' personal data on your behalf (GDPR art. 28). It is part of the [Terms of Service](/terms/).",
+  "lead": "Version 1.11, dated 24 December 2026. This agreement governs how CortIQ processes your website visitors' personal data on your behalf (GDPR art. 28). It is part of the [Terms of Service](/terms/).",
   "sections": [
     {
       "id": "parties",
@@ -79,7 +79,7 @@ export const DPA: ContentPageData = {
             ],
             [
               "**Categories of data — aggregate measurement**",
-              "Only if the Customer enables it: IP address and user agent of the request, used only to compute a SHA-256 hash with a random salt that changes every UTC day, and not stored or logged by CortIQ; per hash and day: visit start and last activity, entry path (without query string), referrer domain, UTM source/medium/campaign, device type, goals reached, page-view count, foreground time. Long-term: daily totals per path, source, device and goal, and daily page-view totals per country, where the country is derived from the IP address of the request when it passes through CortIQ's Cloudflare Worker. No cookies, device storage, cross-day identifiers or fingerprinting signals. The script reads the site's stored consent record and Global Privacy Control only to stop on an objection"
+              "Only if the Customer enables it: IP address and user agent of the request, used only to compute a SHA-256 hash with a random salt that changes every day (the site's report day), and not stored or logged by CortIQ; per hash and day: visit start and last activity, entry path (without query string), referrer domain, UTM source/medium/campaign, device type, goals reached, page-view count, foreground time. Long-term: daily totals per path, source, device and goal, and daily page-view totals per country, where the country is derived from the IP address of the request when it passes through CortIQ's Cloudflare Worker. No cookies, device storage, cross-day identifiers or fingerprinting signals. The script reads the site's stored consent record and Global Privacy Control only to stop on an objection"
             ],
             [
               "**Categories of data — server-side agent measurement**",
@@ -103,7 +103,7 @@ export const DPA: ContentPageData = {
             ],
             [
               "**Retention period**",
-              "Per-site retention period set in the dashboard (default 365 days, also for sites without GDPR settings). Truncated IPs on AI-bot records are cleared after 30 days; raw Cloudflare log rows are kept at most 90 days. Web-host access logs follow the web host's log retention. Aggregate measurement: salts and per-day visitor records are deleted once the UTC day has ended (hourly job); daily totals follow the site's retention period and are deleted when the site is deleted. Further details in the Privacy Policy, section 9. Agent API audit rows (no IP address, arguments or results) are CortIQ's own security records and are kept for 400 days; see the Privacy Policy"
+              "Per-site retention period set in the dashboard (default 365 days, also for sites without GDPR settings). Truncated IPs on AI-bot records are cleared after 30 days; raw Cloudflare log rows are kept at most 90 days. Web-host access logs follow the web host's log retention. Aggregate measurement: salts and per-day visitor records are deleted once the site's report day has ended (a job runs every 15 minutes); daily totals follow the site's retention period and are deleted when the site is deleted. Further details in the Privacy Policy, section 9. Agent API audit rows (no IP address, arguments or results) are CortIQ's own security records and are kept for 400 days; see the Privacy Policy"
             ]
           ]
         }
@@ -212,7 +212,7 @@ export const DPA: ContentPageData = {
       "blocks": [
         {
           "type": "p",
-          "text": "Because CortIQ stores visitor data under hashed identifiers (not names or email addresses), it is not always technically possible to identify a specific individual's data records. Aggregate measurement records cannot be linked to an individual once the UTC day has ended, as the salt is deleted (Art. 11 GDPR). Where technically feasible, CortIQ will assist the Customer in responding to:"
+          "text": "Because CortIQ stores visitor data under hashed identifiers (not names or email addresses), it is not always technically possible to identify a specific individual's data records. Aggregate measurement records cannot be linked to an individual once the site's report day has ended, as the salt is deleted (Art. 11 GDPR). Where technically feasible, CortIQ will assist the Customer in responding to:"
         },
         {
           "type": "list",
@@ -279,7 +279,7 @@ export const DPA: ContentPageData = {
             ],
             [
               "Anthropic, PBC (USA)",
-              "AI insights on the dashboard overview and the KPI dashboard, and the AI review of bot traffic, using CortIQ's own API key. For the overview, receives aggregated statistics: page paths without query strings, page-view and session counts, device breakdown, form names and conversion rates; for the KPI dashboard, monthly KPI figures and traffic-channel totals; for the bot review, bot names, user agents of the detected bots, countries, page paths and counts. No visitor identifiers, IP addresses or email addresses. Anthropic's standard retention is up to 30 days for prompts and outputs, longer where needed to enforce its usage policy or required by law; the default model, Claude Opus 5.6, requires 30-day retention",
+              "AI insights on the dashboard overview and the KPI dashboard, and the AI review of bot traffic, using CortIQ's own API key. For the overview, receives aggregated statistics: page paths without query strings, page-view and session counts, device breakdown, form names and conversion rates; for the KPI dashboard, monthly KPI figures and traffic-channel totals; for the bot review, bot names, user agents of the detected bots, countries, page paths and counts. No visitor identifiers or IP addresses. Query strings are removed, and path segments that look like an email address, an ID or a token are masked; a path can still contain personal data if the Customer's site puts it there, for example a name. Anthropic's standard retention is up to 30 days for prompts and outputs, longer where needed to enforce its usage policy or required by law; the default model, Claude Opus 5.6, requires 30-day retention",
               "USA",
               "SCCs, Module 3",
               "Anthropic's Data Processing Addendum (part of its Commercial Terms)"
@@ -366,7 +366,11 @@ export const DPA: ContentPageData = {
         },
         {
           "type": "p",
-          "text": "CortIQ will notify the Customer at least 30 days in advance of any intended change to the sub-processor list. The Customer may object to a new sub-processor within 14 days of notification; if no resolution is reached, either party may terminate the service agreement."
+          "text": "**6.3 Changes to sub-processors**"
+        },
+        {
+          "type": "p",
+          "text": "CortIQ will notify the Customer at least 30 days in advance before it adds or replaces a sub-processor, or gives a listed sub-processor a new role that involves additional processing of the Customer's personal data. The Customer may object within 14 days of the notification; if no resolution is reached, either party may terminate the service agreement."
         }
       ]
     },
@@ -384,7 +388,7 @@ export const DPA: ContentPageData = {
             "**Supabase, Inc.** — data is stored in AWS eu-north-1 (Stockholm). Supabase is a US company, and access to the data by Supabase or its own sub-processors from outside the EEA can be a transfer. Such transfers are covered by the European Commission's Standard Contractual Clauses (Implementing Decision (EU) 2021/914), Module 3 (processor to processor), which are incorporated in the Supabase DPA (Art. 46.2(c) GDPR). Supabase's DPA does not rely on the EU-US Data Privacy Framework.",
             "**Loopia AB** — processing in Sweden. No transfer.",
             "**Resend** — data is processed in the USA. Resend participates in the EU-US Data Privacy Framework (adequacy decision (EU) 2023/1795, Art. 45 GDPR). Its DPA also incorporates the SCCs, Module 3, for transfers where CortIQ acts as processor.",
-            "**Anthropic, PBC** — the data listed in Section 6.1 is processed in the USA. Transfers rely on the Standard Contractual Clauses, Module 3, in Anthropic's Data Processing Addendum (Art. 46.2(c) GDPR). No visitor identifiers are sent.",
+            "**Anthropic, PBC** — the data listed in Section 6.1 is processed in the USA. Transfers rely on the Standard Contractual Clauses, Module 3, in Anthropic's Data Processing Addendum (Art. 46.2(c) GDPR). No visitor identifiers are sent; a page path can in rare cases contain personal data (Section 6.1).",
             "**Cloudflare** — requests pass through Cloudflare's edge network, which may process them outside the EEA. For the geo edge, Cloudflare processes the IP address, user agent and request content in transit and returns the country (and US state or Canadian province); nothing is stored in the Worker. With the optional Cloudflare integration, Cloudflare processes visitor IP addresses at its edge to derive country and aggregate traffic statistics. Transfers rely on the Standard Contractual Clauses, Module 3, in Cloudflare's Data Processing Addendum (Art. 46.2(c) GDPR). Cloudflare also participates in the EU-US Data Privacy Framework (Art. 45 GDPR).",
             "**Customer-connected services (Section 6.2)** — CortIQ transfers data to these providers on the Customer's documented instruction. The transfer basis is governed by the Customer's own agreement with each provider.",
             "**Agent API** — CortIQ returns results to whatever system presents the Customer's key, on the Customer's instruction (Section 3.1a). If that system or the provider behind it is outside the EU/EEA, the Customer is responsible for the transfer tool under Section 4.6(c). CortIQ does not record where the calling system is located."
@@ -485,7 +489,11 @@ export const DPA: ContentPageData = {
       "blocks": [
         {
           "type": "p",
-          "text": "Version: 1.10, dated 24 December 2026 (replaces version 1.9 of 17 December 2026). Changes to this DPA follow the change procedure in section 12 of the Terms of Service."
+          "text": "Version: 1.11, dated 24 December 2026 (replaces version 1.10 of the same date). Changes to this DPA follow the change procedure in section 12 of the Terms of Service."
+        },
+        {
+          "type": "p",
+          "text": "Changes in 1.11: the notice rule for sub-processors now also covers a new role for a listed sub-processor, with the same right to object, and has its own heading (6.3); the daily value and visit records of aggregate measurement follow the site's report day, not the UTC day, and are deleted by a job that runs every 15 minutes (Sections 2 and 5); page paths sent to Anthropic for the bot review are masked, and Sections 6.1 and 7 say that a path can still contain personal data. The new notice rule gives the Customer more than before; the other changes correct descriptions. Correction to the note on 1.10: the AI review of bot traffic existed before version 1.10 but was missing from the list. It runs only when a user clicks Run analysis."
         },
         {
           "type": "p",

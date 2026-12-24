@@ -23,6 +23,10 @@
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Reporting-Endpoints "csp-endpoint=\"https://cxmkdtgfocgbfizawlwa.supabase.co/functions/v1/csp-report\""
   Header always set Content-Security-Policy "default-src 'self'; script-src 'self' __CSP_SCRIPT_HASHES__; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https://cxmkdtgfocgbfizawlwa.supabase.co https://cortiq-geo.cortiq.workers.dev wss://cxmkdtgfocgbfizawlwa.supabase.co https://ssl.bing.com; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri https://cxmkdtgfocgbfizawlwa.supabase.co/functions/v1/csp-report; report-to csp-endpoint"
+  # Shared Tracking Check reports describe someone's website: never indexed, also by crawlers that run no JavaScript.
+  <If "%{THE_REQUEST} =~ m#\s/tracking-check/r/#">
+    Header always set X-Robots-Tag "noindex, nofollow"
+  </If>
 </IfModule>
 
 # Real 404 status with the app's own NotFound page (prerendered by scripts/prerender.mjs).

@@ -2,7 +2,11 @@
 
 Date: 2026-12-13. Agent: `jurist`. Status: **reviewed_agent — not approval**. The gate (`privacy_risk_test_sites`) stays until lawyer questions L14, L15 and L16 are answered.
 
-Applied in `owner-copy.ts`: all five required changes, plus suggestion 8 (sex life label). The other suggestions are tracked as deferred.
+Corrected 2026-12-24: `EVENT_NOTE` says "This section does not show the event name", not "CortIQ does not store
+the event name" as suggested below. The stored report can hold the event name in a request address, so the suggested
+sentence would be untrue; `owner-risk.test.mjs` keeps it out.
+
+Applied in `owner-copy.ts`: the other four required changes, plus suggestion 8 (sex life label). The other suggestions are tracked as deferred.
 
 ---
 

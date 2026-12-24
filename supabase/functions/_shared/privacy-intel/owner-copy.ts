@@ -1,6 +1,6 @@
 // supabase/functions/_shared/privacy-intel/owner-copy.ts
 // Spec 2026-12-12 §5: copy for the logged-in, site-owner-only risk section and the Sensitive pages setting.
-// Draft until the jurist-agent review (plan Task 8) and lawyer questions L14/L15; shown only on admin-flagged test sites.
+// Draft until the jurist-agent review (plan Task 8) and lawyer questions CR-L14/CR-L15/CR-L16; shown only on admin-flagged test sites.
 import type { Art9Category } from './sensitivity-terms.ts';
 
 export const OWNER_RISK_HEADING = "CortIQ's technical risk assessment — pages that may be sensitive";
@@ -8,7 +8,9 @@ export const scopeLine = (n: number): string =>
   `${n} ${n === 1 ? 'page' : 'pages'} tested. Sensitive pages not tested are not included.`;
 export const PREVIEW_NOTE = "Preview: this section is shown only on sites in CortIQ's test programme while its wording is under legal review.";
 export const UNCONFIRMED_NOTE = "Unconfirmed. CortIQ's only basis is that a word in the page address, title, heading or an event name matched CortIQ's art. 9 term list. A word match does not show what the page or event is about. The level is shown as if the match were right. If the page is listed under Setup → Sensitive pages, confirm or reject it there.";
-export const ACCEPT_STATE_NOTE = 'Seen after the test browser accepted all categories in the banner. CortIQ does not lower this level after acceptance: the test cannot tell whether that choice meets the requirements for explicit consent in GDPR art. 9(2)(a), or whether the site relies on another exception in art. 9(2).';
+export const ACCEPT_STATE_NOTE = 'Seen after the test browser accepted all categories. CortIQ does not lower the level after acceptance. Data that can reveal a special category needs an exception in GDPR art. 9(2), such as explicit consent for that specific purpose. A general banner choice may or may not meet that. The test cannot tell. Check with whoever is responsible for data protection what your site relies on, or stop the page address from being sent.';
+/** Shown instead of the level until the owner has confirmed the page: a word match is a question, not a finding. */
+export const UNCONFIRMED_LEVEL = 'Possible sensitive page – please review. If you confirm it, this counts as Very high.';
 export const EVENT_NOTE = "An event name in this request contained a word from CortIQ's art. 9 term list. This section does not show the event name.";
 export const UNDETERMINED_NOTE = 'CortIQ cannot determine whether the page address is sent to these recipients.';
 export const DECISIONS_NOTE = 'Your decisions are applied to this report now. Pages you confirm after this run are assessed in full from the next run.';

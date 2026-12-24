@@ -84,3 +84,7 @@ test('edge function sends no IPs to the AI and the widget has no dead action but
   assert.doesNotMatch(widget, /Block Threat IP|Update Robots\.txt|Enable Rate Limiting/);
   assert.doesNotMatch(widget, /whitespace-pre-wrap/);
 });
+
+test('a path sent to the AI review carries no email, ID or token (DPA 6.1)', () => {
+  assert.equal(pathOf('https://a.se/u/jane%40example.com/order/12345678'), '/u/:id/order/:id');
+});

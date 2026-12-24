@@ -7,7 +7,7 @@ import type { OwnerRiskObservation } from '../../../supabase/functions/_shared/t
 import { CLASS_TITLE, LEVEL_LABEL } from '../../../supabase/functions/_shared/privacy-intel/risk.ts';
 import { STATE_LABEL } from '../../../supabase/functions/_shared/tracking-check/report.ts';
 import {
-  ACCEPT_STATE_NOTE, ART9_LABEL, OWNER_RISK_DISCLAIMER, DECISIONS_NOTE, EVENT_NOTE, OWNER_RISK_HEADING, PREVIEW_NOTE, UNCONFIRMED_NOTE, UNDETERMINED_NOTE, scopeLine,
+  ACCEPT_STATE_NOTE, ART9_LABEL, OWNER_RISK_DISCLAIMER, DECISIONS_NOTE, EVENT_NOTE, OWNER_RISK_HEADING, PREVIEW_NOTE, UNCONFIRMED_LEVEL, UNCONFIRMED_NOTE, UNDETERMINED_NOTE, scopeLine,
 } from '../../../supabase/functions/_shared/privacy-intel/owner-copy.ts';
 
 const levelClass = (l: number) => (l >= 5 ? 'text-destructive font-semibold' : l === 4 ? 'font-semibold' : '');
@@ -16,7 +16,9 @@ function Row({ o }: { o: OwnerRiskObservation }) {
   return (
     <li className="space-y-1 border-t py-2 text-sm">
       <div className="flex flex-wrap gap-2">
-        <span className={levelClass(o.level)}>{LEVEL_LABEL[o.level]}{o.confirmed ? '' : ' (unconfirmed — review)'}</span>
+        {o.confirmed
+          ? <span className={levelClass(o.level)}>{LEVEL_LABEL[o.level]}</span>
+          : <span className="font-semibold">{o.level === 5 ? UNCONFIRMED_LEVEL : `${LEVEL_LABEL[o.level]} (unconfirmed — review)`}</span>}
         <span>{CLASS_TITLE[o.cls]}</span>
         <span className="text-muted-foreground">{STATE_LABEL[o.state]}</span>
         <code className="break-all">{o.host}{o.endpoint ?? ''}</code>

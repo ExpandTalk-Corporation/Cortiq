@@ -7,6 +7,7 @@
 // - self-identified scanners (compliance, uptime, performance tools) are listed, never scored;
 // - below MIN_VISITS_FOR_SCORE scored visits there is no threat level at all;
 // - each indicator is computed per source, not over the whole period.
+import { cleanPath } from './aggregate.js';
 
 /** Fewer scored visits than this and no threat level is given: the figures would be noise. */
 export const MIN_VISITS_FOR_SCORE = 20;
@@ -76,7 +77,8 @@ export interface BotSource {
 /** Path only: query strings can carry tokens or e-mail addresses. */
 export const pathOf = (url: string | null | undefined): string => {
   if (!url) return '(unknown)';
-  try { return new URL(url).pathname || '/'; } catch { return url.split(/[?#]/)[0] || '(unknown)'; }
+  // Masked like every stored path: these paths go to Anthropic in the AI review (DPA 6.1).
+  try { return cleanPath(new URL(url)); } catch { return cleanPath({ pathname: url.split(/[?#]/)[0] || '(unknown)' }); }
 };
 
 const ipPrefix = (ip: string | null) => (ip ? ip.split(/[.:]/).slice(0, 2).join('.') : 'unknown');

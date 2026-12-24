@@ -178,7 +178,8 @@ export function AIBotSecurityWidget({ siteId, from, to }: AIBotSecurityWidgetPro
         {!analysis || !assessment ? (
           <p className="text-sm text-muted-foreground py-6 text-center">
             Lists every bot in the selected period with its User-Agent, country, pages and the signals it triggered.
-            A threat level is given from 20 visits by bots that are not known scanners.
+            A threat level is given from 20 visits by bots that are not known scanners. Run analysis also sends the bot list
+            (names, user agents, countries, page paths and counts) to Anthropic in the USA for an AI review. See DPA 6.1.
           </p>
         ) : (
           <div className="space-y-6">

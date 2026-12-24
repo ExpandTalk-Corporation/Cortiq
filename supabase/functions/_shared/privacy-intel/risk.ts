@@ -1,10 +1,10 @@
 // supabase/functions/_shared/privacy-intel/risk.ts
 // Spec 2026-12-12 §2: CortIQ's technical risk assessment of one observation, from two axes: the observation class
 // (what was seen) and its context (page sensitivity, recipient role, identifier). Pure and table-driven. Uncertainty
-// never lowers a level (unknown role = own_purposes) and the consent state never lowers a sensitive transfer: consent
-// under art. 6 is not the explicit consent of art. 9(2)(a). The consent state is shown next to the level, never used
+// never lowers a level (unknown role = own_purposes) and the consent state never lowers a sensitive transfer: a banner
+// choice is not automatically the explicit consent of art. 9(2)(a), and the test cannot tell. The consent state is shown next to the level, never used
 // to change it. Every assessment carries RISK_RULES_VERSION. Copy: jurist-agent reviewed 2026-12-13 (reviewed_agent,
-// not lawyer approval — spec §8); L16 (LEK vs GDPR art. 6, foreign-market reputational risk) is still open for a lawyer.
+// not lawyer approval — spec §8); CR-L16 (LEK vs GDPR art. 6, foreign-market reputational risk) is still open for a lawyer.
 // Erasable TS only.
 import type { ConsentState } from '../tracking-check/types.ts';
 import type { RecipientRole } from '../tracking-vendors.ts';
@@ -49,7 +49,7 @@ export const levelText = (a: RiskAssessment): string =>
 export const CLASS_TEXT: Record<ObservationClass, string> = {
   preexisting_cookie: 'A cookie from another domain was already in the test browser before this page visit set anything. This page visit did not set it. Listed for information.',
   unknown_identifier: "A long-lived value that looks like an identifier was stored, and its name is not in CortIQ's registry. An unknown name is not a problem in itself. Check what it is used for.",
-  request_before_consent: 'In this test, the page contacted a server on another domain while the test browser had given no consent for it: no choice made yet, after "Reject all", or for a tool CortIQ classes in a category the test did not accept. Many such requests – fonts, content delivery networks, payment or security services – need no consent. The test cannot see what the request is used for or the site\'s legal basis. Check both.',
+  request_before_consent: 'In this test, the page contacted a server on another domain while the test browser had given no consent for it: no choice made yet, after "Reject all", or for a tool CortIQ classes in a category the test did not accept. Some such requests may be exempt from the consent requirement, for example when they are strictly necessary for a service the visitor asked for. The test cannot see what the request is used for or the site\'s legal basis. Check both.',
   tracking_before_consent: 'In this test, a tool CortIQ classes as statistics or marketing was contacted while the test browser had given no consent for that category: no choice made yet, after "Reject all", or a category the test did not accept. The request carried an identifier or went to the tool\'s measurement endpoint. It can be a cookieless ping that the site sends by design. The site\'s banner may place the tool in another category. Whether consent is needed depends on what is stored on or read from the device and on the site\'s legal basis, which the test cannot see.',
   sensitive_transfer: 'The address or title of a page that may concern a special category of personal data was sent to another company. Together with other data, a visit to such a page can reveal something about the visitor.',
 };

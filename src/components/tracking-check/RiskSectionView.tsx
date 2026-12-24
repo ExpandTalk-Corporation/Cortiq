@@ -51,23 +51,20 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Level</th>
                 <th className="py-2 pr-3 font-medium">Observation</th>
                 <th className="py-2 pr-3 font-medium">Page</th>
                 <th className="py-2 pr-3 font-medium">When</th>
-                <th className="py-2 font-medium">Where</th>
+                <th className="py-2 pr-3 font-medium">Where</th>
+                <th className="py-2 font-medium">Level</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={`${r.cls}|${r.path}|${r.state}|${r.host}|${r.name ?? ''}`} className="border-b align-top last:border-0">
-                  <td className="py-2 pr-3">
-                    <Badge variant="secondary">{r.level} · {LEVEL_LABEL[r.level]}</Badge>
-                  </td>
                   <td className="py-2 pr-3">{CLASS_TITLE[r.cls]}</td>
                   <td className="max-w-[220px] break-all py-2 pr-3 text-muted-foreground">{r.path}</td>
                   <td className="py-2 pr-3">{whenText(r.state)}</td>
-                  <td className="max-w-[320px] py-2">
+                  <td className="max-w-[320px] py-2 pr-3">
                     <div className="break-all font-medium">{r.host}{r.endpoint ?? ''}</div>
                     {(r.name || r.identifier) && (
                       <div className="text-xs text-muted-foreground">
@@ -76,6 +73,9 @@ export function RiskSectionView({ section }: { section: RiskSection }) {
                       </div>
                     )}
                     {rowNote(r) && <div className="mt-1 text-xs text-muted-foreground">{rowNote(r)}</div>}
+                  </td>
+                  <td className="py-2">
+                    <Badge variant="secondary">{r.level} · {LEVEL_LABEL[r.level]}</Badge>
                   </td>
                 </tr>
               ))}

@@ -180,10 +180,10 @@ yields level 3.
    never approval.
 2. The term list, especially health, sex life and religion terms.
 3. New lawyer questions for PI spec §12:
-   - **L14** May an *unconfirmed* suggestion be shown to the customer at "very high", and how must it be worded?
-   - **L15** How should the customer be told that art. 6 consent is not art. 9(2)(a) explicit consent when level 5 is
+   - **CR-L14** May an *unconfirmed* suggestion be shown to the customer at "very high", and how must it be worded?
+   - **CR-L15** How should the customer be told that art. 6 consent is not art. 9(2)(a) explicit consent when level 5 is
      shown after accept?
-   - **L16** Does a network request without storage/access on the device need consent (LEK 9:28 vs GDPR art. 6), and
+   - **CR-L16** Does a network request without storage/access on the device need consent (LEK 9:28 vs GDPR art. 6), and
      the reputational risk of publishing the assessment about any third-party site on foreign markets (shared report
      links; marketing the tool for competitor analysis needs a lawyer first).
 

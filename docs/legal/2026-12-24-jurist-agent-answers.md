@@ -4,6 +4,12 @@
 > som förberedelse för en mänsklig jurist och ersätter inte rådgivning i ett enskilt ärende. Ingen spärr får hävas och
 > inget kundbesked anses juridiskt prövat enbart på grund av den här filen. Status: `reviewed_agent`.
 
+> **Åtgärdat 24 december 2026 (DPA 1.11):** textfelen i tabellen "Avvikelser", varselregeln (A1), TIA:n (A2), rubrikraden
+> för obekräftade sidor (L14), samtyckestexten (L15), `request_before_consent` (L16 a) samt noindex-huvud, kolumnordning
+> och kontaktväg i delade rapporter (L16 b). Frågorna heter nu CR-L14 till CR-L16. A3: kontrollen den 24 december visade
+> att alla sajter ägs av ett konto i bolaget. Det finns inga externa kunder, så inget mejl skickas.
+> Kvar för en mänsklig jurist: listan sist i filen. Villkoren avsnitt 5 mot branschinställningen är inte ändrat.
+
 Förkortningar: DPA = CortIQ:s personuppgiftsbiträdesavtal (`DPA.md` 1.10). GDPR = EU:s dataskyddsförordning. LEK = lagen
 (2022:482) om elektronisk kommunikation. EDPB = Europeiska dataskyddsstyrelsen. IMY = Integritetsskyddsmyndigheten.
 PTS = Post- och telestyrelsen. TIA = bedömning av överföring till tredjeland.

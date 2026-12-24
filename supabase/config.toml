@@ -83,6 +83,11 @@ verify_jwt = true
 [functions.anthropic-key]
 verify_jwt = true
 
+# OTLP spans from the customer's own AI agents: the account key is not a JWT, so the gateway cannot check it. The
+# function looks its hash up before it reads the body, like track-event.
+[functions.agent-telemetry]
+verify_jwt = false
+
 [functions.webhooks]
 verify_jwt = true
 

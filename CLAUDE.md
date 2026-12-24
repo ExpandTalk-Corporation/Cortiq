@@ -391,7 +391,7 @@ section) and phase 3 (logged-in view, gated to test sites) built.
   never re-suggested), `tracking_check_owner_risk` (one row per run, owner-only, never in `summary`). The worker links a
   run to a site by `user_id` + host (`site-match.ts`, exactly one match). Owner UI: Setup → Sensitive pages and the
   section under the report on the signed-in run page; never in the shared report (`owner-risk-boundaries.test.mjs`).
-- **Gate until lawyer L14/L15/L16:** all of it only for sites in `privacy_risk_test_sites` (admin, via SQL:
+- **Gate until lawyer CR-L14/CR-L15/CR-L16** (renamed 2026-12-24: L14–L16 are other questions in the policy-builder spec)**:** all of it only for sites in `privacy_risk_test_sites` (admin, via SQL:
   `insert into privacy_risk_test_sites (site_id) values ('<uuid>')`); `privacy_risk_enabled()` guards RLS and the UI.
 - Event names: GA4 `en` only (`EVENT_NAME_PARAM`); Meta `ev` is masked by the sanitiser and not checked (needs a term
   matcher in the probe). Only `eventName: true` + category is stored, never the name.
