@@ -300,7 +300,7 @@ Spec: `docs/superpowers/specs/2026-11-18-jurisdiction-aware-measurement-design.m
   Hard floors never relax: GPC stops sharing purposes, EU cross-site identifiers need opt-in.
 - **The customer's own Off applies now** (decided 2026-11-20; GDPR art. 28(3)(a) instruction): a purpose set to `off`
   drops that purpose's data in every wired function whatever `JURISDICTION_ENFORCE` says (logged `enforced = true`).
-  Unwired collectors are listed under "Not yet wired" in the runbook; the dashboard copy names only the wired paths.
+  Every collector is wired since 2026-12-24 (`NOT_YET_WIRED` is empty); a new one must be wired or listed there.
   Off is read from the policy (not decide()'s reason) and fails closed if decide() throws. The policy is cached 60 s
   per isolate with a 1.5 s RPC timeout (failure = safe default, no Off); ledger, decide and log stay in the background.
 - **Opt-in and market rules stay shadow:** every ingest function logs its decision to `jurisdiction_decisions_daily`
@@ -600,6 +600,31 @@ Spec: `docs/superpowers/specs/2026-12-04-site-timezone-design.md`.
   Signature `X-CortIQ-Signature: t=…,v1=HMAC-SHA256("<t>.<body>")`.
 - Events = `WEBHOOK_EVENTS`: `uptime.*` from `site-uptime` (independent of Resend), `canary.hit` from `notify.ts`
   (`webhookData` allow-list). Payloads never carry IP, UA, referrer, IDs or tokens (`outgoing-webhooks.test.mjs`).
+
+---
+
+## Link check for customer sites (added 2026-12-24)
+
+Spec: `docs/superpowers/specs/2026-12-24-site-quality-checks-design.md` (phase 1; accessibility waits for the browser decision).
+
+- Owner starts it in Settings → Site quality (`start_link_check()`: only a site CortIQ has measured, one run per 20 h).
+  `site-quality` (pg_cron every minute, only while a run waits) works the queue in steps: 1 request/s per host, robots.txt,
+  `safeFetch`, max 200 pages and 2,000 addresses. Logic in `_shared/site-quality/`; no page content is stored.
+- Broken and server errors need two tries ≥ 10 min apart. `unclear` (401/403/429, bot check, timeout) is "Could not check",
+  never broken. Only a finished run closes findings, and only on pages it read (`finish_link_check()`).
+- Copy: what was tested and found; no score, no verdict on the site.
+
+---
+
+## MCP tenant isolation (added 2026-12-24)
+
+Runbook: `docs/runbooks/mcp-tenant-isolation.md`.
+
+- `mcp-server` and `public-api` read customer data only through a minted 60 s token with the claim `cortiq_site`
+  (`_shared/mcp/mint.ts`, `MCP_JWT_SECRET`); RESTRICTIVE policies `mcp_claim_*` enforce the site. No secret = 503, never
+  the service role. A new table or RPC in a tool needs a claim policy or a claim check.
+- The last owner of an organization cannot leave or be demoted (`keep_an_organization_owner` trigger).
+- A dashboard hook that keeps state in `useState` is remounted per site (`key={selectedSite.id}` in `Dashboard.tsx`).
 
 ---
 

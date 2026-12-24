@@ -65,7 +65,7 @@ export interface ScopedDb {
 // Extension points for later plans. Plan 1 leaves both empty; Plan 2 adds `ga4` to ToolServices, Plan 3 adds
 // `analytics` to ToolServices and `sql_hash`/`normalized_sql` to AuditDetail. Only pipeline.ts builds them.
 export interface ToolServices {
-  /** funnel_report_core for the authorized site (bound by the pipeline); from/to are inclusive site days. */
+  /** get_funnel_report for the authorized site (bound by the pipeline); from/to are inclusive site days. */
   funnelReport?(funnelId: string, from: string, to: string): PromiseLike<DbResult>;
 }
 // deno-lint-ignore no-empty-interface

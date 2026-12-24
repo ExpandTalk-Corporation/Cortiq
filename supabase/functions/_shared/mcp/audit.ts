@@ -4,7 +4,7 @@
 // rate_window), so ON CONFLICT DO NOTHING keeps one such row per key and hour. Other outcomes never conflict.
 import type { AuditDetail, DbClient, Permission } from './types.ts';
 
-export type AuditOutcome = 'ok' | 'denied_permission' | 'denied_site' | 'rate_limited' | 'rate_limit_unavailable'
+export type AuditOutcome = 'ok' | 'denied_permission' | 'denied_site' | 'denied_mint' | 'rate_limited' | 'rate_limit_unavailable'
   | 'invalid_input' | 'error';
 
 export interface AuditRow extends AuditDetail {

@@ -78,6 +78,14 @@ export function compileEdgeSource(code, { fetch = async () => { throw new Error(
   return exports;
 }
 
+// Answers the two reads mintClient (_shared/mcp/mint.ts) makes before any other read, so a test of mcp-server or
+// public-api sees only the calls it is about. The mint itself is tested in mcp-mint.test.mjs.
+export const withMint = (resolve, siteId = 's1') => (op) => {
+  if (op.rpc === 'mcp_mint_subject') return { data: 'owner-1', error: null };
+  if (op.table === 'sites' && op.columns === 'id') return { data: [{ id: siteId }], error: null };
+  return resolve(op);
+};
+
 export function mockDatabase(resolve, rpc) {
   const calls = [];
   // No explicit `rpc` argument: route rpc() calls through `resolve`, the same way table

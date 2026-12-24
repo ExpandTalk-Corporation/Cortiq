@@ -1,17 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadEdge, mockDatabase } from './edge-harness.mjs';
+import { loadEdge, mockDatabase, withMint } from './edge-harness.mjs';
 
 const KEY = 'ctq_' + 'b'.repeat(40);
 function db({ perms = ['analytics:read', 'records:read'], rate = true, fail = false } = {}) {
   const ops = [];
-  const { client } = mockDatabase((op) => {
+  const { client } = mockDatabase(withMint((op) => {
     ops.push(op);
     if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: perms, rate_limit: 1000, expires_at: null }], error: null };
     if (op.rpc === 'consume_rate_limit') return { data: rate, error: null };
     if (op.rpc === 'check_rate_limit') throw new Error('old rate limit must not be used');
     return fail ? { data: null, error: { message: 'column "secret_col" does not exist' } } : { data: [], error: null };
-  });
+  }));
   return { ops, client };
 }
 const get = (path) => new Request(`https://x.test/functions/v1/public-api/${path}`, { headers: { authorization: `Bearer ${KEY}` } });
@@ -91,10 +91,10 @@ test('legacy api/v1 prefix behaves the same as the nested route', async () => {
 });
 
 test('validate_api_key returns an error → 503', async () => {
-  const { client } = mockDatabase((op) => {
+  const { client } = mockDatabase(withMint((op) => {
     if (op.rpc === 'validate_api_key') return { data: null, error: { message: 'db down' } };
     return { data: [], error: null };
-  });
+  }));
   const h = await loadEdge('public-api', client, {});
   const res = await h(get('sites/s1/pages'));
   assert.equal(res.status, 503);
@@ -102,11 +102,11 @@ test('validate_api_key returns an error → 503', async () => {
 
 test('consume_rate_limit returns an error, or data null → 503', async () => {
   for (const rateResult of [{ data: null, error: { message: 'db down' } }, { data: null, error: null }]) {
-    const { client } = mockDatabase((op) => {
+    const { client } = mockDatabase(withMint((op) => {
       if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read'], rate_limit: 1000, expires_at: null }], error: null };
       if (op.rpc === 'consume_rate_limit') return rateResult;
       return { data: [], error: null };
-    });
+    }));
     const h = await loadEdge('public-api', client, {});
     const res = await h(get('sites/s1/pages'));
     assert.equal(res.status, 503);

@@ -63,7 +63,7 @@ test('simple daily rollups and assistant windows use the site day', () => {
     'ai-assistant/index.ts': /timeZone: await siteTimeZone\(client, siteId\)/,
     '_shared/mcp/tools/common.ts': /windowInZone\(sinceDay, untilDay, timeZone, now\)/,
     '_shared/mcp/tools/traffic.ts': /dayInZone\(String\(s\.started_at\), timeZone\)/,
-    '_shared/mcp/pipeline.ts': /await siteTimeZone\(client, siteId\)/,
+    '_shared/mcp/pipeline.ts': /await siteTimeZone\(minted, siteId\)/,
     'link-click-counter/index.ts': /const day = dayInZone\(new Date\(\), await siteTimeZone\(supabase, site!\.id\)\)/,
   };
   for (const [file, re] of Object.entries(uses)) {

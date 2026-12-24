@@ -4,6 +4,7 @@ import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
 import { callTool } from '../_shared/mcp/pipeline.ts';
 import { listTools } from '../_shared/mcp/registry.ts';
+import { mintClient } from '../_shared/mcp/mint.ts';
 import { ERRORS, KEY_HINT } from '../_shared/mcp/privacy.ts';
 import type { ErrorCode } from '../_shared/mcp/types.ts';
 
@@ -48,10 +49,12 @@ Deno.serve(async (req) => {
   // declares its size; the actual-length check below (after reading) is the backstop when it does not.
   const contentLength = req.headers.get('content-length');
   if (contentLength !== null && Number(contentLength) > MAX_BODY_BYTES) return error(null, 'payload_too_large');
-  const client = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+  const url = Deno.env.get('SUPABASE_URL') ?? '';
+  // Key check, rate limit, audit and usage log only. Tools read through a per-call client (_shared/mcp/mint.ts).
+  const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
   const started = Date.now();
   try {
-    const auth = await authenticate(req, client);
+    const auth = await authenticate(req, service);
     if ('error' in auth) return error(null, auth.error);
     const principal = auth.principal;
     if (!allowlisted(principal.primarySiteId)) return error(null, 'not_enabled');
@@ -67,7 +70,9 @@ Deno.serve(async (req) => {
 
     let res: Response;
     if (msg.method === 'tools/call') {
-      const out = await callTool({ client, principal }, msg.params?.name, msg.params?.arguments);
+      const mint = (siteId: string) => mintClient({ service, secret: Deno.env.get('MCP_JWT_SECRET'), url,
+        anonKey: Deno.env.get('SUPABASE_ANON_KEY') ?? '', create: createClient }, principal.keyId, siteId);
+      const out = await callTool({ service, mint, principal }, msg.params?.name, msg.params?.arguments);
       // M2: over the limit nothing more is written (callTool keeps one audit row per key and hour).
       if (!out.ok && out.code === 'rate_limited') return error(id, out.code);
       res = out.ok
@@ -76,7 +81,7 @@ Deno.serve(async (req) => {
     } else {
       // M2: every other method is charged one unit too, method_not_found included, so the usage log below is
       // bounded by the key's hourly limit.
-      const rate = await consumeRateLimit(client, principal.keyId, 1, principal.rateLimit);
+      const rate = await consumeRateLimit(service, principal.keyId, 1, principal.rateLimit);
       if (rate !== 'ok') return error(id, rate);
       if (msg.method === 'initialize') res = reply(id, { protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'cortiq-analytics', version: SERVER_VERSION } });
       else if (msg.method === 'tools/list') res = reply(id, { tools: listTools(principal).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema })) });
@@ -86,7 +91,7 @@ Deno.serve(async (req) => {
     }
 
     // Existing per-request usage log (shared with sentrisk-api); never blocks the reply. M8: no IP is stored.
-    const usage = client.rpc('log_api_usage', { p_api_key_id: principal.keyId, p_endpoint: endpointFor(msg.method), p_method: 'POST',
+    const usage = service.rpc('log_api_usage', { p_api_key_id: principal.keyId, p_endpoint: endpointFor(msg.method), p_method: 'POST',
       p_status_code: res.status, p_response_time_ms: Date.now() - started,
       p_request_ip: null, p_user_agent: req.headers.get('user-agent') ?? '' });
     (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(Promise.resolve(usage).catch(() => {}));

@@ -41,6 +41,8 @@ jobs:
           MCP_E2E_API_URL: ${{ env.API_URL }}
           MCP_E2E_SERVICE_KEY: ${{ env.SERVICE_ROLE_KEY }}
           MCP_E2E_DB_URL: ${{ env.DB_URL }}
+          MCP_E2E_ANON_KEY: ${{ env.ANON_KEY }}
+          MCP_E2E_JWT_SECRET: ${{ env.JWT_SECRET }}
       - if: failure()
         run: tail -200 /tmp/functions.log
       - if: always()

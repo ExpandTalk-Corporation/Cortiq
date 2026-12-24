@@ -3,7 +3,12 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to carry this plan out task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: plan, not started · 2026-12-08 · priority **P0** (blocks the first external allowlist id) · depends on Plan 1
+Status: **built 2026-12-24** (runbook `docs/runbooks/mcp-tenant-isolation.md`); live once `MCP_JWT_SECRET` is set.
+Deviations: migrations are `20261231200048`/`49`; ownership is `api_keys.created_by = sites.user_id`; `funnels` and
+`conversion_events` are covered too, `funnel_analytics` no longer exists; `get_funnel_report` replaces
+`funnel_report_core` and runs through the minted client; HS256 only, no ES256 path.
+
+Original status: plan · 2026-12-08 · priority **P0** (blocks the first external allowlist id) · depends on Plan 1
 (#237, live) and #244 (live)
 
 **Goal:** an MCP tool can only read rows of the one site its key is bound to, and Postgres enforces it, not only

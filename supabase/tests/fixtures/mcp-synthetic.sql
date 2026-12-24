@@ -36,7 +36,8 @@ FROM (VALUES
   ('00000000-0000-4000-c000-000000000006', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_LIM5_0000000000000006', 'A1 limit 5',  '{analytics:read}', 5,    NULL,                    true, '00000000-0000-4000-a000-00000000000a'),
   ('00000000-0000-4000-c000-000000000007', '00000000-0000-4000-b000-0000000000a2', 'ctq_test_A2_READ_0000000000000007', 'A2 read',     '{read}',           1000, NULL,                    true, '00000000-0000-4000-a000-00000000000a'),
   ('00000000-0000-4000-c000-000000000008', '00000000-0000-4000-b000-0000000000b1', 'ctq_test_B1_READ_0000000000000008', 'B1 read',     '{read}',           1000, NULL,                    true, '00000000-0000-4000-a000-00000000000b'),
-  ('00000000-0000-4000-c000-000000000009', '00000000-0000-4000-b000-0000000000b1', 'ctq_test_XFER_0000000000000009', 'B1 transferred', '{read}', 1000, NULL, true, '00000000-0000-4000-a000-00000000000a')
+  ('00000000-0000-4000-c000-000000000009', '00000000-0000-4000-b000-0000000000b1', 'ctq_test_XFER_0000000000000009', 'B1 transferred', '{read}', 1000, NULL, true, '00000000-0000-4000-a000-00000000000a'),
+  ('00000000-0000-4000-c000-00000000000a', '00000000-0000-4000-b000-0000000000a1', 'ctq_test_A1_RECS_0000000000000010', 'A1 records', '{read,records:read}', 1000, NULL, true, '00000000-0000-4000-a000-00000000000a')
 ) AS k(id, site, plain, name, perms, rl, exp, active, creator)
 ON CONFLICT (id) DO NOTHING;
 
@@ -136,3 +137,27 @@ SELECT v.a::uuid, v.b::uuid, v.c + n, v.d, v.e FROM (VALUES
   ('00000000-0000-4000-e000-000000000001', '00000000-0000-4000-b000-0000000000a1', 1, 'https://a1.example.test/docs', 3000),
   ('00000000-0000-4000-e000-000000000003', '00000000-0000-4000-b000-0000000000b1', 1, 'https://b1.example.test/MARKER-B', 3000)
 ) AS v(a, b, c, d, e) CROSS JOIN generate_series(0, 4) AS n;
+
+-- public-api: conversion rows (event_name is returned).
+INSERT INTO public.conversion_events (site_id, event_type, event_name)
+SELECT v.a::uuid, 'custom', v.b FROM (VALUES
+  ('00000000-0000-4000-b000-0000000000a1', 'a1-conversion'),
+  ('00000000-0000-4000-b000-0000000000b1', 'MARKER-B')
+) AS v(a, b) CROSS JOIN generate_series(0, 4) AS n;
+
+-- Plan 1b: A2 belongs to the same owner as A1, so only the cortiq_site claim keeps them apart. Copy A1's rows to A2 in
+-- every table that has none, so the isolation tests are not vacuous (mcp_claim_isolation.test.sql).
+DO $$
+DECLARE t text; has_id boolean;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['ai_agent_sessions', 'ai_agent_journey_steps', 'ai_bot_traffic', 'ai_search_traffic', 'behavioral_incidents',
+    'heatmap_data', 'link_click_counts', 'web_vitals', 'form_sessions', 'funnels', 'conversion_events'] LOOP
+    SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = format('public.%I', t)::regclass AND attname = 'id'
+                      AND atttypid = 'uuid'::regtype) INTO has_id;
+    EXECUTE format('INSERT INTO public.%1$I SELECT (jsonb_populate_record(NULL::public.%1$I, to_jsonb(x) || jsonb_build_object(''site_id'', %2$L)
+      || CASE WHEN %3$L THEN jsonb_build_object(''id'', gen_random_uuid()) ELSE ''{}''::jsonb END)).* FROM public.%1$I x WHERE x.site_id = %4$L',
+      t, '00000000-0000-4000-b000-0000000000a2', has_id, '00000000-0000-4000-b000-0000000000a1');
+  END LOOP;
+END $$;
+INSERT INTO public.user_interactions (session_id, page_view_id, interaction_type, timestamp_ms, element_tag)
+SELECT pv.session_id, pv.id, 'click', 1, 'a2-only' FROM public.page_views pv WHERE pv.site_id = '00000000-0000-4000-b000-0000000000a2';

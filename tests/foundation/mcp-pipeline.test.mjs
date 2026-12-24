@@ -13,7 +13,7 @@ function setup({ rate = true, rateError = null, rows = [{ id: 'r', url: '/a', vi
     return { data: op.range && op.range[0] > 0 ? [] : rows, error: null, count: rows.length };
   });
   const principal = Object.freeze({ keyId: 'k1', primarySiteId: 's1', siteIds: ['s1'], permissions: new Set(['analytics:read']), rateLimit: 1000, expiresAt: null });
-  return { calls, client, principal };
+  return { calls, service: client, mint: async () => ({ client }), principal };
 }
 // Fake tools have no small-count rule; the real rules are tested in mcp-small-counts.test.mjs.
 const keep = (_name, result) => result;
@@ -111,7 +111,7 @@ test('handler error returns a generic message and audits error', async () => {
     if (op.table === 'mcp_tool_calls') return { data: null, error: null };
     return { data: null, error: { message: 'relation "secret_internal" does not exist' } };
   });
-  const r = await callTool({ ...s, client }, 'cortiq_top_pages', {});
+  const r = await callTool({ ...s, service: client, mint: async () => ({ client }) }, 'cortiq_top_pages', {});
   assert.equal(r.code, 'tool_failed');
   assert.ok(!r.message.includes('secret_internal'));
   assert.equal(audits(calls)[0].outcome, 'error');
@@ -204,13 +204,53 @@ test('window tools get the site time zone in ctx; tools without a window skip th
   const windowed = () => ({ meta: { name: 'cortiq_fake', permission: 'analytics:read', costUnits: 1, tables: [],
     inputSchema: { type: 'object', properties: { since: { type: 'string', format: 'date' } }, additionalProperties: false } },
     handler: async (ctx) => { seen = ctx.timeZone; return {}; } });
-  assert.equal((await callTool({ ...s, client, suppress: keep, lookup: windowed }, 'cortiq_fake', {})).ok, true);
+  assert.equal((await callTool({ ...s, service: client, mint: async () => ({ client }), suppress: keep, lookup: windowed }, 'cortiq_fake', {})).ok, true);
   assert.equal(seen, 'Europe/Stockholm');
   clearSiteTimeZoneCache();
   s.calls.length = 0;
   const plain = () => ({ meta: { ...windowed().meta, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     handler: async (ctx) => { seen = ctx.timeZone; return {}; } });
-  await callTool({ ...s, client, suppress: keep, lookup: plain }, 'cortiq_fake', {});
+  await callTool({ ...s, service: client, mint: async () => ({ client }), suppress: keep, lookup: plain }, 'cortiq_fake', {});
   assert.equal(seen, 'UTC');
   assert.ok(!order(s.calls).includes('sites'), 'no sites read for a tool without since/until');
+});
+
+// Plan 1b: tools read through the per-request site client; the service role never reaches them.
+function split(mint) {
+  const service = [], minted = [];
+  const answer = (into) => mockDatabase((op) => {
+    into.push(op);
+    if (op.rpc === 'consume_rate_limit') return { data: true, error: null };
+    return { data: op.table === 'mcp_tool_calls' ? null : [], error: null, count: 0 };
+  }).client;
+  const mintedClient = answer(minted);
+  const asked = [];
+  const principal = { keyId: 'k1', primarySiteId: 's1', siteIds: ['s1'], permissions: new Set(['analytics:read']), rateLimit: 1000, expiresAt: null };
+  return { service, minted, asked, deps: { service: answer(service), principal, mint: async (id) => { asked.push(id); return mint ?? { client: mintedClient }; } } };
+}
+
+test('tool reads use the minted client; the service role only charges and audits', async () => {
+  const s = split();
+  const r = await callTool(s.deps, 'cortiq_top_pages', {});
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(s.asked, ['s1']);
+  assert.ok(order(s.minted).includes('page_views'));
+  assert.deepEqual([...new Set(order(s.service))].sort(), ['consume_rate_limit', 'mcp_tool_calls']);
+});
+
+test('no token → no read: refused looks like another site, an outage says unavailable', async () => {
+  for (const [error, code, outcome] of [['mint_refused', 'denied_site', 'denied_mint'], ['mint_unavailable', 'auth_unavailable', 'error']]) {
+    const s = split({ error });
+    const r = await callTool(s.deps, 'cortiq_top_pages', {});
+    assert.deepEqual([r.ok, r.code], [false, code]);
+    assert.equal(s.minted.length, 0);
+    assert.equal(audits(s.service)[0].outcome, outcome);
+  }
+});
+
+test('a denied call or bad input never asks for a token', async () => {
+  const s = split();
+  await callTool(s.deps, 'cortiq_top_pages', { site_id: 's2' });
+  await callTool(s.deps, 'cortiq_top_pages', { limit: 'x' });
+  assert.deepEqual(s.asked, []);
 });

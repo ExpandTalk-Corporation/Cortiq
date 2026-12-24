@@ -1,18 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadEdge, mockDatabase } from './edge-harness.mjs';
+import { loadEdge, mockDatabase, withMint } from './edge-harness.mjs';
 
 const KEY = 'ctq_' + 'a'.repeat(40);
 function db({ valid = true, rate = true } = {}) {
   const ops = [];
-  const { client } = mockDatabase((op) => {
+  const { client } = mockDatabase(withMint((op) => {
     ops.push(op);
     if (op.rpc === 'validate_api_key') return valid
       ? { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read'], rate_limit: 1000, expires_at: null }], error: null }
       : { data: [], error: null };
     if (op.rpc === 'consume_rate_limit') return { data: rate, error: null };
     return { data: [], error: null, count: 0 };
-  });
+  }));
   return { ops, client };
 }
 const rpc = (method, params = {}) => JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
@@ -98,7 +98,7 @@ test('every response carries Cache-Control: no-store and X-Content-Type-Options:
 // F3 (task-10-fixes-r1.md): privacy.ts documents error.data.code but the transport never emitted it.
 // -32003 is shared by auth_unavailable/rate_limit_unavailable — only data.code tells them apart.
 function dbWithRpcError(which) {
-  return mockDatabase((op) => {
+  return mockDatabase(withMint((op) => {
     if (op.rpc === 'validate_api_key') {
       if (which === 'validate_api_key') return { data: null, error: { message: 'boom' } };
       return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read'], rate_limit: 1000, expires_at: null }], error: null };
@@ -108,7 +108,7 @@ function dbWithRpcError(which) {
       return { data: true, error: null };
     }
     return { data: [], error: null, count: 0 };
-  }).client;
+  })).client;
 }
 
 test('error.data.code disambiguates the shared -32003 rpc code', async () => {

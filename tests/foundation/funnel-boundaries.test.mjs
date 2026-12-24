@@ -34,7 +34,7 @@ test('no Edge Function selects session_events or funnel_daily rows', () => {
 });
 
 test('MCP: funnel tool reads the report through the pipeline service; funnel_analytics and funnel-analyzer are gone', () => {
-  assert.match(read('supabase/functions/_shared/mcp/pipeline.ts'), /rpc\('funnel_report_core', \{ p_site_id: siteId,/);
+  assert.match(read('supabase/functions/_shared/mcp/pipeline.ts'), /minted\.rpc\('get_funnel_report', \{ p_site_id: siteId,/);
   assert.match(read('supabase/functions/_shared/mcp/tools/forms.ts'), /ctx\.services\.funnelReport\(/);
   const mcpFiles = walk('supabase/functions/_shared/mcp').concat('supabase/functions/mcp-server/index.ts');
   assert.deepEqual(mcpFiles.filter((f) => /funnel_analytics/.test(read(f))), []);
@@ -51,7 +51,7 @@ function mcp(answer) {
     return answer(op);
   });
   const principal = Object.freeze({ keyId: 'k1', primarySiteId: SITE, siteIds: [SITE], permissions: new Set(['analytics:read']), rateLimit: 1000, expiresAt: null });
-  return { calls, client, principal, now: new Date('2026-12-12T12:00:00Z'), suppress: (_n, r) => r };
+  return { calls, service: client, mint: async () => ({ client }), principal, now: new Date('2026-12-12T12:00:00Z'), suppress: (_n, r) => r };
 }
 
 test('funnel tool without funnel_id lists the active funnels of the key\'s site', async () => {
@@ -63,16 +63,16 @@ test('funnel tool without funnel_id lists the active funnels of the key\'s site'
   assert.deepEqual(read.filters, [['site_id', SITE], ['is_active', true]]);
 });
 
-test('funnel tool with funnel_id passes the key\'s site id and inclusive days to funnel_report_core', async () => {
-  const s = mcp((op) => (op.rpc === 'funnel_report_core' ? { data: { funnel_id: FUNNEL, steps: [] }, error: null } : { data: [], error: null }));
+test('funnel tool with funnel_id passes the key\'s site id and inclusive days to get_funnel_report', async () => {
+  const s = mcp((op) => (op.rpc === 'get_funnel_report' ? { data: { funnel_id: FUNNEL, steps: [] }, error: null } : { data: [], error: null }));
   const r = await callTool(s, 'cortiq_funnel_completion', { since: '2026-12-01', until: '2026-12-11', funnel_id: FUNNEL });
   assert.equal(r.ok, true);
-  const rpc = s.calls.filter((c) => c.rpc === 'funnel_report_core');
+  const rpc = s.calls.filter((c) => c.rpc === 'get_funnel_report');
   assert.deepEqual(rpc.map((c) => c.args), [{ p_site_id: SITE, p_funnel_id: FUNNEL, p_from: '2026-12-01', p_to: '2026-12-10' }]);
 });
 
 test('funnel tool: a site_id argument never reaches the report, and another site\'s funnel is not found', async () => {
-  const s = mcp((op) => (op.rpc === 'funnel_report_core' ? { data: null, error: { code: 'P0002', message: 'funnel not found' } } : { data: [], error: null }));
+  const s = mcp((op) => (op.rpc === 'get_funnel_report' ? { data: null, error: { code: 'P0002', message: 'funnel not found' } } : { data: [], error: null }));
   const r = await callTool(s, 'cortiq_funnel_completion', { since: '2026-12-01', until: '2026-12-11', funnel_id: FUNNEL });
   assert.deepEqual(r.result, { error: 'funnel not found for this site' });
 });

@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
 import { authenticate } from '../_shared/mcp/principal.ts';
 import { consumeRateLimit } from '../_shared/mcp/rate-limit.ts';
+import { mintClient } from '../_shared/mcp/mint.ts';
 import { urlPath } from '../_shared/mcp/privacy.ts';
 import { readAll } from '../_shared/read-all.ts';
 import { SMALL_COUNT_MIN } from '../_shared/mcp/small-counts.ts';
@@ -294,14 +295,13 @@ serve(async (req) => {
     return json(405, { error: 'Method not allowed' }, { 'Allow': 'GET, OPTIONS' });
   }
 
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  );
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  // Key check, rate limit and usage log only. Customer data is read through `reads` below.
+  const service = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
 
   try {
     // Shared MCP key auth (spec §5.1–5.2): Bearer-only, no x-api-key fallback.
-    const auth = await authenticate(req, supabase);
+    const auth = await authenticate(req, service);
     if ('error' in auth) {
       return json(
         auth.error === 'auth_unavailable' ? 503 : 401,
@@ -315,7 +315,7 @@ serve(async (req) => {
     }
 
     // Atomic, fail-closed rate limit (spec §5.3) in place of the old check_rate_limit read-then-log.
-    const rate = await consumeRateLimit(supabase, principal.keyId, 1, principal.rateLimit);
+    const rate = await consumeRateLimit(service, principal.keyId, 1, principal.rateLimit);
     if (rate === 'rate_limited') {
       return json(429, { error: 'Rate limit exceeded', retry_after: 3600 }, {
         'X-RateLimit-Limit': principal.rateLimit.toString(),
@@ -340,9 +340,18 @@ serve(async (req) => {
     const pathParts = resolveRoute(url.pathname);
     const endpoint = url.pathname;
 
+    // Same per-request credential as the MCP tools (_shared/mcp/mint.ts): the database limits it to the key's site and
+    // to reading. No fallback to the service role.
+    const access = await mintClient({ service, secret: Deno.env.get('MCP_JWT_SECRET'), url: supabaseUrl,
+      anonKey: Deno.env.get('SUPABASE_ANON_KEY') ?? '', create: createClient }, principal.keyId, principal.primarySiteId);
+    if ('error' in access) {
+      return access.error === 'mint_refused' ? json(403, { error: 'Forbidden' }) : json(503, { error: 'Service unavailable' });
+    }
+    const reads = access.client;
+
     let data: any;
     if (pathParts.length === 1 && pathParts[0] === 'sites') {
-      data = await handleGetSites(principal.primarySiteId, supabase);
+      data = await handleGetSites(principal.primarySiteId, reads);
     } else if (pathParts.length === 3 && pathParts[0] === 'sites') {
       // pathParts[1] (the path's {siteId}) is used only for this comparison — every handler
       // below is always called with principal.primarySiteId, never the path segment.
@@ -358,22 +367,22 @@ serve(async (req) => {
 
       switch (resource) {
         case 'visits':
-          data = await handleGetVisits(principal.primarySiteId, params, supabase);
+          data = await handleGetVisits(principal.primarySiteId, params, reads);
           break;
         case 'pages':
-          data = await handleGetPages(principal.primarySiteId, params, supabase);
+          data = await handleGetPages(principal.primarySiteId, params, reads);
           break;
         case 'referrers':
-          data = await handleGetReferrers(principal.primarySiteId, params, supabase);
+          data = await handleGetReferrers(principal.primarySiteId, params, reads);
           break;
         case 'agents':
-          data = await handleGetAgents(principal.primarySiteId, params, supabase);
+          data = await handleGetAgents(principal.primarySiteId, params, reads);
           break;
         case 'conversions':
-          data = await handleGetConversions(principal.primarySiteId, params, supabase);
+          data = await handleGetConversions(principal.primarySiteId, params, reads);
           break;
         case 'heatmaps':
-          data = await handleGetHeatmaps(principal.primarySiteId, params, supabase);
+          data = await handleGetHeatmaps(principal.primarySiteId, params, reads);
           break;
         default:
           return json(404, { error: 'Unknown resource' });
@@ -397,7 +406,7 @@ serve(async (req) => {
       responseTime,
       requestIp,
       userAgent,
-      supabase
+      service
     );
 
     const commonHeaders = {

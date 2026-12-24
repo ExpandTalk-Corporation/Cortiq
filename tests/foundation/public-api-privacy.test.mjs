@@ -2,7 +2,7 @@
 // referrer hostname only, no session id or element selector — and the raw x-forwarded-for is never logged.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadEdge, mockDatabase } from './edge-harness.mjs';
+import { loadEdge, mockDatabase, withMint } from './edge-harness.mjs';
 
 const KEY = 'ctq_' + 'c'.repeat(40);
 const SECRET = 'jane.doe@example.com';
@@ -19,7 +19,7 @@ const ROWS = {
 
 function db() {
   const ops = [];
-  const { client } = mockDatabase((op) => {
+  const { client } = mockDatabase(withMint((op) => {
     ops.push(op);
     if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['analytics:read', 'records:read'], rate_limit: 1000, expires_at: null }], error: null };
     if (op.rpc === 'consume_rate_limit') return { data: true, error: null };
@@ -27,7 +27,7 @@ function db() {
     // Like PostgREST: only the selected columns come back (`name:col` aliases are not used on these tables).
     const cols = String(op.columns ?? '').split(',').map((c) => c.trim());
     return { data: (ROWS[op.table] ?? []).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => cols.includes(k)))), error: null };
-  });
+  }));
   return { ops, client };
 }
 const get = (path) => new Request(`https://x.test/functions/v1/public-api/sites/s1/${path}`,
@@ -62,12 +62,12 @@ test('values become paths and hostnames', async () => {
 test('referrers: a hostname with fewer than 5 sessions is left out', async () => {
   const sessions = [...Array(5)].map(() => ({ referrer_url: 'https://big.example.org/a' }))
     .concat([...Array(4)].map(() => ({ referrer_url: 'https://small.example.org/b' })));
-  const { client } = mockDatabase((op) => {
+  const { client } = mockDatabase(withMint((op) => {
     if (op.rpc === 'validate_api_key') return { data: [{ api_key_id: 'k1', company_id: null, site_id: 's1', permissions: ['read'], rate_limit: 1000, expires_at: null }], error: null };
     if (op.rpc === 'consume_rate_limit') return { data: true, error: null };
     if (op.rpc) return { data: null, error: null };
     return { data: op.table === 'tracking_sessions' ? sessions : [], error: null };
-  });
+  }));
   const h = await loadEdge('public-api', client, {});
   assert.deepEqual(await (await h(get('referrers'))).json(), [{ domain: 'big.example.org', visits: 5 }]);
 });

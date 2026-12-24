@@ -106,7 +106,7 @@ test('the pipeline applies the rule: a one-session page never reaches the caller
     return { data: op.range && op.range[0] > 0 ? [] : [{ url: '/only-me', session_id: 's-1', viewed_at: '2026-01-02' }], error: null };
   });
   const principal = Object.freeze({ keyId: 'k1', primarySiteId: 's1', siteIds: ['s1'], permissions: new Set(['analytics:read']), rateLimit: 1000, expiresAt: null });
-  const r = await callTool({ client, principal }, 'cortiq_top_pages', {});
+  const r = await callTool({ service: client, mint: async () => ({ client }), principal }, 'cortiq_top_pages', {});
   assert.equal(r.ok, true);
   assert.deepEqual(r.result.pages, []);
   assert.equal(r.result.suppressed_groups, 1);
