@@ -14,6 +14,7 @@ import { useAnalytics } from '@/hooks/useAnalytics';
 import { useFilterParams } from '@/hooks/useFilterParams';
 import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
 
+const SiteQualityTab           = lazy(() => import('./tabs/SiteQualityTab').then(m => ({ default: m.SiteQualityTab })));
 const HeatmapTab               = lazy(() => import('./tabs/HeatmapTab').then(m => ({ default: m.HeatmapTab })));
 const AnalyticsTab             = lazy(() => import('./tabs/AnalyticsTab').then(m => ({ default: m.AnalyticsTab })));
 const AdsTab                   = lazy(() => import('./tabs/AdsTab').then(m => ({ default: m.AdsTab })));
@@ -102,7 +103,7 @@ const FILTER_NOTES: Record<string, FilterScopeNotes> = {
 // no "does not apply the filter" notice.
 const NO_FILTER_NOTICE = new Set([
   'overview', 'realtime', 'alerts',
-  'setup', 'consent', 'markets', 'integrations', 'cortiq-api', 'api-keys', 'gdpr', 'notifications', 'tag-manager',
+  'setup', 'site-quality', 'consent', 'markets', 'integrations', 'cortiq-api', 'api-keys', 'gdpr', 'notifications', 'tag-manager',
   'utm-segments', 'agent-macros', 'agent-registry', 'conversion-goals', 'report-builder',
 ]);
 
@@ -291,6 +292,12 @@ function DashboardTabsInner({ selectedSite, onSiteDeleted, onSiteUpdated, active
       <TabsContent value="setup" className="space-y-6">
         <TabErrorBoundary tabName="Setup">
           <SetupTab selectedSite={selectedSite} onSiteDeleted={onSiteDeleted} onSiteUpdated={onSiteUpdated} onNavigate={setActiveTab} />
+        </TabErrorBoundary>
+      </TabsContent>
+
+      <TabsContent value="site-quality" className="space-y-6">
+        <TabErrorBoundary tabName="Site quality">
+          <SiteQualityTab selectedSite={selectedSite} />
         </TabErrorBoundary>
       </TabsContent>
 

@@ -8841,6 +8841,120 @@ export type Database = {
           },
         ]
       }
+      site_quality_findings: {
+        Row: {
+          first_seen_at: string
+          http_status: number | null
+          id: string
+          kind: string
+          last_seen_at: string
+          link_text: string
+          page_path: string
+          reason: string | null
+          resolved_at: string | null
+          site_id: string
+          state: string
+          target: string
+        }
+        ComputedFields: never
+        Insert: {
+          first_seen_at?: string
+          http_status?: number | null
+          id?: string
+          kind?: string
+          last_seen_at?: string
+          link_text?: string
+          page_path: string
+          reason?: string | null
+          resolved_at?: string | null
+          site_id: string
+          state: string
+          target: string
+        }
+        Update: {
+          first_seen_at?: string
+          http_status?: number | null
+          id?: string
+          kind?: string
+          last_seen_at?: string
+          link_text?: string
+          page_path?: string
+          reason?: string | null
+          resolved_at?: string | null
+          site_id?: string
+          state?: string
+          target?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_quality_findings_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_quality_runs: {
+        Row: {
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          kind: string
+          links_found: number | null
+          links_tested: number | null
+          next_step_at: string
+          pages_found: number | null
+          pages_planned: number | null
+          pages_tested: number | null
+          site_id: string
+          started_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          links_found?: number | null
+          links_tested?: number | null
+          next_step_at?: string
+          pages_found?: number | null
+          pages_planned?: number | null
+          pages_tested?: number | null
+          site_id: string
+          started_at?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          links_found?: number | null
+          links_tested?: number | null
+          next_step_at?: string
+          pages_found?: number | null
+          pages_planned?: number | null
+          pages_tested?: number | null
+          site_id?: string
+          started_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_quality_runs_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       site_secrets: {
         Row: {
           bing_api_key_sealed: string | null
@@ -12732,6 +12846,23 @@ export type Database = {
           tool: string
         }[]
       }
+      get_link_findings: {
+        Args: { p_site_id: string }
+        Returns: {
+          first_seen_at: string
+          http_status: number
+          last_seen_at: string
+          link_text: string
+          page_count: number
+          pages: string[]
+          reason: string
+          state: string
+          target: string
+          total: number
+          views: number
+        }[]
+      }
+      start_link_check: { Args: { p_site_id: string }; Returns: string }
       get_measurement_health: {
         Args: { p_now?: string; p_site_id: string }
         Returns: Json

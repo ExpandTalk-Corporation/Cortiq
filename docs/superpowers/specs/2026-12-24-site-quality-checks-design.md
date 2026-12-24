@@ -1,6 +1,7 @@
 # Site quality: accessibility and link checks for customer sites
 
-Status: draft for owner decision, 2026-12-24. Nothing is built. Our own site is already checked in CI
+Status: **phase 1 (links) built 2026-12-24** (`site-quality` function, `20261231200050_site_quality_links.sql`, Settings →
+Site quality). Phase 2 (accessibility) waits for the browser decision below. Our own site is already checked in CI
 (`scripts/a11y-check.mjs`, `scripts/link-check.mjs`, `.github/workflows/site-quality.yml`).
 
 ## Goal

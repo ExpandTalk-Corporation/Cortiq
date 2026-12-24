@@ -140,6 +140,9 @@ verify_jwt = false
 [functions.weekly-report]
 verify_jwt = false
 
+[functions.site-quality]
+verify_jwt = false
+
 [functions.csp-report]
 verify_jwt = false
 
