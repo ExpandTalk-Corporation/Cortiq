@@ -89,6 +89,11 @@ function injectDates(html, { title, description, canonical, published, modified 
   return html.replace('</head>', `    ${tags}\n  </head>`);
 }
 
+// data-path tells src/main.tsx which address the HTML was rendered for; it hydrates only on a match ('*' = any, 404.html).
+const withApp = (html, path, appHtml) => html
+  .replace('<div id="root">', () => `<div id="root" data-path="${path}">`)
+  .replace('<!--app-html-->', () => appHtml);
+
 let rendered = 0;
 let errors = 0;
 
@@ -96,7 +101,7 @@ for (const route of MARKETING_ROUTES) {
   const url = route.path;
   try {
     const appHtml = render(url);
-    let html = template.replace('<!--app-html-->', appHtml);
+    let html = withApp(template, url, appHtml);
     if (route.lang) html = html.replace('<html lang="en"', `<html lang="${route.lang}"`);
     html = injectSEO(html, { title: route.title, description: route.description, canonical: SITE_ORIGIN + url });
     const modified = lastmod(route.source);
@@ -119,7 +124,7 @@ for (const route of MARKETING_ROUTES) {
 
 // 404.html: the ErrorDocument in public/.htaccess. Never indexed, no canonical, not in the sitemap.
 try {
-  const html = injectSEO(template.replace('<!--app-html-->', render('/404.html')), {
+  const html = injectSEO(withApp(template, '*', render('/404.html')), {
     title: 'Page not found — CortIQ',
     description: 'The page you are looking for does not exist or has moved.',
     canonical: SITE_ORIGIN + '/',

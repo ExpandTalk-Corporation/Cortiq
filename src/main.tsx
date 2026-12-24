@@ -11,8 +11,12 @@ window.addEventListener('vite:preloadError', () => {
 
 const root = document.getElementById('root')!;
 
-// If the root already contains SSG-rendered HTML, hydrate instead of overwriting.
-if (root.innerHTML.trim() && root.innerHTML.trim() !== '<!--app-html-->') {
+// Hydrate only when the HTML in the root was prerendered for this address (scripts/prerender.mjs writes data-path; '*' is
+// the 404 page). Sign-in, the dashboard and other client-only routes are served the home page's HTML: hydrating that
+// would fail (React #418/#423), so it is replaced instead.
+const prerenderedFor = root.dataset.path;
+const here = window.location.pathname.replace(/\/*$/, '/');
+if (prerenderedFor === '*' || prerenderedFor === here) {
   hydrateRoot(root, <App />);
 } else {
   createRoot(root).render(<App />);

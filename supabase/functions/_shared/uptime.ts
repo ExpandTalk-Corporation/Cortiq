@@ -3,6 +3,7 @@
 // Shared by the site-uptime Edge Function and the dashboard (src/components/dashboard/overview/PipelineAlerts.tsx).
 import { safeFetch } from './safe-fetch.ts';
 import type { Resolver } from './safe-url.ts';
+import { hasSnippet, isChallengePage } from './challenge-page.ts';
 
 export type UptimeKind = 'down' | 'snippet_missing';
 
@@ -31,11 +32,6 @@ const TIMEOUT_MS = 15_000;
 const MAX_BODY = 1_000_000;
 const MAX_HOPS = 5;
 
-// The install snippet, the WordPress plugin and self-hosted copies all leave one of these in the HTML.
-const SNIPPET = /cortiqConfig|<script\b[^>]*\bsrc=["'][^"']*cortiq/i;
-// Bot challenges and walls that answer our fetch differently from a visitor.
-export const CHALLENGE = /cf-chl|challenges\.cloudflare\.com|Just a moment\.\.\.|Attention Required! \| Cloudflare|captcha-delivery\.com|verify you are human/i;
-
 /** https://<host>/ for a sites.domain value ("ekonom.biz", "https://www.x.se/"), or null. */
 export function siteUrl(domain: string | null | undefined): string | null {
   const raw = (domain ?? '').trim();
@@ -48,9 +44,7 @@ export function siteUrl(domain: string | null | undefined): string | null {
   }
 }
 
-export function hasSnippet(html: string): boolean {
-  return SNIPPET.test(html);
-}
+export { hasSnippet };
 
 // Tracker version in the home page HTML: a pinned SRI install loads /v/<x.y.z>/cortiq.js, the WordPress
 // plugin adds ?ver=<x.y.z> to its cortiq*.js, and a vendored copy may carry spa-tracking.js?v=<x.y.z>.
@@ -64,7 +58,7 @@ export function snippetVersion(html: string): string | null {
 
 /** Judges the final response of a check. */
 export function classify(status: number, body: string): UptimeCheck {
-  if (CHALLENGE.test(body)) return { problem: 'inconclusive', status, detail: 'Bot challenge', snippetFound: null, snippetVersion: null };
+  if (isChallengePage(status, body)) return { problem: 'inconclusive', status, detail: 'Bot challenge', snippetFound: null, snippetVersion: null };
   if (status >= 200 && status < 300) return { problem: null, status, detail: null, snippetFound: hasSnippet(body), snippetVersion: snippetVersion(body) };
   // Basic auth (staging) or rate limiting says nothing about whether visitors reach the site.
   if (status === 401 || status === 429) return { problem: 'inconclusive', status, detail: `HTTP ${status}`, snippetFound: null, snippetVersion: null };

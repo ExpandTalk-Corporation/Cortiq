@@ -32,12 +32,15 @@ const jobs = VIEWPORTS.flatMap((viewport) => pages.map((page) => ({ viewport, pa
 const total = jobs.length;
 const violations = new Map();
 const errors = [];
+let failed = 0;
 
 async function scan({ viewport, page: url }) {
   // bypassCSP: axe is injected as an inline script, which the site policy blocks.
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce', bypassCSP: true });
   try {
     const page = await context.newPage();
+    // An uncaught error, such as a failed hydration, fails the run like a violation does.
+    page.on('pageerror', (e) => errors.push(`${url} [${viewport.width}] page error: ${e.message.slice(0, 160)}`));
     // Only the built site is tested: nothing is sent to Supabase or any other host.
     await page.route('**/*', (r) => (r.request().url().startsWith(site.origin) ? r.continue() : r.abort()));
     await page.goto(site.origin + url, { waitUntil: 'load', timeout: 30_000 });
@@ -52,6 +55,7 @@ async function scan({ viewport, page: url }) {
       violations.set(v.id, entry);
     }
   } catch (err) {
+    failed++;
     errors.push(`${url} [${viewport.width}] ${err.message.split('\n')[0]}`);
   } finally {
     await context.close();
@@ -64,7 +68,7 @@ await Promise.all(Array.from({ length: WORKERS }, async () => {
 await browser.close();
 site.close();
 
-console.log(`axe-core: ${pages.length} pages, ${total - errors.length} of ${total} scans done, ${violations.size} rules violated.`);
+console.log(`axe-core: ${pages.length} pages, ${total - failed} of ${total} scans done, ${violations.size} rules violated.`);
 for (const { id, impact, help, helpUrl, nodes } of violations.values()) {
   console.log(`\n${id} (${impact}): ${help}\n  ${helpUrl}\n  ${nodes.length} elements on ${new Set(nodes.map((n) => n.url)).size} pages`);
   for (const n of nodes.slice(0, 10)) console.log(`  ${n.url} [${n.width}] ${n.target}\n    ${n.html.slice(0, 160)}\n    ${n.why}`);

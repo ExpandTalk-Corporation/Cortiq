@@ -77,6 +77,6 @@ export const MATERIAL_SETTINGS = ['tracking_mode', 'aggregate_measurement', 'con
   'conversion_goals'] as const;
 
 export function seriesForChange(setting: string): SeriesKey[] {
-  const v = Object.hasOwn(CHANGE_SERIES, setting) ? CHANGE_SERIES[setting] : [];
+  const v = Object.prototype.hasOwnProperty.call(CHANGE_SERIES, setting) ? CHANGE_SERIES[setting] : [];
   return v === 'all' ? [...SERIES_KEYS] : [...v];
 }

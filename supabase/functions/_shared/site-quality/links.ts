@@ -1,7 +1,7 @@
 // Link check, pure part (spec 2026-12-24-site-quality-checks-design.md): read the links of a page, judge an answer,
 // read robots.txt. Links that JavaScript adds after load are not in the HTML and are not seen; the UI says so.
 import { looksIdentifying } from '../aggregate.js';
-import { CHALLENGE } from '../uptime.ts';
+import { dropBlocks, isChallengePage } from '../challenge-page.ts';
 
 export const LINK_UA = 'CortIQ-LinkCheck/1.0 (+https://cortiq.se/)';
 const UA_TOKEN = 'cortiq-linkcheck';
@@ -71,25 +71,10 @@ export function extractLinks(html: string, pageUrl: string): PageLink[] {
   return [...out.values()];
 }
 
-/** Removes comments, scripts, styles and templates in one pass. */
-function dropBlocks(html: string): string {
-  const ends: Record<string, string> = { '<!--': '-->', '<script': '</script', '<style': '</style', '<template': '</template' };
-  const lower = html.toLowerCase();
-  let out = '', pos = 0;
-  for (const m of lower.matchAll(/<!--|<script\b|<style\b|<template\b/g)) {
-    if (m.index < pos) continue;
-    out += html.slice(pos, m.index);
-    const end = lower.indexOf(ends[m[0]], m.index + m[0].length);
-    if (end < 0) return out;                 // never closed: a browser reads nothing after it either
-    pos = end + ends[m[0]].length;
-  }
-  return out + html.slice(pos);
-}
-
 export function judgeResponse(url: string, r: { status: number; hops: unknown[]; body: string }): Judgement {
   const j = (state: LinkState, reason: string | null): Judgement => ({ state, reason, status: r.status });
   if (r.status === 404 || r.status === 410) return j('broken', r.status === 404 ? 'Page not found' : 'Page removed');
-  if (CHALLENGE.test(r.body)) return j('unclear', 'The site answers with a bot check');
+  if (isChallengePage(r.status, r.body)) return j('unclear', 'The site answers with a bot check');
   if (r.status >= 500 && r.status !== 999) return j('server_error', 'The server answered with an error');
   if (r.status === 401) return j('unclear', 'Needs a login');
   if (r.status === 403 || r.status === 429 || r.status === 999) return j('unclear', 'The site refuses automatic checks');

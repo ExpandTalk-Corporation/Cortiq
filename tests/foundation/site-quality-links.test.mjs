@@ -36,6 +36,7 @@ test('states follow the spec; unclear is never called broken', () => {
     ['broken', 'broken', 'server_error', 'server_error', 'unclear', 'unclear', 'unclear', 'unclear', 'unclear', 'ok']);
   assert.deepEqual([r(200, 2), r(200, 3)], ['ok', 'redirect_chain']);
   assert.equal(r(503, 1, 'Just a moment... cf-chl'), 'unclear');
+  assert.equal(r(200, 1, '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>' + 'Contact us today. '.repeat(40)), 'ok', 'a form with Turnstile is the page');
   assert.equal(judgeResponse('http://x.test/', { status: 200, hops: [{}], body: '' }).state, 'insecure');
   const e = (msg, name) => judgeError(Object.assign(new Error(msg), name ? { name } : {})).state;
   assert.deepEqual([e('dns error: failed to lookup address'), e('Too many redirects'), e('Blocked host'), e('x', 'TimeoutError'), e('connection refused')],

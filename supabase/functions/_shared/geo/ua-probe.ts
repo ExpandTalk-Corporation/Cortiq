@@ -8,7 +8,7 @@
 // CortIQ's own ingest paths drop it (ai-bot-registry.ts).
 import { AI_BOT_REGISTRY, CORTIQ_PROBE_MARKER, type BotCategory } from '../ai-bot-registry.ts';
 import type { safeFetch } from '../safe-fetch.ts';
-import { CHALLENGE } from '../uptime.ts';
+import { isChallengePage } from '../challenge-page.ts';
 
 export const UA_PROBE_VERSION = 2;
 
@@ -68,7 +68,7 @@ const isOk = (s: number | null) => s !== null && s >= 200 && s < 300;
 export function classifyProbe(httpStatus: number | null, body: string, baselineOk: boolean): { status: ProbeStatus; reason: ProbeReason } {
   if (httpStatus === null) return { status: 'inconclusive', reason: 'no_answer' };
   if (BLOCK_PAGE.test(body)) return baselineOk ? { status: 'blocked', reason: 'block_page' } : { status: 'inconclusive', reason: 'baseline_failed' };
-  if (CHALLENGE.test(body)) return { status: 'inconclusive', reason: 'challenge' };
+  if (isChallengePage(httpStatus, body)) return { status: 'inconclusive', reason: 'challenge' };
   if (httpStatus === 401 || httpStatus === 429) return { status: 'inconclusive', reason: 'auth_or_rate_limit' };
   if (isOk(httpStatus)) return { status: 'allowed', reason: 'loaded' };
   if (httpStatus >= 500) return { status: 'inconclusive', reason: 'server_error' };

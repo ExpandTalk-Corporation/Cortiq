@@ -130,6 +130,14 @@ test('siteUrl, snippet detection and classification', () => {
   assert.equal(classify(403, 'Webbplatsen har stängts').problem, 'down');
   assert.equal(classify(503, '<title>Just a moment...</title>').problem, 'inconclusive');
   assert.equal(classify(200, 'challenges.cloudflare.com').problem, 'inconclusive');
+  // A captcha field in an ordinary form is not a challenge page: a missing snippet must still be found there.
+  const turnstile = '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>';
+  assert.deepEqual([classify(200, turnstile + '<p>' + 'Contact us today. '.repeat(40)).problem, classify(200, turnstile + '<p>' + 'Contact us today. '.repeat(40)).snippetFound], [null, false]);
+  assert.equal(classify(200, turnstile + '<script>window.cortiqConfig={}</script>').snippetFound, true);
+  assert.equal(classify(403, turnstile + 'word '.repeat(200)).problem, 'inconclusive');
+  const started = Date.now();
+  for (const s of ['<script>', '<!--', '<a ', '<']) classify(200, 'challenges.cloudflare.com' + s.repeat(200_000));
+  assert.ok(Date.now() - started < 10_000);
   assert.equal(classify(401, '').problem, 'inconclusive');
   assert.equal(classify(500, '').detail, 'HTTP 500');
 });
