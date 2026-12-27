@@ -15,6 +15,9 @@ import { useAggregateStats } from '@/hooks/useAggregateStats';
 import type { Site } from '@/types/dashboard';
 import { LoadError } from '@/components/dashboard/LoadError';
 import { NotMeasured } from '@/components/dashboard/NotMeasured';
+import { MeasurementGapNote } from '@/components/dashboard/MeasurementGapNote';
+import { useDataQuality } from '@/hooks/useDataQuality';
+import { missingDays, neverMeasured } from '@/lib/dataQuality';
 import { VendorDaysNote } from '@/components/dashboard/VendorDaysNote';
 
 // The coverage-gap story in four layers:
@@ -30,6 +33,8 @@ export function ConsentImpact({ selectedSite }: { selectedSite: Site }) {
   const from = addDays(to, -29);
 
   const aggregate = useAggregateStats(selectedSite.id, from, to, aggregateOn);
+  const quality = useDataQuality(selectedSite.id, from, to, ['page_views']);
+  const missing = missingDays(quality.data ?? [], 'page_views', from, to, to);
   const layers = useQuery({
     queryKey: ['consent-impact', selectedSite.id, from, to, tz],
     queryFn: async () => {
@@ -155,8 +160,15 @@ export function ConsentImpact({ selectedSite }: { selectedSite: Site }) {
                 <Eye className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{fmt(layers.data.consentedPageViews)}</div>
-                <p className="text-xs text-muted-foreground">page views of visitors who accepted analytics</p>
+                {neverMeasured(layers.data.consentedPageViews, missing) ? (
+                  <NotMeasured hint="The tracking script has recorded nothing in this period." tab="setup" />
+                ) : (
+                  <>
+                    <div className="text-2xl font-bold">{fmt(layers.data.consentedPageViews)}</div>
+                    <p className="text-xs text-muted-foreground">page views of visitors who accepted analytics</p>
+                    <MeasurementGapNote missing={missing} error={quality.error} />
+                  </>
+                )}
               </CardContent>
             </Card>
 

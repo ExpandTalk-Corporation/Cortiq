@@ -5,6 +5,13 @@ import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useFormAnalytics, useFormStats } from '@/hooks/useFormAnalytics';
+import { useDataQuality } from '@/hooks/useDataQuality';
+import { useDashboardFilters } from '@/contexts/DashboardFiltersContext';
+import { missingDays, neverMeasured } from '@/lib/dataQuality';
+import { todayInZone } from '@/lib/siteTime';
+import { LoadError } from '@/components/dashboard/LoadError';
+import { MeasurementGapNote } from '@/components/dashboard/MeasurementGapNote';
+import { NotMeasured } from '@/components/dashboard/NotMeasured';
 import type { Site } from '@/types/dashboard';
 import { 
   FileText, 
@@ -28,11 +35,17 @@ interface FormAnalyticsOverviewProps {
 /** Form sessions for the global filters (date range, URL, segment) via get_form_stats. */
 export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewProps) {
   // The form inventory (all time) only decides whether forms exist at all.
-  const { data: forms, isLoading: formsLoading } = useFormAnalytics(selectedSite.id);
-  const { data: metrics, isLoading: metricsLoading } = useFormStats(selectedSite.id);
+  const { data: forms, isLoading: formsLoading, error: formsError, refetch: refetchForms } = useFormAnalytics(selectedSite.id);
+  const { data: metrics, isLoading: metricsLoading, error: metricsError, refetch: refetchMetrics } = useFormStats(selectedSite.id);
+  const { filters, timeZone } = useDashboardFilters();
+  const quality = useDataQuality(selectedSite.id, filters.from, filters.to, ['form_starts']);
 
   if (formsLoading || metricsLoading) {
     return <div className="animate-pulse">Loading form analytics...</div>;
+  }
+
+  if (formsError || metricsError) {
+    return <LoadError error={formsError ?? metricsError} what="forms" onRetry={() => { void refetchForms(); void refetchMetrics(); }} />;
   }
 
   if (!forms || forms.length === 0) {
@@ -110,15 +123,29 @@ export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewPro
     return `${minutes}m ${remainingSeconds}s`;
   };
 
+  const missing = missingDays(quality.data ?? [], 'form_starts', filters.from, filters.to, todayInZone(timeZone));
+  const notMeasured = neverMeasured(metrics?.totalStarts ?? 0, missing);
   const periodLabel = metrics ? `${metrics.period.from} – ${metrics.period.to}` : '';
   // Best and worst need a few sessions to mean anything.
   const ranked = (metrics?.forms ?? []).filter((f) => f.starts >= 5);
   const bestForm = ranked.length >= 2 ? ranked.reduce((a, b) => (b.conversion_rate > a.conversion_rate ? b : a)) : null;
   const worstForm = ranked.length >= 2 ? ranked.reduce((a, b) => (b.conversion_rate < a.conversion_rate ? b : a)) : null;
 
+  if (notMeasured) {
+    return (
+      <div className="space-y-6">
+        <p className="text-xs text-muted-foreground">Period: {periodLabel}</p>
+        <NotMeasured hint="The tracking script recorded nothing in this period, so there are no form numbers to show." tab="setup" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <p className="text-xs text-muted-foreground">Period: {periodLabel}</p>
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">Period: {periodLabel}</p>
+        <MeasurementGapNote missing={missing} error={quality.error} />
+      </div>
       {/* Performance Overview */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
@@ -140,8 +167,9 @@ export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewPro
             <Target className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${getPerformanceColor(metrics?.conversionRate || 0)}`}>
-              {(metrics?.conversionRate ?? 0).toFixed(1)}%
+            {/* No starts: there is no rate, not a rate of 0 %. */}
+            <div className={`text-2xl font-bold ${metrics?.totalStarts ? getPerformanceColor(metrics.conversionRate) : 'text-muted-foreground'}`}>
+              {metrics?.totalStarts ? `${metrics.conversionRate.toFixed(1)}%` : '—'}
             </div>
             <p className="text-xs text-muted-foreground">
               {metrics?.totalCompletions ?? 0} completed
@@ -156,7 +184,7 @@ export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewPro
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {formatTime(metrics?.avgCompletionTime || 0)}
+              {metrics?.totalCompletions ? formatTime(metrics.avgCompletionTime) : '—'}
             </div>
             <p className="text-xs text-muted-foreground">
               to completion
@@ -288,7 +316,7 @@ export function FormAnalyticsOverview({ selectedSite }: FormAnalyticsOverviewPro
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Average time</p>
-                    <p className="text-lg font-semibold">{formatTime(form.avg_completion_time)}</p>
+                    <p className="text-lg font-semibold">{form.completions ? formatTime(form.avg_completion_time) : '—'}</p>
                   </div>
                 </div>
 

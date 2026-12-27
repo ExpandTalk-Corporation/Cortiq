@@ -471,7 +471,8 @@ Spec: `docs/superpowers/specs/2026-12-16-measurement-intelligence-design.md`. Pl
   `IncidentCard` shows the chart, evidence for and against, and a next step; a weekly-method count is labelled "in 7 days".
 - **Gaps in ordinary charts:** `get_data_quality(site, from, to, series[])` + `src/lib/dataQuality.ts`. A day without
   measurement is `null` (a break in the line, empty in the export), and no percentage change is shown when over a tenth
-  of either period was not measured. Used in Overview `KpiRow`; use the same helpers for any new per-day chart.
+  of either period was not measured. Used in Overview `KpiRow`; use the same helpers for any new per-day chart. Totals
+  (Forms, Consent → Impact) use `missingDays` + `MeasurementGapNote`, and `NotMeasured` when `neverMeasured` is true.
 - **Backtest:** `node scripts/measurement-intel/backtest.mjs --synthetic --inject [--split dev|validation|test]`
   (CI fixture in `tests/measurement-intel/fixtures/`). Splits 60/20/20 by time; the test split once per version.
   Real data: `export-series.mjs <site> <from> <to>` writes to `MI_DATA_DIR`, which must be outside the repo; real

@@ -192,7 +192,7 @@ export function FormAnalyticsTab({ selectedSite }: FormAnalyticsTabProps) {
       </Tabs>
 
       {/* Quick Stats Footer: the global filters (date range, URL, segment) */}
-      {forms && forms.length > 0 && stats && (
+      {forms && forms.length > 0 && stats && stats.totalStarts > 0 && (
         <Card className="bg-muted/50">
           <CardContent className="pt-6">
             <div className="grid gap-4 md:grid-cols-4 text-center">

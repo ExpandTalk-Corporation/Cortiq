@@ -42,3 +42,29 @@ export function comparable(periods: QualityPeriod[], series: string, from: strin
   const prev = previousPeriod(from, to);
   return missing(from, to) <= limit && missing(prev.from, prev.to) <= limit;
 }
+
+export interface MissingDays { notMeasured: number; unknown: number; total: number }
+
+/** Days of from–to without a measured value. Today is left out: the day has not ended (as in get_data_quality). */
+export function missingDays(periods: QualityPeriod[], series: string, from: string, to: string, today: string): MissingDays {
+  const last = to < today ? to : addDays(today, -1);
+  const count = (coverage: string) => periods
+    .filter((p) => p.series === series && p.basis === 'coverage' && p.coverage === coverage)
+    .reduce((n, p) => {
+      const a = p.day_from > from ? p.day_from : from, b = p.day_to < last ? p.day_to : last;
+      return a <= b ? n + dayCount(a, b) : n;
+    }, 0);
+  return { notMeasured: count('not_measured'), unknown: count('unknown'), total: from <= last ? dayCount(from, last) : 0 };
+}
+
+/** True when a total of zero says nothing about the site: no whole day of the period was measured. */
+export const neverMeasured = (value: number, m: MissingDays): boolean =>
+  value === 0 && m.total > 0 && m.notMeasured + m.unknown >= m.total;
+
+/** What a total leaves out, or null when every day was measured. */
+export function gapSentence(m: MissingDays): string | null {
+  const parts: string[] = [];
+  if (m.notMeasured) parts.push(`Not measured on ${m.notMeasured} of ${m.total} days`);
+  if (m.unknown) parts.push(`${parts.length ? 'no' : 'No'} signal on ${m.unknown}${parts.length ? '' : ` of ${m.total}`} days (zero or missing, CortIQ cannot tell)`);
+  return parts.length ? `${parts.join(', ')}. The totals cover the other days.` : null;
+}

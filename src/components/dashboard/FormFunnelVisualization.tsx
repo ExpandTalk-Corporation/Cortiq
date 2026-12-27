@@ -1,6 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadError } from '@/components/dashboard/LoadError';
 import { useFormFunnel } from '@/hooks/useFormAnalytics';
 
 interface FormFunnelVisualizationProps {
@@ -13,19 +14,10 @@ const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 :
 
 /** How far visitors with consent got in one form: fields filled 1..N, then submitted. */
 export function FormFunnelVisualization({ siteId, formId, formName }: FormFunnelVisualizationProps) {
-  const { data, isLoading, error } = useFormFunnel(siteId, formId);
+  const { data, isLoading, error, refetch } = useFormFunnel(siteId, formId);
 
   if (isLoading) return <Skeleton className="h-64 w-full" />;
-  if (error) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Form funnel</CardTitle>
-          <CardDescription>Could not load the form funnel. Try again later.</CardDescription>
-        </CardHeader>
-      </Card>
-    );
-  }
+  if (error) return <LoadError error={error} what="form funnel" onRetry={refetch} />;
   if (!data || data.starts === 0) {
     return (
       <Card>
