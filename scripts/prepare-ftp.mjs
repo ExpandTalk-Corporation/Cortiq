@@ -20,4 +20,5 @@ if (path.dirname(server) !== dist || fs.lstatSync(dist).isSymbolicLink() ||
   throw new Error('Refusing to clean an unexpected build path');
 }
 fs.rmSync(server, { recursive: true, force: true });
+fs.rmSync(path.join(dist, '.vite'), { recursive: true, force: true }); // build manifest, only used while prerendering
 console.log('FTP ready: upload the contents of dist, including .htaccess, to the domain web root.');

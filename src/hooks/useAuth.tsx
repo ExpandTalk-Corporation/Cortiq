@@ -1,6 +1,9 @@
-import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
-import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '@/integrations/supabase/client';
+import { useState, useEffect, useRef, useCallback, createContext, useContext, ReactNode } from 'react';
+import type { User, Session } from '@supabase/supabase-js';
+import { mayHaveSession } from '@/lib/storedSession';
+
+// Loaded on demand: a visitor to a marketing page without a session never downloads the Supabase client.
+const client = async () => (await import('@/integrations/supabase/client')).supabase;
 
 interface AuthContextType {
   user: User | null;
@@ -9,6 +12,8 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signUp: (email: string, password: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
+  /** Loads the Supabase client and follows the session. Called by every signed-in or sign-in page (App.tsx). */
+  start: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -22,38 +27,50 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let mounted = true;
+  const mounted = useRef(false);
+  const started = useRef(false);
+  const unsubscribe = useRef<(() => void) | null>(null);
 
-    // Subscribe first so we don't miss events that fire during getSession
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        if (mounted) {
-          setSession(session);
-          setUser(session?.user ?? null);
-          setLoading(false);
-        }
-      }
-    );
-
-    supabase.auth.getSession().then(({ data: { session }, error }) => {
-      if (!mounted) return;
-      if (error) {
-        console.error('Error getting session:', error);
-        setSession(null);
-        setUser(null);
-      } else {
-        setSession(session);
-        setUser(session?.user ?? null);
-      }
+  const start = useCallback(() => {
+    if (started.current) return;
+    started.current = true;
+    const apply = (next: Session | null) => {
+      if (!mounted.current) return;
+      setSession(next);
+      setUser(next?.user ?? null);
       setLoading(false);
-    });
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
     };
+    client().then((supabase) => {
+      if (!mounted.current) {
+        started.current = false;
+        return;
+      }
+      // Subscribe first so we don't miss events that fire during getSession
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => apply(next));
+      unsubscribe.current = () => subscription.unsubscribe();
+      return supabase.auth.getSession().then(({ data, error }) => {
+        if (error) console.error('Error getting session:', error);
+        apply(error ? null : data.session);
+      });
+    }).catch((error) => {
+      // The client file did not load (offline, or a release replaced it): the next page that needs it tries again.
+      console.error('Sign-in could not be loaded:', error);
+      started.current = false;
+      apply(null);
+    });
   }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    if (mayHaveSession(window.localStorage, window.location.hash)) start();
+    else setLoading(false);
+    return () => {
+      mounted.current = false;
+      unsubscribe.current?.();
+      unsubscribe.current = null;
+      started.current = false;
+    };
+  }, [start]);
 
   const signIn = async (email: string, password: string) => {
     // Input validation
@@ -66,6 +83,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     try {
+      const supabase = await client();
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -89,6 +107,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       const redirectUrl = `${window.location.origin}/dashboard`;
       
+      const supabase = await client();
       const { error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -104,6 +123,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const signOut = async () => {
     try {
+      const supabase = await client();
       await supabase.auth.signOut();
       // Clear local state immediately
       setSession(null);
@@ -119,7 +139,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     loading,
     signIn,
     signUp,
-    signOut
+    signOut,
+    start
   };
 
   return (
@@ -136,6 +157,7 @@ const SSR_AUTH: AuthContextType = {
   signIn: async () => ({ error: null }),
   signUp: async () => ({ error: null }),
   signOut: async () => {},
+  start: () => {},
 };
 
 export function useAuth(): AuthContextType {

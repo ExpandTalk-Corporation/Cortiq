@@ -1,5 +1,6 @@
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { preloadPage } from './lib/prerenderedPage';
 import './index.css';
 
 // A tab opened before a release asks for page files that no longer exist. Reload once to get the new version; a page
@@ -17,7 +18,20 @@ const root = document.getElementById('root')!;
 const prerenderedFor = root.dataset.path;
 const here = window.location.pathname.replace(/\/*$/, '/');
 if (prerenderedFor === '*' || prerenderedFor === here) {
-  hydrateRoot(root, <App />);
+  // The page's own file first: hydrating without it would not match the HTML. If it cannot be loaded, the prerendered page
+  // stays as it is, readable and with working links.
+  preloadPage(here).then(
+    () => { hydrateRoot(root, <App />); },
+    (error) => console.error('The page could not be started:', error),
+  );
 } else {
   createRoot(root).render(<App />);
 }
+
+// Start loading a page when a link to it is pointed at, touched or focused, so the click rarely has to wait.
+const preloadLink = (event: Event) => {
+  const link = event.target instanceof Element ? event.target.closest('a') : null;
+  if (link?.origin === window.location.origin) preloadPage(link.pathname).catch(() => {});
+};
+document.addEventListener('pointerover', preloadLink, { passive: true });
+document.addEventListener('focusin', preloadLink);
