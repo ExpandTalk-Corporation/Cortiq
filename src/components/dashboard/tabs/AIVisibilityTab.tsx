@@ -333,6 +333,51 @@ function SiteAuditCard({ scope, findings }: { scope: AuditScope; findings: SiteF
   );
 }
 
+/** The scores of the audit on screen, first on the page. Every card has the same rows, so names, numbers and bars line up. */
+function ScoreOverview({ audit }: { audit: GeoAudit }) {
+  const details = audit.citability_details;
+  const unscored = details?.reliable === false;
+  const language = details?.language && details.language !== 'other' ? ` · ${LANGUAGE_NAME[details.language]}` : '';
+  const cards: Array<{ label: string; score: number | null; icon: typeof Quote; desc: string }> = [
+    { label: 'GEO score', score: audit.overall_score, icon: Sparkles, desc: 'Overall, out of 100' },
+    ...(audit.citability_score != null
+      ? [{
+          label: 'Citability', score: unscored ? null : audit.citability_score, icon: Quote,
+          desc: unscored ? 'Not scored: language not supported' : `${details?.passages ?? 0} passages${language}`,
+        }]
+      : []),
+    { label: 'Content', score: audit.content_score, icon: FileText, desc: 'Headings, word count, structure' },
+    { label: 'Technical', score: audit.technical_score, icon: Code2, desc: audit.score_version >= 2 ? 'Meta, HTML rendering, security headers' : 'Meta, canonical, HTTPS' },
+    { label: 'Schema', score: audit.schema_score, icon: Globe, desc: 'JSON-LD structured data' },
+    { label: 'AI access', score: audit.crawler_score, icon: Bot, desc: audit.score_version >= 2 ? 'AI search crawlers and llms.txt' : 'Robots.txt AI access' },
+    { label: 'Freshness', score: audit.freshness_score, icon: CalendarClock, desc: audit.page_last_modified ? `Updated ${new Date(audit.page_last_modified).toLocaleDateString('en-GB')}` : 'No date signal found' },
+  ];
+  return (
+    <section aria-label="Audit scores" className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        Scores for <span className="font-mono text-foreground break-all">{audit.url.replace(/^https?:\/\//, '')}</span>
+        {' · '}audited {new Date(audit.created_at).toLocaleDateString('en-GB')}
+      </p>
+      <div className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${cards.length === 7 ? '2xl:grid-cols-7' : '2xl:grid-cols-6'}`}>
+        {cards.map(({ label, score, icon: Icon, desc }, i) => (
+          <Card key={label} className={i === 0 ? 'col-span-2 border-primary/40 bg-primary/5 2xl:col-span-1' : ''}>
+            <CardContent className="p-4">
+              <div className="flex h-5 items-center gap-1.5 whitespace-nowrap text-sm font-medium">
+                <Icon className="h-4 w-4 shrink-0 text-muted-foreground" /> {label}
+              </div>
+              <div className={`mt-2 text-4xl font-bold leading-none tabular-nums ${score == null ? 'text-muted-foreground' : SCORE_COLOR(score)}`}>
+                {score ?? '—'}
+              </div>
+              <Progress value={score ?? 0} aria-label={label} className={`mt-3 h-1.5 ${SCORE_BAR(score ?? 0)}`} />
+              <p className="mt-2 text-xs text-muted-foreground">{desc}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }: AIVisibilityTabProps) {
   const defaultUrl = siteHomeUrl(siteDomain);
 
@@ -464,6 +509,8 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
 
   return (
     <div className="space-y-6">
+      {audit && <ScoreOverview audit={audit} />}
+
       {/* Header */}
       <div className="space-y-3">
         <div>
@@ -537,48 +584,6 @@ export function AIVisibilityTab({ siteId, siteDomain, onNavigateToIntegrations }
             </CardContent>
           </Card>
           {siteScope && <SiteAuditCard scope={siteScope} findings={findings} />}
-          {/* Score cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-7 gap-4">
-            <Card className="col-span-2 lg:col-span-1 bg-card border-border">
-              <CardContent className="pt-6 text-center">
-                <div className={`text-5xl font-bold ${SCORE_COLOR(audit.overall_score)}`}>
-                  {audit.overall_score}
-                </div>
-                <div className="text-xs text-muted-foreground mt-1">GEO Score</div>
-                <Progress value={audit.overall_score} className={`mt-3 h-1.5 ${SCORE_BAR(audit.overall_score)}`} />
-              </CardContent>
-            </Card>
-
-            {[
-              ...(audit.citability_score != null
-                ? [{
-                    label: 'Citability', score: audit.citability_score, icon: Quote,
-                    unscored: audit.citability_details?.reliable === false,
-                    desc: audit.citability_details?.reliable === false
-                      ? 'Not scored: language not supported'
-                      : `${audit.citability_details?.passages ?? 0} passages${audit.citability_details?.language && audit.citability_details.language !== 'other' ? ` · ${LANGUAGE_NAME[audit.citability_details.language]}` : ''}`,
-                  }]
-                : []),
-              { label: 'Content', score: audit.content_score, icon: FileText, desc: 'Headings, word count, structure' },
-              { label: 'Technical', score: audit.technical_score, icon: Code2, desc: audit.score_version >= 2 ? 'Meta, HTML rendering, security headers' : 'Meta, canonical, HTTPS' },
-              { label: 'Schema', score: audit.schema_score, icon: Globe, desc: 'JSON-LD structured data' },
-              { label: 'AI access', score: audit.crawler_score, icon: Bot, desc: audit.score_version >= 2 ? 'AI search crawlers and llms.txt' : 'Robots.txt AI access' },
-              { label: 'Freshness', score: audit.freshness_score, icon: CalendarClock, desc: audit.page_last_modified ? `Updated ${new Date(audit.page_last_modified).toLocaleDateString('en-GB')}` : 'No date signal found' },
-            ].map(({ label, score, icon: Icon, desc, unscored }: { label: string; score: number; icon: typeof Quote; desc: string; unscored?: boolean }) => (
-              <Card key={label} className="bg-card border-border">
-                <CardContent className="pt-5">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Icon className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm font-medium">{label}</span>
-                  </div>
-                  <div className={`text-3xl font-bold ${unscored ? 'text-muted-foreground' : SCORE_COLOR(score)}`}>{unscored ? '—' : score}</div>
-                  <Progress value={unscored ? 0 : score} className={`mt-2 h-1 ${SCORE_BAR(score)}`} />
-                  <p className="text-xs text-muted-foreground mt-2">{desc}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
           <SinceLastAuditCard audit={audit} history={history} />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
