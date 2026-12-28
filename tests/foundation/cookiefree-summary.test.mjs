@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { buildCookiefreeAnalytics, periodDays } from '../../src/lib/cookiefreeSummary.ts';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');

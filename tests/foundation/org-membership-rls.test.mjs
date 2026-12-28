@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 const migration = name => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8');
 const ORGS = migration('20251216064711_5bd57a07-fb90-4c17-ad58-9ec1b5d3506d.sql');

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { shareExpiryDays, SHARE_MAX_DAYS } from '../../supabase/functions/_shared/tracking-check/share.ts';
 
 test('expiry is always set, clamped to 1..90, default 30', () => {

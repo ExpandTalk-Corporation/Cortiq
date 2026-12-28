@@ -1,35 +1,35 @@
-import { lazy, Suspense, type ReactNode } from "react";
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
-import { AuthProvider } from "@/hooks/useAuth";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { SiteCookieBanner } from "@/components/SiteCookieBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ClientOnly } from "@/components/ClientOnly";
-import Index from "./pages/Index";
-import CMP from "./pages/CMP";
-import Features from "./pages/Features";
-import FeaturesAI from "./pages/FeaturesAI";
-import FeaturesAnalytics from "./pages/FeaturesAnalytics";
-import FeaturesCyber from "./pages/FeaturesCyber";
-import Pricing from "./pages/Pricing";
-import Contact from "./pages/Contact";
-import ApiDocs from "./pages/ApiDocs";
-import TrackingCheckLanding from "./pages/TrackingCheckLanding";
-import GtmAudit from "./pages/GtmAudit";
-import Markets from "./pages/Markets";
-import CookieConsentChecker from "./pages/CookieConsentChecker";
-import WebsiteMigrationCheck from "./pages/WebsiteMigrationCheck";
+import { PageLoading, prerenderedPage } from "@/lib/prerenderedPage";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
-import ContentPage from "./components/ContentPage";
-import { CONTENT_PAGES } from "./content/pages";
+import { CONTENT_ROUTES } from "./content/routes";
 
-// Pages that are never prerendered load on demand, so a visitor to a marketing page does not download the dashboard.
-// Prerendered pages must stay static imports: a lazy one would break hydration.
+// Every page is its own file, so a visitor downloads only the page they open.
+// Prerendered pages use prerenderedPage(), never lazy(): src/main.tsx loads their file before it hydrates.
+const Index = prerenderedPage("/", async () => (await import("./pages/Index")).default);
+const CMP = prerenderedPage("/cmp/", async () => (await import("./pages/CMP")).default);
+const Features = prerenderedPage("/features/", async () => (await import("./pages/Features")).default);
+const FeaturesAI = prerenderedPage("/features/ai/", async () => (await import("./pages/FeaturesAI")).default);
+const FeaturesAnalytics = prerenderedPage("/features/analytics/", async () => (await import("./pages/FeaturesAnalytics")).default);
+const FeaturesCyber = prerenderedPage("/features/cyber/", async () => (await import("./pages/FeaturesCyber")).default);
+const Pricing = prerenderedPage("/pricing/", async () => (await import("./pages/Pricing")).default);
+const Contact = prerenderedPage("/contact/", async () => (await import("./pages/Contact")).default);
+const ApiDocs = prerenderedPage("/api/", async () => (await import("./pages/ApiDocs")).default);
+const TrackingCheckLanding = prerenderedPage("/tracking-check/", async () => (await import("./pages/TrackingCheckLanding")).default);
+const GtmAudit = prerenderedPage("/gtm-audit/", async () => (await import("./pages/GtmAudit")).default);
+const Markets = prerenderedPage("/markets/", async () => (await import("./pages/Markets")).default);
+const CookieConsentChecker = prerenderedPage("/cookie-consent-checker/", async () => (await import("./pages/CookieConsentChecker")).default);
+const WebsiteMigrationCheck = prerenderedPage("/website-migration-check/", async () => (await import("./pages/WebsiteMigrationCheck")).default);
+
+// Pages that are never prerendered.
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Installation = lazy(() => import("./pages/Installation"));
 const Auth = lazy(() => import("./pages/Auth"));
@@ -40,11 +40,13 @@ const TrackingCheck = lazy(() => import("./pages/TrackingCheck"));
 const TrackingCheckRun = lazy(() => import("./pages/TrackingCheckRun"));
 const TrackingCheckShared = lazy(() => import("./pages/TrackingCheckShared"));
 
-const AppPage = ({ children }: { children: ReactNode }) => (
-  <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-muted-foreground" role="status">Loading…</div>}>
-    {children}
-  </Suspense>
-);
+const Toasters = lazy(() => import("./components/Toasters"));
+
+const AppPage = ({ children }: { children: ReactNode }) => {
+  const { start } = useAuth();
+  useEffect(start, [start]);
+  return <Suspense fallback={<PageLoading />}>{children}</Suspense>;
+};
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -69,8 +71,7 @@ const App = () => (
               DOM during hydration — the prerendered SSG HTML contains none of
               these, and rendering them here would break hydration (React #418/#423). */}
           <ClientOnly>
-            <Toaster />
-            <Sonner />
+            <Suspense fallback={null}><Toasters /></Suspense>
             <SiteCookieBanner />
           </ClientOnly>
           <BrowserRouter>
@@ -86,8 +87,8 @@ const App = () => (
               <Route path="/pricing" element={<Pricing />} />
               <Route path="/api" element={<ApiDocs />} />
               <Route path="/contact" element={<Contact />} />
-              {CONTENT_PAGES.map((page) => (
-                <Route key={page.path} path={page.path} element={<ContentPage page={page} />} />
+              {CONTENT_ROUTES.map((page) => (
+                <Route key={page.path} path={page.path} element={<page.Page />} />
               ))}
               <Route path="/auth" element={<AppPage><Auth /></AppPage>} />
               <Route path="/auth/gsc-callback" element={<AppPage><GSCCallbackPage /></AppPage>} />

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const DEDUP = read('../../supabase/migrations/20261231200005_ai_bot_traffic_cross_path_dedup.sql');

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { renderOntologySql, latestSyncMigration, integrationTypes } from '../../scripts/gen-ontology-sql.mjs';
 import {
   AGENT_CLASSES, BOT_CLASSES, VISITOR_TYPES, botCatalog, classifyAgent, visitorTypeFor, isA,

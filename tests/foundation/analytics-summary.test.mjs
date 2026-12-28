@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 test('PostgreSQL: pageview totals, empty period, exclusions and tenant access', async () => {
   // Real PostgreSQL compiled to WASM, in memory: no credentials or live DB access.

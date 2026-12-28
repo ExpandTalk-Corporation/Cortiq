@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { isSealed, openSecret, sealSecret } from '../../supabase/functions/_shared/sealed-secret.ts';
 import { gscRefreshToken, sealedGscRefreshToken } from '../../supabase/functions/_shared/gsc-credentials.ts';
 import { loadHubSpotSecret, storeHubSpotSecret } from '../../supabase/functions/_shared/hubspot-secret.ts';

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { normalizeSessionTimeout, DEFAULT_SESSION_TIMEOUT_MINUTES } from '../../supabase/functions/_shared/session-timeout.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');

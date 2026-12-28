@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
 import fs from 'fs';
 import { execFileSync } from 'child_process';
+import { chunkFiles, pagePreloads } from './page-chunks.mjs';
 
 // Polyfill browser globals required by next-themes and other browser-first packages
 const noop = () => {};
@@ -39,6 +40,18 @@ const { render, MARKETING_ROUTES, SITE_ORIGIN } = await import(pathToFileURL(ser
 
 // HTML template from the normal client build
 const template = fs.readFileSync(resolve('dist/index.html'), 'utf-8');
+
+// The page's own files are fetched together with the entry, not after it.
+const manifest = JSON.parse(fs.readFileSync(resolve('dist/.vite/manifest.json'), 'utf-8'));
+const loadsAuth = (file) => fs.readFileSync(resolve(`dist/${file}`), 'utf-8').includes('GoTrueClient');
+const entryAuth = chunkFiles(manifest, ['index.html']).filter(loadsAuth);
+if (entryAuth.length) throw new Error(`The Supabase client is loaded on every page (${entryAuth}). Import it on demand.`);
+function injectPreloads(html, source) {
+  const files = pagePreloads(manifest, source);
+  const auth = files.filter(loadsAuth);
+  if (auth.length) throw new Error(`loads the Supabase client (${auth}). Import it on demand.`);
+  return html.replace('</head>', `  ${files.map((f) => `<link rel="modulepreload" crossorigin href="/${f}">`).join('\n    ')}\n  </head>`);
+}
 
 function injectSEO(html, { title, description, canonical }) {
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
@@ -105,6 +118,7 @@ for (const route of MARKETING_ROUTES) {
     if (route.lang) html = html.replace('<html lang="en"', `<html lang="${route.lang}"`);
     html = injectSEO(html, { title: route.title, description: route.description, canonical: SITE_ORIGIN + url });
     const modified = lastmod(route.source);
+    html = injectPreloads(html, route.source);
     html = injectDates(html, {
       title: route.title, description: route.description, canonical: SITE_ORIGIN + url,
       published: route.published, modified: modified < route.published ? route.published : modified,

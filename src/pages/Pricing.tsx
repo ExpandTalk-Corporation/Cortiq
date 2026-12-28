@@ -6,7 +6,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Link } from "react-router-dom";
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import PublicNavigation from "@/components/PublicNavigation";
 import PublicFooter from "@/components/PublicFooter";
@@ -40,6 +39,8 @@ export default function Pricing() {
     setIsLoading(true);
 
     try {
+      // Loaded on submit, so the page itself does not download the Supabase client.
+      const { supabase } = await import("@/integrations/supabase/client");
       const { error } = await supabase
         .from('waitlist')
         .insert({

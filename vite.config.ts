@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => ({
   publicDir: 'public',
   build: {
     copyPublicDir: true,
+    // Read by scripts/prerender.mjs to preload each page's own files; removed by scripts/prepare-ftp.mjs.
+    manifest: true,
   },
   ssr: {
     // Bundle next-themes for SSR — it expects browser globals otherwise

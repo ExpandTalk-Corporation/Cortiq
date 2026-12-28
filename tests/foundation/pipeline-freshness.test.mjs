@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { alertSentence, PIPELINES } from '../../supabase/functions/_shared/pipeline-alerts.ts';
 
 const migration = readFileSync(new URL('../../supabase/migrations/20261115000001_pipeline_freshness.sql', import.meta.url), 'utf8');

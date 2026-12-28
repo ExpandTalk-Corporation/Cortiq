@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { classifyBot, storedBotCategory } from '../../supabase/functions/_shared/ai-bot-registry.ts';
 
 test('storedBotCategory: registry bots get their category, everything else other', () => {

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { anonymizeIP } from '../../supabase/functions/_shared/ip.ts';
 
 const MIGRATION = '20261215000001_harden_anonymize_ip.sql';
