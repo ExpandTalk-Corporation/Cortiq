@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { classify, snippetVersion } from '../../supabase/functions/_shared/uptime.ts';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');

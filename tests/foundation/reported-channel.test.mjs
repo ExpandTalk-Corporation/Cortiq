@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import {
   REPORTED_CHANNELS, REPORTED_CHANNEL_LABELS, cleanChannelMap, mapReportedChannel,
 } from '../../supabase/functions/_shared/reported-channel.ts';

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { tokenHash } from '../../supabase/functions/_shared/token-hash.ts';
 import { isSensitiveAttribute, redactAttributes } from '../../supabase/functions/_shared/redact-attributes.ts';
 

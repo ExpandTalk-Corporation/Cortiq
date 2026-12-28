@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import {
   rangeDays, rangeBounds, sameRangeLastYear, monthsInRange, monthColumns, trendBuckets,
 } from '../../src/lib/dashboard/filters.ts';

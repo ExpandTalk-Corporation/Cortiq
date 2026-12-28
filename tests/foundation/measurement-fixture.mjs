@@ -1,7 +1,7 @@
 // PGlite schema for the measurement health and conversion alert tests: minimal stubs of the
 // production tables (only the columns the functions read) plus the real migrations.
 import { existsSync, readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 export const OWNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

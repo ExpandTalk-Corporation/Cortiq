@@ -41,7 +41,7 @@ test('the daily cron job never carries a secret in the migration', () => {
 });
 
 test('PostgreSQL: the migration applies without Vault or pg_cron and the secret check fails closed', async () => {
-  const { PGlite } = await import('@electric-sql/pglite');
+  const { PGlite } = await import('../helpers/pglite.mjs');
   const db = new PGlite();
   try {
     await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;');

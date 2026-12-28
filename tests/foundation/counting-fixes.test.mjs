@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { PAID_MEDIUMS } from '../../src/lib/paidMediums.ts';
 import { loadEdge, mockDatabase } from './edge-harness.mjs';
 

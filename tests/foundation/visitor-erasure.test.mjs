@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 const MIGRATIONS = new URL('../../supabase/migrations/', import.meta.url);
 // The audit table comes from the first migration; ERASE is the latest definition of the function.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const KEY = '00000000-0000-4000-c000-000000000001';

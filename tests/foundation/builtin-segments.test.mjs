@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { BUILTIN_SEGMENTS, SEGMENT_PRESETS, builtinSegment, builtinSegmentId } from '../../src/lib/dashboard/builtinSegments.ts';
 import { PAID_MEDIUMS } from '../../src/lib/paidMediums.ts';
 import { traffic } from '../../src/ontology/traffic.ts';

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 test('PostgreSQL: aggregate ingest, visit rule, retention, privileges and tenant isolation', async () => {
   const db = new PGlite();

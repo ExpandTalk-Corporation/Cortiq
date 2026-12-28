@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 
 // Executes the Tracking Check migrations plus the schedules migration in PGlite, with the Supabase
 // roles and auth.uid() stubbed (pg_cron, pg_net and Vault are absent, as in other test databases).

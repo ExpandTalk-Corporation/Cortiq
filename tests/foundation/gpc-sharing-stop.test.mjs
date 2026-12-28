@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '../helpers/pglite.mjs';
 import { loadEdge, mockDatabase } from './edge-harness.mjs';
 import { anyGpc, gpcStop, linkedSessionIds, GPC_MAX_SESSIONS } from '../../supabase/functions/_shared/gpc-stop.ts';
 import { sealToken } from '../../supabase/functions/_shared/google-ads-oauth.ts';
