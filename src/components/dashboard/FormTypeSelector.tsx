@@ -64,7 +64,7 @@ const formTypes: FormType[] = [
     id: 'salesforce',
     name: 'Salesforce',
     icon: <ExternalLink className="h-5 w-5" />,
-    description: 'CRM-integrated forms',
+    description: 'Measured as an ordinary form. No connection to Salesforce yet',
     color: 'bg-blue-100 text-blue-700',
     examples: ['Lead forms', 'Case creation', 'Contact updates']
   },
@@ -72,7 +72,7 @@ const formTypes: FormType[] = [
     id: 'eloqua',
     name: 'Oracle Eloqua',
     icon: <Mail className="h-5 w-5" />,
-    description: 'Marketing automation',
+    description: 'Measured as an ordinary form. No connection to Eloqua yet',
     color: 'bg-red-100 text-red-700',
     examples: ['Campaign forms', 'Event registration', 'Content gating']
   },
@@ -100,7 +100,7 @@ export function FormTypeSelector({ onTypeSelect, selectedType }: FormTypeSelecto
       <div className="text-center">
         <h2 className="text-2xl font-bold mb-2">Select form type</h2>
         <p className="text-muted-foreground">
-          Select which type of form solution you use to get the correct analytics configuration
+          Select the form solution you use to see how CortIQ measures it
         </p>
       </div>
 

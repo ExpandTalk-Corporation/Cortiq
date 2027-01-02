@@ -9,6 +9,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "../_shared/supabase.ts";
 import { resolveSite } from "../_shared/resolve-site.ts";
+import { getSessionConsent } from "../_shared/session-consent.ts";
+import { storeReportedConsent } from "../_shared/external-consent.ts";
 import { resolveGeo, geoKey } from "../_shared/geo.ts";
 import { skipTrackingCheck } from '../_shared/tracking-check-ua.ts';
 import { jurisdictionGate, signalsFrom, visitorFrom } from "../_shared/jurisdiction-edge.ts";
@@ -60,6 +62,7 @@ interface VisitorIdentificationRequest {
   ttclid?: string;
   li_fat_id?: string;
   clickIdConsentGiven?: boolean;
+  externalConsent?: unknown;
 
   // Canvas fingerprint (optional, for enhanced accuracy)
   canvasFingerprint?: string;
@@ -423,20 +426,19 @@ serve(async (req) => {
 
     // Store click IDs only when marketing consent is verified SERVER-SIDE.
     // The client flag (clickIdConsentGiven) is advisory and forgeable; the
-    // authoritative proof is a cookie_consents row with marketing = true for this
-    // session (ePrivacy Art. 5(3) / GDPR Art. 6.1.a).
+    // server checks the session's own consent row: CortIQ's banner, else what the site's
+    // consent tool reported (external-consent.ts) (ePrivacy Art. 5(3) / GDPR Art. 6.1.a).
     let serverMarketingConsent = false;
     {
-      const { data: consentRow } = await supabase
-        .from('cookie_consents')
-        .select('consent_types')
-        .eq('site_id', site.id)
-        .eq('session_id', requestData.sessionId)
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const ct = consentRow?.consent_types as { marketing?: boolean } | null;
-      serverMarketingConsent = ct?.marketing === true;
+      if (requestData.clickIdConsentGiven && requestData.externalConsent) {
+        await storeReportedConsent(supabase, site.id, requestData.sessionId, requestData.externalConsent, gpcHeader);
+      }
+      // A failed read, an expired row or a refusal leaves it false.
+      try {
+        serverMarketingConsent = (await getSessionConsent(supabase, site.id, requestData.sessionId)).marketing;
+      } catch (e) {
+        console.error('Marketing consent check failed:', (e as Error).message);
+      }
     }
 
     let hasClickIds = serverMarketingConsent && requestData.clickIdConsentGiven && (

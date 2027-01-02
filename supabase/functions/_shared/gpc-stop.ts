@@ -84,7 +84,11 @@ export async function gpcStop(
     const c = await client.from('cookie_consents').select('session_id, gpc_signal')
       .eq('site_id', siteId).in('session_id', ids).eq('gpc_signal', true).limit(1);
     if (failed(c)) return { stop: true, reason: 'gpc_unverified' };
-    return anyGpc(c.data) ? { stop: true, reason: 'gpc' } : { stop: false, reason: null };
+    // The same signal when the choice came from another consent tool (external-consent.ts).
+    const s = await client.from('session_consent_signals').select('session_id, gpc_signal')
+      .eq('site_id', siteId).in('session_id', ids).eq('gpc_signal', true).limit(1);
+    if (failed(s)) return { stop: true, reason: 'gpc_unverified' };
+    return anyGpc(c.data) || anyGpc(s.data) ? { stop: true, reason: 'gpc' } : { stop: false, reason: null };
   } catch {
     return { stop: true, reason: 'gpc_unverified' };
   }

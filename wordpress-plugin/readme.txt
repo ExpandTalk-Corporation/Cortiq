@@ -3,7 +3,7 @@ Contributors: cortiq
 Tags: analytics, ai-tracking, heatmap, cookie-free, gdpr, chatgpt, ai-bots
 Requires at least: 5.6
 Tested up to: 6.8
-Stable tag: 5.5.29
+Stable tag: 5.5.30
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -86,6 +86,9 @@ All data is stored in the EU (AWS eu-north-1 via Supabase).
 The tracking script is loaded with `defer` so it does not block rendering.
 
 == Changelog ==
+
+= 5.5.30 =
+* Conversions and purchases are measured on sites that use Cookiebot or another consent tool with Google Consent Mode: the visitor's choice is sent along with them.
 
 = 5.5.29 =
 * A purchase is sent with a stable order id, so the same order is not counted twice. Set your shop's own id with `data-wfa-order-id`.

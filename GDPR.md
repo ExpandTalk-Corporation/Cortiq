@@ -18,6 +18,8 @@ CortIQ separates server-side agent measurement from everything that runs in the 
 
 Consent is stored with an expiry: an accepted choice is valid for 12 months, a necessary-only choice for 180 days by default (setting, 1–400 days); after that the banner is shown again, never on every visit. Closing the banner without a choice saves "necessary only".
 
+**Other consent tools:** if you use Cookiebot, or a tool that sends Google Consent Mode updates, CortIQ stores the choice it reports for the visit (analytics and marketing, tool, GPC signal, session ID, time) for 90 days after the latest choice. A Consent Mode default is never stored as a choice. This is not a full record of consent: keep your tool's own consent log, and check that it reports a grant only after the visitor has chosen.
+
 ---
 
 ## Server-side agent measurement — no device access

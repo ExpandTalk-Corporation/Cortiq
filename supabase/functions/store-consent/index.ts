@@ -1,4 +1,5 @@
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { parseReportedConsent, storeReportedConsent } from '../_shared/external-consent.ts';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from '../_shared/supabase.ts';
 import { anonymizeIP } from "../_shared/ip.ts";
@@ -31,6 +32,7 @@ interface ConsentRequest {
   gpc_signal?: boolean;
   policy_version?: string;
   page_url?: string; // used to resolve the site by domain (most reliable)
+  external_consent?: unknown; // the answer another consent tool reported (see _shared/external-consent.ts)
   time_zone?: string; // IANA zone from the banner (Intl), used for geo_country until phase 2
 }
 
@@ -170,6 +172,16 @@ serve(async (req) => {
     if (!rlErr && underLimit === false) {
       return new Response(JSON.stringify({ success: false, error: 'Rate limit exceeded' }),
         { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': '60' } });
+    }
+
+    // A change or withdrawal made in the site's own consent tool. Updates what that tool reported earlier in the
+    // visit; nothing is stored when nothing was. Never written to the banner's ledger.
+    if (requestData.external_consent !== undefined) {
+      const reported = parseReportedConsent(requestData.external_consent);
+      if (!reported) return json('Invalid external consent', 400);
+      await storeReportedConsent(supabase, site_id, session_id, reported, gpc, true);
+      return new Response(JSON.stringify({ success: true, external: true }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // Signed edge geo via the CortIQ Worker, else the browser time zone (spec 2026-11-18 phase 2).

@@ -1,7 +1,7 @@
 /**
  * CortIQ Advanced Tracking Script
  * Unified visitor profiling with AI agent detection
- * Version: 5.5.29 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
+ * Version: 5.5.30 (shared with the WordPress plugin — see src/lib/plugin-version.ts)
  *
  * Usage:
  * <script>
@@ -17,7 +17,7 @@
   'use strict';
 
   // Keep in sync with wordpress-plugin/cortiq-analytics.php (CORTIQ_VERSION).
-  const CORTIQ_VERSION = '5.5.29';
+  const CORTIQ_VERSION = '5.5.30';
 
   // Configuration: window.cortiqConfig, overridden by data-* attributes on this script
   // tag, so a single-tag install (<script src=… data-site-id=…>) works and a tag that
@@ -295,7 +295,8 @@
           msclkid: clickIds.msclkid,
           ttclid: clickIds.ttclid,
           li_fat_id: clickIds.li_fat_id,
-          clickIdConsentGiven: true
+          clickIdConsentGiven: true,
+          externalConsent: externalConsent() || undefined
         })
         // No canvas/WebGL fingerprinting in any mode.
       };
@@ -584,6 +585,7 @@
           eventValue: valueAttr ? Number(valueAttr) : undefined,
           contentId,
           ...(reportedChannel && { reportedChannel }),
+          externalConsent: externalConsent() || undefined,
         }),
         keepalive: true,
       });
@@ -648,10 +650,11 @@
     const dl = window.dataLayer;
     if (!Array.isArray(dl)) return null;
     const state = {};
+    const answer = {}; // what the visitor's tool sent as an update; a default is a setting, not an answer
     let updated = false;
     for (const entry of dl) {
       if (!entry || entry[0] !== 'consent' || !entry[2] || typeof entry[2] !== 'object') continue;
-      if (entry[1] === 'update') { Object.assign(state, entry[2]); updated = true; }
+      if (entry[1] === 'update') { Object.assign(state, entry[2]); Object.assign(answer, entry[2]); updated = true; }
       // Region-scoped defaults may not apply to this visitor, and a default never
       // overrides an earlier update.
       else if (entry[1] === 'default' && !updated && !entry[2].region) Object.assign(state, entry[2]);
@@ -660,8 +663,48 @@
     return {
       analytics: state.analytics_storage === 'granted',
       marketing: state.ad_storage === 'granted' && state.ad_user_data === 'granted',
+      answer: answer.analytics_storage ? {
+        analytics: answer.analytics_storage === 'granted',
+        marketing: answer.ad_storage === 'granted' && answer.ad_user_data === 'granted',
+      } : null,
     };
   }
+  // The visitor's answer in a consent tool other than CortIQ's banner, sent along with the conversions, purchases
+  // and ad clicks it covers: the server has no record of its own for those tools. Only an active answer counts — a
+  // Consent Mode default, or Cookiebot before the visitor has chosen, reports nothing.
+  function externalConsent() {
+    let source = null;
+    let answer = null;
+    const bot = window.Cookiebot;
+    if (bot) {
+      // method 'implied' is Cookiebot's automatic consent: no one clicked.
+      if (bot.hasResponse === true && (bot.consent?.method === 'explicit' || !bot.consent?.statistics)) {
+        source = 'cookiebot';
+        answer = { analytics: bot.consent?.statistics === true, marketing: bot.consent?.marketing === true };
+      }
+    } else if (!hasCortiqOrCookiebotConsent()) {
+      source = 'google_consent_mode';
+      answer = readGoogleConsent()?.answer;
+    }
+    if (!answer) return null;
+    const analytics = answer.analytics && hasStoredAnalyticsConsent();
+    return { source, analytics, marketing: analytics && answer.marketing && hasMarketingConsent() };
+  }
+  // A change or withdrawal reaches what was reported earlier in the visit; the server adds nothing new for it.
+  function reportExternalConsentChange(sessionId) {
+    const choice = sessionId && externalConsent();
+    if (!choice) return;
+    apiFetch('/store-consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        site_id: SITE_ID, session_id: sessionId, page_url: window.location.href, external_consent: choice,
+        consent_types: { analytics: choice.analytics, marketing: choice.marketing },
+      }),
+      keepalive: true,
+    }).catch(function () {});
+  }
+
   // Follow later consent updates pushed to the dataLayer (grant and withdrawal).
   function watchGoogleConsent() {
     window.dataLayer = window.dataLayer || [];
@@ -1140,6 +1183,7 @@
           siteId: SITE_ID, sessionId: session, eventType: 'purchase',
           orderId: String(orderId || ['cq', session, value, currency, id].join('_')).slice(0, 200), currency: currency || 'SEK', total: value,
           items: [{ id: id, name: id, price: value, quantity: 1 }],
+          externalConsent: externalConsent() || undefined,
         }),
         keepalive: true,
       }).catch(function () {});
@@ -1444,7 +1488,14 @@
   function updateConsent(choice) {
     // A revocation must win over any stale stored/CMP choice, including while an
     // identification request or email hash is pending.
+    const before = consentOverride;
     consentOverride = { analytics: choice?.analytics === true, marketing: choice?.marketing === true };
+    // Less than before, or a refusal while an earlier page of the visit had consent.
+    if (!consentOverride.analytics || (before?.marketing && !consentOverride.marketing)) {
+      let sessionId = SESSION_ID;
+      try { sessionId = sessionId || sessionStorage.getItem('cortiq_session_id'); } catch (_) { /* Storage or browser capability unavailable. */ }
+      reportExternalConsentChange(sessionId);
+    }
     if (!consentOverride.marketing || !consentOverride.analytics) {
       try { sessionStorage.removeItem('cortiq_click_ids'); } catch (_) { /* Storage or browser capability unavailable. */ }
     }

@@ -1,6 +1,7 @@
 // supabase/functions/_shared/jurisdiction-edge.ts
 // Spec 2026-11-18 phase 3: the one place Edge Functions talk to the rule engine. Pure apart from
 // the client calls; never reads Deno (callers pass Deno.env.get('JURISDICTION_ENFORCE')).
+import { readSessionConsentRow } from './external-consent.ts';
 import {
   decide, profileToCustomer, MARKETS, PURPOSES,
   type ApprovedException, type CustomerProfile, type Decision, type Market, type Purpose,
@@ -97,12 +98,9 @@ const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null)
 export async function readLedger(client: any, siteId: string, sessionId: unknown, now: Date = new Date()): Promise<Ledger | null> {
   if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 255) return null;
   try {
-    const { data, error } = await client.from('cookie_consents')
-      .select('consent_given, consent_types, gpc_signal, expires_at')
-      .eq('site_id', siteId).eq('session_id', sessionId)
-      .order('updated_at', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    const { data, error } = await readSessionConsentRow(client, siteId, sessionId);
     if (error || !data) return null;
-    const exp = Date.parse(data.expires_at);
+    const exp = Date.parse(data.expires_at as string);
     if (Number.isFinite(exp) && exp <= now.getTime()) return null;
     const gpc = data.gpc_signal === true;
     if (data.consent_given === false) return { analytics: false, marketing: false, gpc };

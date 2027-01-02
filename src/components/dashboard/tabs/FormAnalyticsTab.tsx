@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/hooks/use-toast';
 
 interface FormAnalyticsTabProps {
   selectedSite: Site;
@@ -29,10 +28,8 @@ export function FormAnalyticsTab({ selectedSite }: FormAnalyticsTabProps) {
   const { data: forms } = useFormAnalytics(selectedSite.id);
   // Footer numbers follow the global filters (same query as the overview, shared cache).
   const { data: stats } = useFormStats(selectedSite.id);
-  const { toast } = useToast();
   const [selectedFormId, setSelectedFormId] = useState<string>('');
   const [selectedFormType, setSelectedFormType] = useState<string>('');
-  const [systemConfigured, setSystemConfigured] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<'setup' | 'config' | 'goals' | 'overview' | 'funnel'>('setup');
 
   // Auto-select first form and jump straight to overview when data exists
@@ -122,13 +119,13 @@ export function FormAnalyticsTab({ selectedSite }: FormAnalyticsTabProps) {
           </TabsTrigger>
           <TabsTrigger value="config" className="flex items-center gap-2" disabled={!selectedFormType}>
             <Settings className="h-4 w-4" />
-            Configure
+            How it works
           </TabsTrigger>
           <TabsTrigger value="goals" className="flex items-center gap-2">
             <Settings className="h-4 w-4" />
             Conversion Goals
           </TabsTrigger>
-          <TabsTrigger value="overview" className="flex items-center gap-2" disabled={!systemConfigured}>
+          <TabsTrigger value="overview" className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4" />
             Overview
           </TabsTrigger>
@@ -152,11 +149,7 @@ export function FormAnalyticsTab({ selectedSite }: FormAnalyticsTabProps) {
           {selectedFormType && (
             <SystemSpecificConfig
               systemType={selectedFormType}
-              onConfigSave={(_config) => {
-                setSystemConfigured(true);
-                setActiveView('overview');
-                toast({ title: 'Configuration saved', description: 'Form analytics is now configured.' });
-              }}
+              onOpenGoals={() => setActiveView('goals')}
             />
           )}
         </TabsContent>

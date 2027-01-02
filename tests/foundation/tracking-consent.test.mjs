@@ -301,3 +301,59 @@ test('without GPC, the same stored marketing grant still captures click IDs', as
   await settle();
   assert.ok(page.session.get('cortiq_click_ids'), 'no GPC: click IDs captured as before');
 });
+
+// ── The answer from another consent tool (5.5.30) ───────────────────────────
+const submitForm = (b) => b.document.dispatchEvent({ type: 'submit', target: {
+  id: 'f', hasAttribute: (k) => k === 'data-wfa-conversion', querySelector: () => null, querySelectorAll: () => [],
+  getAttribute: (k) => ({ 'data-wfa-conversion': 'Quote', 'data-wfa-value': '100' })[k] ?? null,
+} });
+const bodyOf = (b, path) => b.calls.filter((c) => c.url.endsWith(path)).at(-1)?.body;
+const GRANTED = { analytics_storage: 'granted', ad_storage: 'granted', ad_user_data: 'granted' };
+
+test('a Consent Mode answer travels with the conversion and the purchase', async () => {
+  const b = browser({}, null, null, { dataLayer: [gtagArgs('consent', 'update', GRANTED)] });
+  await settle();
+  submitForm(b);
+  await settle();
+  const expected = { source: 'google_consent_mode', analytics: true, marketing: true };
+  assert.deepEqual({ ...bodyOf(b, '/record-conversion').externalConsent }, expected);
+  assert.deepEqual({ ...bodyOf(b, '/ecommerce-tracking').externalConsent }, expected);
+});
+
+test('a default, a partial update, GPC and CortIQ\'s own banner are not reported as an answer', async () => {
+  const sent = async (stored, page) => {
+    const b = browser({}, stored, null, page);
+    await settle();
+    submitForm(b);
+    await settle();
+    assert.ok(bodyOf(b, '/record-conversion'), 'conversion sent');
+    return bodyOf(b, '/record-conversion').externalConsent;
+  };
+  assert.equal(await sent(null, { dataLayer: [gtagArgs('consent', 'default', GRANTED)] }), undefined);
+  assert.equal(await sent(null, { dataLayer: [gtagArgs('consent', 'default', GRANTED), gtagArgs('consent', 'update', { ad_storage: 'granted' })] }), undefined);
+  assert.equal((await sent(null, { dataLayer: [gtagArgs('consent', 'default', GRANTED), gtagArgs('consent', 'update', { analytics_storage: 'granted' })] })).marketing, false);
+  assert.equal((await sent(null, { nav: { globalPrivacyControl: true }, dataLayer: [gtagArgs('consent', 'update', GRANTED)] })).marketing, false);
+  assert.equal(await sent({ analytics: true, marketing: true }, { dataLayer: [gtagArgs('consent', 'update', GRANTED)] }), undefined);
+});
+
+test('Cookiebot: an explicit yes is reported, an implied one is not, and a withdrawal reaches the server', async () => {
+  const b = browser();
+  b.window.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: true, method: 'implied' } };
+  b.window.dispatchEvent({ type: 'CookiebotOnAccept' });
+  await settle();
+  submitForm(b);
+  await settle();
+  assert.equal(bodyOf(b, '/record-conversion').externalConsent, undefined);
+  b.window.Cookiebot.consent.method = 'explicit';
+  submitForm(b);
+  await settle();
+  assert.equal(bodyOf(b, '/record-conversion').externalConsent.source, 'cookiebot');
+  const session = b.session.get('cortiq_session_id');
+  b.window.Cookiebot.consent = { statistics: false, marketing: false, method: 'explicit' };
+  b.window.dispatchEvent({ type: 'CookiebotOnDecline' });
+  await settle();
+  const body = bodyOf(b, '/store-consent');
+  assert.equal(body.session_id, session);
+  assert.equal(body.external_consent.analytics, false);
+  assert.equal(b.session.has('cortiq_session_id'), false);
+});

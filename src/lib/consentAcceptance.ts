@@ -47,3 +47,18 @@ export async function fetchConsentStats(client: any, siteId: string, now: Date =
   ]);
   return { total, analytics, marketing, rejected: Math.max(0, total - analytics - marketing + both), last24h };
 }
+
+export interface ConsentBreakdown { total: number; acceptedAll: number; rejectedAll: number; partial: number }
+
+const ALL_YES = { analytics: true, marketing: true, preferences: true };
+
+/** Every stored banner answer, split into all, none and some. Throws on a database error. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function fetchConsentBreakdown(client: any, siteId: string): Promise<ConsentBreakdown> {
+  const [total, acceptedAll, anyYes] = await Promise.all([
+    count(answers(client, siteId)),
+    count(answers(client, siteId).contains('consent_types', ALL_YES)),
+    count(answers(client, siteId).or(Object.keys(ALL_YES).map((k) => `consent_types->>${k}.eq.true`).join(','))),
+  ]);
+  return { total, acceptedAll, rejectedAll: Math.max(0, total - anyYes), partial: Math.max(0, anyYes - acceptedAll) };
+}

@@ -34,7 +34,7 @@ serve(async (req) => {
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
     const { data: { user } } = token ? await supabase.auth.getUser(token) : { data: { user: null } };
     const { data: ownedSite } = user && typeof siteId === 'string'
-      ? await supabase.from('sites').select('id, url, company_id:user_id').eq('id', siteId).eq('user_id', user.id).maybeSingle()
+      ? await supabase.from('sites').select('id, domain, company_id:user_id').eq('id', siteId).eq('user_id', user.id).maybeSingle()
       : { data: null };
     if (!ownedSite) {
       return json({ error: 'Not authorised for this site' }, 403);
@@ -92,7 +92,7 @@ serve(async (req) => {
           const model = Deno.env.get('CLAUDE_MODEL') ?? DEFAULT_CLAUDE_MODEL;
           const usage = newUsage();
           try {
-            const out = await reviewWithClaude(sources, assessment, period, ownedSite.url, apiKey, model, usage);
+            const out = await reviewWithClaude(sources, assessment, period, ownedSite.domain, apiKey, model, usage);
             review = out.review;
             dropped = out.dropped;
             if (!review) reviewError = 'The AI review was dropped because it stated figures that are not in your data.';

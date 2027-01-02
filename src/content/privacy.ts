@@ -3,7 +3,7 @@ import type { ContentPageData } from './types';
 // CortIQ's own privacy policy (GDPR art. 13/14). The Swedish version in privacy-sv.ts must say the same
 // thing: change both in the same commit. Wording in sections 6.1–6.5 went through jurist review
 // (2026-10-30, 2026-11-20, 2026-11-21); tests/foundation pins the parts that must not drift.
-export const PRIVACY_UPDATED = '24 December 2026';
+export const PRIVACY_UPDATED = '2 January 2027';
 
 export const PRIVACY: ContentPageData = {
   path: '/privacy/',
@@ -225,6 +225,7 @@ export const PRIVACY: ContentPageData = {
           ],
         },
         { type: 'p', text: '**Legal basis:** consent (GDPR art. 6(1)(a); ePrivacy Directive art. 5(3)).' },
+        { type: 'p', text: '**Consent given in another consent tool:** if the website uses another consent tool (Cookiebot, or a tool that sends Google Consent Mode updates), CortIQ stores the choice that tool reports for your visit: analytics and marketing yes or no, the tool, any Global Privacy Control signal, the session identifier and the time. A refusal is stored only if a visit is already being measured, so that processing stops. No IP address, User-Agent or country is stored with it. The website owner is responsible for the consent itself and for being able to demonstrate it.' },
         { type: 'p', text: '**Withdrawal:** you can withdraw consent at any time via the site\'s cookie settings. Tracking stops immediately, and the session identifier and any stored click IDs are cleared from your browser. In full mode, withdrawal stops new data being linked to your visitor profile (section 8); data already collected is kept until the retention period ends or you ask the website owner to erase it. Withdrawal does not affect the lawfulness of processing carried out before it.' },
       ],
     },
@@ -331,6 +332,7 @@ export const PRIVACY: ContentPageData = {
             ['Aggregate measurement: daily value and visit records (hash)', 'Deleted once the day has ended in the website\'s report time zone, normally within an hour, so about 26 hours after creation at most. IP address and User-Agent are not stored'],
             ['Aggregate measurement: daily totals', 'The site\'s retention period (default 365 days)'],
             ['Consent records (proof of consent)', '2 years. A consent choice itself expires earlier: 12 months after accepting, 6 months after choosing necessary only by default'],
+            ['Consent choices reported by another consent tool', '90 days after the latest choice'],
             ['Account data', 'While the account exists; deleted within 30 days after closing'],
             ['API and MCP request logs', 'User-Agent 90 days; the rest until the API key is deleted. The IP address is not stored'],
             ['MCP tool-call log', '400 days, or until the site is deleted'],

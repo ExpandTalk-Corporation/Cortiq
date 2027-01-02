@@ -4,6 +4,7 @@ import { resolveSite } from "../_shared/resolve-site.ts";
 import { resolveGeo, geoKey } from "../_shared/geo.ts";
 import { jurisdictionGate, runShadow, signalsFrom, visitorFrom } from "../_shared/jurisdiction-edge.ts";
 import { getSessionConsent } from "../_shared/session-consent.ts";
+import { storeReportedConsent } from "../_shared/external-consent.ts";
 import { currencyCode } from "../_shared/currency.ts";
 import { recordSessionEvent } from "../_shared/session-events.ts";
 import { ecommerceSessionEvents } from "../_shared/ecommerce-session-events.ts";
@@ -172,6 +173,10 @@ serve(async (req) => {
     // Fail closed: no ledger row, a refusal, an expired row or a failed read = no write.
     let analyticsConsent = false;
     try {
+      // A site with its own consent tool has no banner row: the tracker reports that tool's answer here.
+      if (requestData.externalConsent) {
+        await storeReportedConsent(supabase, site.id, sessionId, requestData.externalConsent, req.headers.get('sec-gpc') === '1');
+      }
       analyticsConsent = (await getSessionConsent(supabase, site.id, sessionId)).analytics;
     } catch (e) {
       console.error('E-commerce consent check failed:', (e as Error).message);

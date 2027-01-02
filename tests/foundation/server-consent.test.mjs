@@ -11,6 +11,9 @@ const post = (body, origin) => new Request('https://example.test/function', {
   method: 'POST', body: JSON.stringify(body), headers: origin ? { Origin: origin } : {},
 });
 
+// The request counter runs first; it holds no visitor data.
+const isRateLimit = c => c.rpc === 'check_rate_limit';
+
 function conversion(consent, consentError = null) {
   const db = mockDatabase(op => {
     if (op.table === 'sites') return { data: { id: site, is_active: true, tracking_mode: 'full' }, error: null };
@@ -34,7 +37,7 @@ for (const [name, consent, error] of [
     const { handler, calls } = conversion(consent, error);
     const result = await handler(post({ siteId: site, sessionId: session, visitorId: 'old-profile', hashedEmail: 'a'.repeat(64) }));
     assert.equal(result.status, error ? 500 : 403);
-    assert.equal(calls.some(c => c.type !== 'select'), false);
+    assert.equal(calls.some(c => c.type !== 'select' && !isRateLimit(c)), false);
     assert.equal(calls.some(c => c.table === 'unified_visitors'), false);
   });
 }

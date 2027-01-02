@@ -12,6 +12,7 @@
 
 import { createClient } from '../_shared/supabase.ts';
 import { getSessionConsent } from '../_shared/session-consent.ts';
+import { storeReportedConsent } from '../_shared/external-consent.ts';
 import { resolveSite } from "../_shared/resolve-site.ts";
 import { skipTrackingCheck } from '../_shared/tracking-check-ua.ts';
 import { resolveGeo, geoKey } from '../_shared/geo.ts';
@@ -40,9 +41,9 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
-    const { siteId, sessionId, visitorId, hashedEmail, eventName, eventValue, contentId, reportedChannel } = await req.json() as {
+    const { siteId, sessionId, visitorId, hashedEmail, eventName, eventValue, contentId, reportedChannel, externalConsent } = await req.json() as {
       siteId?: string; sessionId?: string; visitorId?: string; hashedEmail?: string;
-      eventName?: string; eventValue?: number; contentId?: string; reportedChannel?: string;
+      eventName?: string; eventValue?: number; contentId?: string; reportedChannel?: string; externalConsent?: unknown;
     };
 
     if (typeof siteId !== 'string' || typeof sessionId !== 'string' || !siteId || !sessionId || sessionId.length > 255) {
@@ -62,11 +63,8 @@ Deno.serve(async (req) => {
       return json({ success: true, skipped: 'cookieless' });
     }
 
-    const currentConsent = await getSessionConsent(supabase, site.id, sessionId);
-    if (!currentConsent.analytics) return json({ error: 'Analytics consent required' }, 403);
-
     // SECURITY: per-site rate limit to blunt anonymous conversion-injection / dashboard pollution.
-    // Runs before the decision log so a flood cannot inflate the counters.
+    // Runs before anything is written, and before the decision log so a flood cannot inflate the counters.
     const { data: underLimit, error: rlErr } = await supabase.rpc('check_rate_limit', {
       p_key: `conv:${site.id}`,
       p_max_count: 120,
@@ -74,10 +72,16 @@ Deno.serve(async (req) => {
     });
     if (!rlErr && underLimit === false) return json({ error: 'Rate limit exceeded' }, 429);
 
+    const gpcHeader = req.headers.get('sec-gpc') === '1';
+    // A site with its own consent tool has no banner row: the tracker reports that tool's answer here.
+    if (externalConsent) await storeReportedConsent(supabase, site.id, sessionId, externalConsent, gpcHeader);
+
+    const currentConsent = await getSessionConsent(supabase, site.id, sessionId);
+    if (!currentConsent.analytics) return json({ error: 'Analytics consent required' }, 403);
+
     // Jurisdiction rules on top of the consent gate above. Ledger evidence only: this endpoint
     // already requires a ledger row.
     const visitorGeo = visitorFrom(await resolveGeo(req, { key: geoKey(), timeZone: null }));
-    const gpcHeader = req.headers.get('sec-gpc') === '1';
     const ledgerSignals = (ledger: Ledger | null) => signalsFrom(ledger, { trackerGate: [], gpcHeader });
     const jurisdiction = jurisdictionGate(supabase, 'record-conversion', site.id, Deno.env.get('JURISDICTION_ENFORCE'), sessionId);
     const conversionDropped = await jurisdiction.gate((ledger) => ({

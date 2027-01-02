@@ -501,9 +501,9 @@ serve(async (req) => {
     // Resolve URL: use provided URL or fall back to site domain
     let targetUrl = rawUrl?.trim();
     if (!targetUrl) {
-      const { data: site } = await supabase.from('sites').select('url').eq('id', siteId).maybeSingle();
-      if (!site?.url) throw new Error('No URL provided and site has no configured URL');
-      targetUrl = site.url.startsWith('http') ? site.url : `https://${site.url}`;
+      const { data: site } = await supabase.from('sites').select('domain').eq('id', siteId).maybeSingle();
+      if (!site?.domain) throw new Error('No URL provided and site has no configured URL');
+      targetUrl = site.domain.startsWith('http') ? site.domain : `https://${site.domain}`;
     }
     if (!targetUrl.startsWith('http')) targetUrl = `https://${targetUrl}`;
 

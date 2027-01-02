@@ -393,6 +393,20 @@ export const CHANGELOG: ContentPageData = {
   lead: 'What has shipped in CortIQ, newest first. Tracking script and WordPress plugin versions share one number.',
   sections: [
     {
+      id: '2027-01',
+      heading: 'January 2027',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Conversions with your own consent tool (5.5.30).** Form conversions and purchases are now measured on sites that use Cookiebot or a tool that sends Google Consent Mode updates, when the visitor has accepted. Requires tracker 5.5.30.',
+            '**Full data export.** The export under Settings → GDPR reads every row, lists the number of rows per table and says so if it fails. It used to stop at 1,000 rows per table.',
+            '**Data Processing Agreement 1.12 (2 January 2027).** Consent choices reported by another consent tool are added to the visitor analytics data categories and kept for 90 days. Same purposes, legal basis and providers. Not a material change under section 12 of the Terms of Service. [Read the DPA](/dpa/).',
+          ],
+        },
+      ],
+    },
+    {
       id: '2026-12',
       heading: 'December 2026',
       blocks: [

@@ -60,8 +60,6 @@ const integrationItems: IntegrationItem[] = [
   { key: 'adobe-tm', name: 'Adobe Tag Manager', category: 'tag_manager', enabledField: 'adobe_tag_manager_enabled', configField: 'adobe_container_id', placeholder: 'Container ID', riskLevel: 'high' },
 
   // Automation
-  { key: 'pardot', name: 'Salesforce Pardot', category: 'automation', enabledField: 'salesforce_pardot_enabled', configField: 'salesforce_account_id', placeholder: 'Account ID', riskLevel: 'medium' },
-  { key: 'eloqua', name: 'Oracle Eloqua', category: 'automation', enabledField: 'oracle_eloqua_enabled', configField: 'oracle_site_id', placeholder: 'Site ID', riskLevel: 'medium' },
   { key: 'activecampaign', name: 'ActiveCampaign', category: 'automation', enabledField: 'activecampaign_enabled', configField: 'activecampaign_account', placeholder: 'Account', riskLevel: 'medium' },
   { key: 'marketo', name: 'Marketo', category: 'automation', enabledField: 'marketo_enabled', configField: 'marketo_munchkin_id', placeholder: 'Munchkin ID', riskLevel: 'medium' },
 ];

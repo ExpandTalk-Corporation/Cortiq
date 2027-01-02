@@ -11,7 +11,9 @@ const MIGRATIONS = new URL('../../supabase/migrations/', import.meta.url);
 const ERASE_BASE = readFileSync(new URL('20261231200006_erase_visitor.sql', MIGRATIONS), 'utf8');
 const ERASE_FILE = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()
   .filter((f) => /CREATE OR REPLACE FUNCTION public\.erase_visitor\(/.test(readFileSync(new URL(f, MIGRATIONS), 'utf8'))).at(-1);
-const ERASE = readFileSync(new URL(ERASE_FILE, MIGRATIONS), 'utf8');
+// Only the function and its grants: a migration may hold other changes that need other tables.
+const ERASE = readFileSync(new URL(ERASE_FILE, MIGRATIONS), 'utf8')
+  .match(/CREATE OR REPLACE FUNCTION public\.erase_visitor\([\s\S]*?GRANT EXECUTE ON FUNCTION public\.erase_visitor[^;]*;/)[0];
 
 // Columns that identify one visitor (or one of its sessions).
 const KEY_COLUMN = /^(visitor_id|session_id|session_ids|visitor_hash|hashed_email|visitor_fingerprint|\w+_session_id)$/;

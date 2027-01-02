@@ -12,7 +12,7 @@ export const DPA: ContentPageData = {
   "cta": false,
   "eyebrow": "Legal",
   "h1": "Data Processing Agreement",
-  "lead": "Version 1.11, dated 24 December 2026. This agreement governs how CortIQ processes your website visitors' personal data on your behalf (GDPR art. 28). It is part of the [Terms of Service](/terms/).",
+  "lead": "Version 1.12, dated 2 January 2027. This agreement governs how CortIQ processes your website visitors' personal data on your behalf (GDPR art. 28). It is part of the [Terms of Service](/terms/).",
   "sections": [
     {
       "id": "parties",
@@ -75,7 +75,7 @@ export const DPA: ContentPageData = {
             ],
             [
               "**Categories of data — visitor analytics**",
-              "Pseudonymised visitor and session identifiers, page URLs, device type, browser family, country and, for visitors in the United States and Canada, state or province, derived from the IP address of the request (or, if that is unavailable, estimated from the browser's time zone); the same country is recorded with consent records; interaction events (clicks, scrolls, form activity), in-browser bot-check signals, hashed email addresses and advertising click IDs (marketing consent only); in Full mode and only if the Customer configures it, the self-reported source category (from a fixed list) on a conversion, mapped in the browser from the option the visitor selects in one select or radio field the Customer names – no other field is read for this purpose and free text is never read for it; the sequence of events within one visit (event name, time, page path without query string and up to 1 kB of flat event properties the Customer sends; values that look like email addresses, identifiers or tokens are masked, product and form identifiers only when they look like an email address; click IDs, email addresses, phone numbers and transaction, order, user or visitor IDs are never stored), used for funnel reports. The tracking script does not record sessions"
+              "Pseudonymised visitor and session identifiers, page URLs, device type, browser family, country and, for visitors in the United States and Canada, state or province, derived from the IP address of the request (or, if that is unavailable, estimated from the browser's time zone); the same country is recorded with consent records; where the Customer uses another consent tool, the analytics and marketing choice that tool reports, the tool, any Global Privacy Control signal, the session identifier and timestamps (no IP address, user agent or country); interaction events (clicks, scrolls, form activity), in-browser bot-check signals, hashed email addresses and advertising click IDs (marketing consent only); in Full mode and only if the Customer configures it, the self-reported source category (from a fixed list) on a conversion, mapped in the browser from the option the visitor selects in one select or radio field the Customer names – no other field is read for this purpose and free text is never read for it; the sequence of events within one visit (event name, time, page path without query string and up to 1 kB of flat event properties the Customer sends; values that look like email addresses, identifiers or tokens are masked, product and form identifiers only when they look like an email address; click IDs, email addresses, phone numbers and transaction, order, user or visitor IDs are never stored), used for funnel reports. The tracking script does not record sessions"
             ],
             [
               "**Categories of data — aggregate measurement**",
@@ -103,7 +103,7 @@ export const DPA: ContentPageData = {
             ],
             [
               "**Retention period**",
-              "Per-site retention period set in the dashboard (default 365 days, also for sites without GDPR settings). Truncated IPs on AI-bot records are cleared after 30 days; raw Cloudflare log rows are kept at most 90 days. Web-host access logs follow the web host's log retention. Aggregate measurement: salts and per-day visitor records are deleted once the site's report day has ended (a job runs every 15 minutes); daily totals follow the site's retention period and are deleted when the site is deleted. Further details in the Privacy Policy, section 9. Agent API audit rows (no IP address, arguments or results) are CortIQ's own security records and are kept for 400 days; see the Privacy Policy"
+              "Per-site retention period set in the dashboard (default 365 days, also for sites without GDPR settings). Truncated IPs on AI-bot records are cleared after 30 days; raw Cloudflare log rows are kept at most 90 days. Consent choices reported by another consent tool are deleted 90 days after the latest choice. Web-host access logs follow the web host's log retention. Aggregate measurement: salts and per-day visitor records are deleted once the site's report day has ended (a job runs every 15 minutes); daily totals follow the site's retention period and are deleted when the site is deleted. Further details in the Privacy Policy, section 9. Agent API audit rows (no IP address, arguments or results) are CortIQ's own security records and are kept for 400 days; see the Privacy Policy"
             ]
           ]
         }
@@ -190,7 +190,7 @@ export const DPA: ContentPageData = {
         },
         {
           "type": "p",
-          "text": "**4.3** Configure the CortIQ cookie banner (or an equivalent CMP) to obtain and record valid consent before visitor analytics in Cookieless or Full mode are activated. If the Customer enables aggregate measurement, which does not wait for consent, the Customer ensures that an explicit analytics refusal is recorded in a form the aggregate script reads (the CortIQ banner, Cookiebot, or a Google Consent Mode `analytics_storage` update), or otherwise informs visitors how to object."
+          "text": "**4.3** Configure the CortIQ cookie banner (or an equivalent CMP) to obtain and record valid consent before visitor analytics in Cookieless or Full mode are activated. If the Customer enables aggregate measurement, which does not wait for consent, the Customer ensures that an explicit analytics refusal is recorded in a form the aggregate script reads (the CortIQ banner, Cookiebot, or a Google Consent Mode `analytics_storage` update), or otherwise informs visitors how to object. Where the Customer uses another consent tool, the Customer instructs CortIQ to rely on the choice that tool reports, ensures that the tool reports a grant only after the visitor's active choice and reports withdrawals, and keeps the records needed to demonstrate consent (Art. 7(1) GDPR). CortIQ's copy of the reported choice is not a complete record of consent."
         },
         {
           "type": "p",
@@ -489,7 +489,11 @@ export const DPA: ContentPageData = {
       "blocks": [
         {
           "type": "p",
-          "text": "Version: 1.11, dated 24 December 2026 (replaces version 1.10 of the same date). Changes to this DPA follow the change procedure in section 12 of the Terms of Service."
+          "text": "Version: 1.12, dated 2 January 2027 (replaces version 1.11 of 24 December 2026). Changes to this DPA follow the change procedure in section 12 of the Terms of Service."
+        },
+        {
+          "type": "p",
+          "text": "Changes in 1.12: consent choices reported by another consent tool (Cookiebot or Google Consent Mode updates) added to the data categories for visitor analytics, with 90-day retention, and the Customer's responsibility for that tool added to 4.3. Same purposes, legal basis, recipients and sub-processors. This is not a material change under section 12 of the Terms of Service: 4.3 already allowed an equivalent consent tool, and processing still requires the visitor's consent."
         },
         {
           "type": "p",

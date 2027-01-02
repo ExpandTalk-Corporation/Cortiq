@@ -2,7 +2,7 @@ import type { ContentPageData } from './types';
 
 // Swedish version of the privacy policy in privacy.ts. Same structure and section numbers;
 // change both in the same commit. tests/foundation/privacy-policy.test.mjs keeps the sections aligned.
-export const PRIVACY_SV_UPDATED = '24 december 2026';
+export const PRIVACY_SV_UPDATED = '2 januari 2027';
 
 export const PRIVACY_SV: ContentPageData = {
   path: '/privacy/sv/',
@@ -225,6 +225,7 @@ export const PRIVACY_SV: ContentPageData = {
           ],
         },
         { type: 'p', text: '**Rättslig grund:** samtycke (artikel 6.1 a i dataskyddsförordningen; artikel 5.3 i ePrivacydirektivet).' },
+        { type: 'p', text: '**Samtycke i ett annat samtyckesverktyg:** om webbplatsen använder ett annat samtyckesverktyg (Cookiebot eller ett verktyg som skickar uppdateringar i Google Consent Mode) sparar CortIQ det val som verktyget rapporterar för ditt besök: ja eller nej till statistik och marknadsföring, vilket verktyg det gäller, eventuell signal från Global Privacy Control, sessionsidentifieraren och tidpunkten. Ett nej sparas bara om besöket redan mäts, så att behandlingen kan stoppas. Ingen IP-adress, User-Agent eller uppgift om land sparas med valet. Webbplatsens ägare ansvarar för själva samtycket och för att kunna visa det.' },
         { type: 'p', text: '**Återkallelse:** du kan dra tillbaka samtycket när som helst i webbplatsens cookieinställningar. Spårningen stoppas direkt, och sessionsidentifieraren och eventuella sparade klick-id raderas från webbläsaren. I fullt läge gör återkallelsen att inga nya uppgifter kopplas till din besökarprofil (avsnitt 8); redan insamlade uppgifter sparas tills lagringstiden löper ut eller du ber webbplatsens ägare radera dem. Återkallelsen påverkar inte lagligheten i behandling som skett innan.' },
       ],
     },
@@ -331,6 +332,7 @@ export const PRIVACY_SV: ContentPageData = {
             ['Aggregerad mätning: dygnets slumpvärde och besöksposter (hash)', 'Raderas när dygnet är slut i webbplatsens rapporttidszon, normalt inom en timme, alltså senast cirka 26 timmar efter att de skapats. IP-adress och User-Agent lagras inte'],
             ['Aggregerad mätning: dygnssummor', 'Webbplatsens lagringstid (365 dagar om inget annat är inställt)'],
             ['Registreringar av samtycke (bevis på samtycke)', '2 år. Själva samtyckesvalet slutar gälla tidigare: 12 månader efter att du godkänt, 6 månader efter att du valt endast nödvändiga, om inget annat är inställt'],
+            ['Samtyckesval som rapporterats av ett annat samtyckesverktyg', '90 dagar efter det senaste valet'],
             ['Kontouppgifter', 'Så länge kontot finns; raderas inom 30 dagar efter att det avslutats'],
             ['Loggar över anrop till API och MCP', 'User-Agent 90 dagar; resten tills API-nyckeln raderas. IP-adressen lagras inte'],
             ['Logg över verktygsanrop via MCP', '400 dagar, eller tills webbplatsen raderas'],

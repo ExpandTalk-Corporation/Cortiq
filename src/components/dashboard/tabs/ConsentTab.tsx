@@ -150,6 +150,13 @@ export function ConsentTab({ selectedSite, onSiteUpdated, onNavigate }: ConsentT
           </RadioGroup>
 
           {setup === 'own-cmp' && (
+            <p className="text-sm text-muted-foreground">
+              CortIQ receives the choice your consent tool reports through Cookiebot or a Google Consent Mode update, and uses it for
+              conversions, purchases and ad clicks (tracker 5.5.30 or later). It shows what was reported and when, not what the visitor
+              was shown. Keep the consent log in your consent tool, and check that it reports a yes only after the visitor has chosen.
+            </p>
+          )}
+          {setup === 'own-cmp' && (
             <div className="space-y-2">
               <Label>Which consent tool?</Label>
               <Select value={cmp ?? undefined} onValueChange={(v) => changeCmp(v as ConsentCmp)} disabled={saving}>

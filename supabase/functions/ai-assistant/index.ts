@@ -412,7 +412,7 @@ Deno.serve(async (req: Request) => {
     // sites has no company_id column: the owner's user id is the company id (companies.id).
     const { data: site, error: siteError } = await userClient
       .from('sites')
-      .select('id, url, company_id:user_id')
+      .select('id, domain, company_id:user_id')
       .eq('id', siteId)
       .maybeSingle();
 
@@ -481,7 +481,7 @@ Deno.serve(async (req: Request) => {
 
     // Numbers not in this turn's tool results (or the user's message) are marked [unverified] unless the
     // model marked them as estimates; URLs not in the tool results or on the site's domain are removed.
-    const grounded = groundAnswer(rawResponse, { toolResults: toolData, userMessage: message, siteUrl: site.url });
+    const grounded = groundAnswer(rawResponse, { toolResults: toolData, userMessage: message, siteUrl: site.domain });
 
     return new Response(
       JSON.stringify({

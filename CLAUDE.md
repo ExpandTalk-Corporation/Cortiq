@@ -662,6 +662,19 @@ Runbook: `docs/runbooks/mcp-tenant-isolation.md`.
 
 ---
 
+## Consent from other tools, new accounts, export (added 2027-01-02)
+
+- **New accounts:** `companies` rows are created by the trigger `sites_ensure_owner_company`; `track-event` needs one.
+- **Consent ledger:** `cookie_consents` and `consent_validations` are written by `store-consent` only (no browser INSERT).
+- **Other consent tools:** the tracker (5.5.30+) sends `externalConsent` (Cookiebot explicit answer, or the fields of a Consent
+  Mode `update`, never a default) with conversions, purchases and ad clicks → `session_consent_signals` (90 days from the
+  latest change). Read only through `readSessionConsentRow` (`_shared/external-consent.ts`): a yes never lifts the banner's no,
+  a later no in either place wins. Never in acceptance statistics or self-reported source. Copy: "choice reported by your
+  consent tool", never "proof of consent".
+- **Export:** `src/lib/siteExport.ts` + `export_site_rows()` (same table list, test): every row or an error, never a part.
+
+---
+
 ## Deployment
 
 ```bash

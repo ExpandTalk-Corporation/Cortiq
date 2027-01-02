@@ -15,6 +15,11 @@ import { DataRequestForm } from './DataRequestForm';
 import { VisitorErasureCard } from './VisitorErasureCard';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { LoadError, RowLimitNote } from '@/components/dashboard/LoadError';
+import { fetchConsentBreakdown } from '@/lib/consentAcceptance';
+import { loadErrorText } from '@/lib/loadError';
+import { readAllRows, rowLimitNote } from '@/lib/readAllRows';
+import { buildSiteExport } from '@/lib/siteExport';
 
 interface GDPRSettingsProps {
   siteId: string;
@@ -32,6 +37,8 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
   const [showSavedData, setShowSavedData] = useState(true);
   const [consentStats, setConsentStats] = useState<any>(null);
   const [recentConsents, setRecentConsents] = useState<any[]>([]);
+  const [consentError, setConsentError] = useState<unknown>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
 
   const { register, handleSubmit, watch, setValue, formState: { isDirty } } = useForm<FieldValues>();
 
@@ -89,51 +96,30 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
     }
   };
 
-  // Load consent statistics
+  // Exact counts in the database; the ten latest answers are only the list below them.
   const loadConsentStats = async () => {
+    setConsentError(null);
     try {
-      // Get consent statistics
-      const { data: consents } = await supabase
-        .from('cookie_consents')
-        .select('*')
-        .eq('site_id', siteId)
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      // Calculate statistics
-      const stats = {
-        total_consents: consents?.length || 0,
-        accepted_all: consents?.filter(c => {
-          const consentTypes = c.consent_types as any;
-          return consentTypes?.analytics && consentTypes?.marketing && consentTypes?.preferences;
-        }).length || 0,
-        rejected_all: consents?.filter(c => {
-          const consentTypes = c.consent_types as any;
-          return !consentTypes?.analytics && !consentTypes?.marketing && !consentTypes?.preferences;
-        }).length || 0,
-        partial_consent: consents?.filter(c => {
-          const consentTypes = c.consent_types as any;
-          return (consentTypes?.analytics || consentTypes?.marketing || consentTypes?.preferences) &&
-            !(consentTypes?.analytics && consentTypes?.marketing && consentTypes?.preferences);
-        }).length || 0
-      };
-
-      // Get country breakdown
-      const { data: countryStats } = await supabase
-        .from('cookie_consents')
-        .select('geo_country')
-        .eq('site_id', siteId)
-        .not('geo_country', 'is', null);
-
-      const countries = countryStats?.reduce((acc: any, curr: any) => {
-        acc[curr.geo_country] = (acc[curr.geo_country] || 0) + 1;
-        return acc;
-      }, {}) || {};
-
-      setConsentStats({ ...stats, countries });
-      setRecentConsents(consents || []);
+      const [breakdown, recent, byCountry] = await Promise.all([
+        fetchConsentBreakdown(supabase, siteId),
+        supabase.from('cookie_consents').select('*').eq('site_id', siteId)
+          .order('created_at', { ascending: false }).limit(10),
+        readAllRows<{ geo_country: string | null }>((from, to) => supabase.from('cookie_consents')
+          .select('geo_country').eq('site_id', siteId).not('geo_country', 'is', null).order('id').range(from, to)),
+      ]);
+      if (recent.error) throw recent.error;
+      const countries: Record<string, number> = {};
+      for (const { geo_country } of byCountry.rows) if (geo_country) countries[geo_country] = (countries[geo_country] || 0) + 1;
+      setConsentStats({
+        total_consents: breakdown.total, accepted_all: breakdown.acceptedAll, rejected_all: breakdown.rejectedAll,
+        partial_consent: breakdown.partial, countries, countriesTruncated: byCountry.truncated,
+      });
+      setRecentConsents(recent.data ?? []);
     } catch (error) {
       console.error('Error loading consent stats:', error);
+      setConsentStats(null);
+      setRecentConsents([]);
+      setConsentError(error);
     }
   };
 
@@ -202,31 +188,13 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
   };
 
   const exportAllData = async () => {
+    if (exporting) return;
+    setExporting('Preparing…');
     try {
-      toast.info('Preparing data export...');
-      
-      // Fetch all data for the site
-      const [sessionsData, heatmapData, pageViewsData, interactionsData, cookiesData] = await Promise.all([
-        supabase.from('tracking_sessions').select('*').eq('site_id', siteId),
-        supabase.from('heatmap_data').select('*').eq('site_id', siteId),
-        supabase.from('page_views').select('*').eq('site_id', siteId),
-        supabase.from('user_interactions').select('*, page_views!inner(site_id)').eq('page_views.site_id', siteId),
-        supabase.from('detected_cookies').select('*').eq('site_id', siteId)
-      ]);
-
-      const exportData = {
-        site_id: siteId,
-        export_date: new Date().toISOString(),
-        tracking_sessions: sessionsData.data || [],
-        heatmap_data: heatmapData.data || [],
-        page_views: pageViewsData.data || [],
-        user_interactions: interactionsData.data || [],
-        detected_cookies: cookiesData.data || []
-      };
-
-      // Create and download JSON file
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
+      const { parts, total } = await buildSiteExport(supabase as never, siteId, {
+        onTable: (_table, done, of) => setExporting(`Reading table ${done + 1} of ${of}…`),
+      });
+      const url = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
       a.download = `gdpr-export-${siteId}-${new Date().toISOString().split('T')[0]}.json`;
@@ -234,11 +202,12 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-
-      toast.success('Data export complete! File downloaded.');
+      toast.success(`Export complete: ${total.toLocaleString('en-US')} rows. The file lists the number of rows per table.`);
     } catch (error) {
       console.error('Export error:', error);
-      toast.error('Error during data export');
+      toast.error(`The export stopped and no file was saved. ${loadErrorText(error)}`);
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -495,12 +464,13 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          {consentError ? <LoadError error={consentError} what="consent answers" onRetry={loadConsentStats} /> : null}
           {consentStats && (
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="text-center p-4 border rounded-lg">
                   <div className="text-2xl font-bold text-green-600">{consentStats.total_consents}</div>
-                  <div className="text-sm text-muted-foreground">Total consents</div>
+                  <div className="text-sm text-muted-foreground">Banner answers</div>
                 </div>
                 <div className="text-center p-4 border rounded-lg">
                   <div className="text-2xl font-bold text-blue-600">{consentStats.accepted_all}</div>
@@ -522,6 +492,7 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
                     <Globe className="h-4 w-4" />
                     Geographic distribution
                   </h4>
+                  <RowLimitNote show={consentStats.countriesTruncated} note={rowLimitNote()} />
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                     {Object.entries(consentStats.countries)
                       .sort(([,a], [,b]) => (b as number) - (a as number))
@@ -885,10 +856,11 @@ export function GDPRSettings({ siteId }: GDPRSettingsProps) {
             <Button 
               variant="outline" 
               onClick={exportAllData}
+              disabled={exporting !== null}
               className="flex items-center gap-2"
             >
               <Download className="h-4 w-4" />
-              Export all data
+              {exporting ?? 'Export visitor data'}
             </Button>
             
             <Button 
